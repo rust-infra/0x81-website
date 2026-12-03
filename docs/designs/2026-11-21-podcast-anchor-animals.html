@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>职演播客 · 小演 / Echo 动物角色方向</title>
+<style>
+  :root {
+    --paper: #f7f5f0;
+    --ink: #1f2933;
+    --muted: #6b7280;
+    --line: #d8d2c4;
+    --accent: #2f5d8c;
+    --warm: #c9845a;
+    --bg: #e9e5db;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC",
+      "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 1240px; margin: 0 auto; padding: 44px 28px 64px; }
+  .eyebrow {
+    margin: 0 0 10px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0;
+    font-family: "Songti SC", "Noto Serif SC", "STSong", serif;
+    font-size: clamp(30px, 4vw, 44px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    max-width: 820px;
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.75;
+  }
+  .note {
+    margin: 24px 0 30px;
+    padding: 13px 16px 13px 18px;
+    border-left: 3px solid var(--warm);
+    border-radius: 0 12px 12px 0;
+    background: #fff9f0;
+    color: #6b4a35;
+    font-size: 12.5px;
+    line-height: 1.7;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: var(--paper);
+    box-shadow: 0 14px 34px rgba(31, 41, 51, 0.07);
+  }
+  .card.recommended { border-color: #9db3c8; box-shadow: 0 18px 40px rgba(47, 93, 140, 0.14); }
+  .art { padding: 10px 10px 0; }
+  .art svg { display: block; width: 100%; height: auto; }
+  .meta { display: flex; flex: 1; flex-direction: column; gap: 12px; padding: 18px 20px 22px; }
+  .tag {
+    align-self: flex-start;
+    padding: 4px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  .tag.hot { border-color: #9db3c8; background: #eaf1f7; }
+  h2 {
+    margin: 0;
+    font-family: "Songti SC", "Noto Serif SC", "STSong", serif;
+    font-size: 26px;
+    line-height: 1.2;
+  }
+  .desc { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+  dl { display: grid; grid-template-columns: 52px 1fr; gap: 8px 10px; margin: 2px 0 0; font-size: 12px; line-height: 1.55; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  .expressions { display: flex; gap: 7px; margin-top: auto; padding-top: 8px; }
+  .exp {
+    flex: 1;
+    padding: 5px 4px 4px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fffdf8;
+    text-align: center;
+  }
+  .exp svg { display: block; width: 100%; height: 62px; }
+  .exp span { color: var(--muted); font-size: 10px; }
+  footer {
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid #d5cfc2;
+    color: #7a7469;
+    font-size: 11.5px;
+    line-height: 1.7;
+  }
+  footer b { color: var(--ink); }
+  @media (max-width: 980px) {
+    .grid { grid-template-columns: 1fr; }
+    .page { padding: 32px 18px 48px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <p class="eyebrow">职演 · Podcast Mascot</p>
+  <h1>小演 / Echo — 三套动物角色方向</h1>
+  <p class="sub">
+    人形那版确实不成立。动物更适合这个产品：剪影强、24px 头像也认得出、没有恐怖谷，动画和商用授权成本都更低。
+  </p>
+  <div class="note">
+    参考的是 <b>Duolingo 的猫头鹰</b>、<b>Mailchimp 的 Freddie</b>、<b>Headspace 的角色系统</b>：用一个可长期复用的吉祥物承担品牌记忆，而不是每季换一个真人主播。三套都保留耳机/麦克风，方便直接进 9:16 演播室。
+  </div>
+
+  <div class="grid">
+    <!-- A：狐狸教练 -->
+    <article class="card">
+      <div class="art">
+        <svg viewBox="0 0 340 380" role="img" aria-label="狐狸教练角色草图">
+          <rect width="340" height="380" rx="20" fill="#f7f5f0" />
+          <circle cx="170" cy="146" r="116" fill="#f6e7d8" />
+          <g opacity=".5" stroke="#e2cdb9" stroke-width="2">
+            <path d="M54 96h232M54 128h232M54 160h232M54 192h232" />
+            <path d="M74 68v154M104 68v154M134 68v154M164 68v154M194 68v154M224 68v154M254 68v154" />
+          </g>
+          <g stroke="#1f2933" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <path d="M270 372c44-28 46-80 20-106 8 40-6 72-46 84" fill="#e8a87c" />
+            <path d="M58 380c0-80 38-116 112-116s112 36 112 116" fill="#fffdf8" />
+            <path d="M128 276c26 18 58 18 84 0" />
+            <path d="M206 290l22 54" />
+            <path d="M150 238v34M190 238v34" />
+            <path d="M108 140 94 82 148 112Z" fill="#e8a87c" />
+            <path d="M232 140 246 82 192 112Z" fill="#e8a87c" />
+            <path d="M112 130 102 96 136 114Z" fill="#f7f5f0" stroke="none" />
+            <path d="M228 130 238 96 204 114Z" fill="#f7f5f0" stroke="none" />
+            <path d="M104 150c0-44 132-44 132 0 0 54-28 84-66 84s-66-30-66-84z" fill="#e8a87c" />
+            <path d="M136 180c0-20 68-20 68 0 0 28-18 42-34 42s-34-14-34-42z" fill="#fffdf8" />
+            <path d="M162 180q8-6 16 0-8 8-16 0z" fill="#1f2933" stroke="none" />
+            <circle cx="146" cy="156" r="3" fill="#1f2933" stroke="none" />
+            <circle cx="194" cy="156" r="3" fill="#1f2933" stroke="none" />
+            <path d="M136 146q8-6 16 0M188 146q8-6 16 0" />
+            <path d="M170 188v8M170 196c-4 5-9 5-13 1M170 196c4 5 9 5 13 1" />
+            <path d="M112 152c0-62 116-62 116 0" stroke="#2f5d8c" stroke-width="6" />
+            <rect x="98" y="142" width="18" height="48" rx="9" fill="#2f5d8c" stroke="none" />
+            <rect x="224" y="142" width="18" height="48" rx="9" fill="#2f5d8c" stroke="none" />
+            <path d="M232 184c22 8 26 26 16 38" />
+            <ellipse cx="244" cy="226" rx="7" ry="10" fill="#2f5d8c" stroke="none" />
+            <path d="M282 380c-2-54-14-84-32-100-8-8-14-16-8-26" />
+            <ellipse cx="238" cy="248" rx="13" ry="10" fill="#fffdf8" />
+            <path d="M84 380c0-40 8-64 24-76" />
+            <rect x="206" y="302" width="11" height="26" rx="5" fill="#2f5d8c" stroke="none" />
+            <path d="M212 328c10 10 22 12 32 8" stroke-width="2.2" />
+            <path d="M132 208q6 4 12 0M184 208q6 4 12 0" stroke-width="2" opacity=".6" />
+          </g>
+        </svg>
+      </div>
+      <div class="meta">
+        <span class="tag">方向 A</span>
+        <h2>狐狸教练</h2>
+        <p class="desc">聪明、热情、耳朵就是表情。最容易做“我在教你”的教练感，也最容易被画成各种动作。</p>
+        <dl>
+          <dt>声线</dt><dd>现有 Coach 男声 + Learner 女声直接可用</dd>
+          <dt>气质</dt><dd>机灵、耐心、偶尔得意</dd>
+          <dt>适配</dt><dd>单人读双角色；也适合做双主播里的教练</dd>
+        </dl>
+        <div class="expressions">
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M18 34 14 14 30 24Z" fill="#e8a87c"/><path d="M62 34 66 14 50 24Z" fill="#e8a87c"/><path d="M15 44c0-18 50-18 50 0 0 17-8 24-25 24S15 61 15 44z" fill="#e8a87c"/><path d="M28 48c0-7 24-7 24 0 0 9-5 13-12 13s-12-4-12-13z" fill="#fffdf8"/><circle cx="32" cy="43" r="1.5" fill="#1f2933" stroke="none"/><circle cx="48" cy="43" r="1.5" fill="#1f2933" stroke="none"/><path d="M37 48q3-2 6 0-3 3-6 0z" fill="#1f2933" stroke="none"/><path d="M34 56c3 2 9 2 12 0"/></g></svg><span>在听</span></div>
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M18 34 14 14 30 24Z" fill="#e8a87c"/><path d="M62 34 66 14 50 24Z" fill="#e8a87c"/><path d="M15 44c0-18 50-18 50 0 0 17-8 24-25 24S15 61 15 44z" fill="#e8a87c"/><path d="M28 48c0-7 24-7 24 0 0 9-5 13-12 13s-12-4-12-13z" fill="#fffdf8"/><circle cx="32" cy="43" r="1.5" fill="#1f2933" stroke="none"/><circle cx="48" cy="43" r="1.5" fill="#1f2933" stroke="none"/><path d="M37 48q3-2 6 0-3 3-6 0z" fill="#1f2933" stroke="none"/><ellipse cx="40" cy="57" rx="4" ry="3" fill="#1f2933" stroke="none"/></g></svg><span>在说</span></div>
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M18 34 14 14 30 24Z" fill="#e8a87c"/><path d="M62 34 66 14 50 24Z" fill="#e8a87c"/><path d="M15 44c0-18 50-18 50 0 0 17-8 24-25 24S15 61 15 44z" fill="#e8a87c"/><path d="M28 48c0-7 24-7 24 0 0 9-5 13-12 13s-12-4-12-13z" fill="#fffdf8"/><path d="M29 43h5M46 43h5"/><path d="M37 48q3-2 6 0-3 3-6 0z" fill="#1f2933" stroke="none"/><path d="M35 56h10"/></g></svg><span>待机</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- B：水豚搭子 -->
+    <article class="card">
+      <div class="art">
+        <svg viewBox="0 0 340 380" role="img" aria-label="水豚搭子角色草图">
+          <rect width="340" height="380" rx="20" fill="#f7f5f0" />
+          <circle cx="170" cy="148" r="116" fill="#f1e7d8" />
+          <g opacity=".5" stroke="#ddd0bf" stroke-width="2">
+            <path d="M54 96h232M54 128h232M54 160h232M54 192h232" />
+            <path d="M74 68v154M104 68v154M134 68v154M164 68v154M194 68v154M224 68v154M254 68v154" />
+          </g>
+          <g stroke="#1f2933" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <path d="M58 380c0-74 38-108 112-108s112 34 112 108" fill="#fffdf8" />
+            <path d="M132 272c26 16 50 16 76 0" />
+            <path d="M150 236v36M190 236v36" />
+            <rect x="104" y="112" width="132" height="104" rx="36" fill="#c9a27e" />
+            <ellipse cx="112" cy="118" rx="10" ry="12" fill="#c9a27e" />
+            <ellipse cx="228" cy="118" rx="10" ry="12" fill="#c9a27e" />
+            <ellipse cx="112" cy="118" rx="5" ry="6" fill="#e8d3bc" stroke="none" />
+            <ellipse cx="228" cy="118" rx="5" ry="6" fill="#e8d3bc" stroke="none" />
+            <ellipse cx="170" cy="188" rx="44" ry="30" fill="#e8d3bc" />
+            <ellipse cx="170" cy="180" rx="16" ry="9" fill="#1f2933" stroke="none" />
+            <path d="M170 188v7M170 195c-4 5-10 5-14 1M170 195c4 5 10 5 14 1" />
+            <path d="M134 150q6-4 12 0M194 150q6-4 12 0" />
+            <path d="M158 112q4-7 12-7t12 7" stroke-width="2.4" />
+            <path d="M102 158c0-54 136-54 136 0" stroke="#2f5d8c" stroke-width="6" />
+            <rect x="88" y="148" width="18" height="46" rx="9" fill="#2f5d8c" stroke="none" />
+            <rect x="234" y="148" width="18" height="46" rx="9" fill="#2f5d8c" stroke="none" />
+            <path d="M242 188c20 8 24 24 14 36" />
+            <ellipse cx="252" cy="228" rx="7" ry="10" fill="#2f5d8c" stroke="none" />
+            <path d="M282 380c-6-52-18-80-36-96" />
+            <rect x="212" y="292" width="48" height="60" rx="7" fill="#fffdf8" transform="rotate(-8 236 322)" />
+            <path d="M222 306h26M220 316h30M218 326h22" stroke-width="2.2" transform="rotate(-8 236 322)" />
+            <ellipse cx="242" cy="354" rx="15" ry="10" fill="#fffdf8" transform="rotate(-8 242 354)" />
+            <path d="M84 380c0-38 8-62 24-74" />
+            <rect x="208" y="300" width="10" height="24" rx="5" fill="#2f5d8c" stroke="none" transform="rotate(6 213 312)" />
+          </g>
+        </svg>
+      </div>
+      <div class="meta">
+        <span class="tag">方向 B</span>
+        <h2>水豚搭子</h2>
+        <p class="desc">松弛、不评判、天然“陪你练”的气质。适合把播客做成每天听两句的低压力习惯。</p>
+        <dl>
+          <dt>声线</dt><dd>建议 Coach 用更稳的女声，Learner 更轻</dd>
+          <dt>气质</dt><dd>慢、暖、有点困但很可靠</dd>
+          <dt>适配</dt><dd>单人双声线；也适合做“陪练搭子”而非老师</dd>
+        </dl>
+        <div class="expressions">
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="28" width="48" height="34" rx="14" fill="#c9a27e"/><ellipse cx="20" cy="30" rx="5" ry="6" fill="#c9a27e"/><ellipse cx="60" cy="30" rx="5" ry="6" fill="#c9a27e"/><ellipse cx="40" cy="50" rx="14" ry="9" fill="#e8d3bc"/><ellipse cx="40" cy="46" rx="5" ry="3" fill="#1f2933" stroke="none"/><path d="M29 40q4-2 8 0M43 40q4-2 8 0"/><path d="M37 52q3 2 6 0"/></g></svg><span>在听</span></div>
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="28" width="48" height="34" rx="14" fill="#c9a27e"/><ellipse cx="20" cy="30" rx="5" ry="6" fill="#c9a27e"/><ellipse cx="60" cy="30" rx="5" ry="6" fill="#c9a27e"/><ellipse cx="40" cy="50" rx="14" ry="9" fill="#e8d3bc"/><ellipse cx="40" cy="46" rx="5" ry="3" fill="#1f2933" stroke="none"/><path d="M29 40q4-2 8 0M43 40q4-2 8 0"/><ellipse cx="40" cy="54" rx="4" ry="3" fill="#1f2933" stroke="none"/></g></svg><span>在说</span></div>
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="28" width="48" height="34" rx="14" fill="#c9a27e"/><ellipse cx="20" cy="30" rx="5" ry="6" fill="#c9a27e"/><ellipse cx="60" cy="30" rx="5" ry="6" fill="#c9a27e"/><ellipse cx="40" cy="50" rx="14" ry="9" fill="#e8d3bc"/><ellipse cx="40" cy="46" rx="5" ry="3" fill="#1f2933" stroke="none"/><path d="M30 40h6M44 40h6"/><path d="M37 52h6"/></g></svg><span>待机</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- C：蝙蝠 Echo -->
+    <article class="card recommended">
+      <div class="art">
+        <svg viewBox="0 0 340 380" role="img" aria-label="蝙蝠 Echo 角色草图">
+          <rect width="340" height="380" rx="20" fill="#f7f5f0" />
+          <circle cx="170" cy="146" r="116" fill="#e4e9f2" />
+          <g opacity=".45" stroke="#b9c4d8" stroke-width="2">
+            <path d="M54 96h232M54 128h232M54 160h232M54 192h232" />
+            <path d="M74 68v154M104 68v154M134 68v154M164 68v154M194 68v154M224 68v154M254 68v154" />
+          </g>
+          <g stroke="#1f2933" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <path d="M58 150c-16 0-16 32 0 32M42 136c-24 8-24 60 0 68" stroke="#9aa8c7" stroke-width="2.4" opacity=".8" />
+            <path d="M78 380c-30-46-20-100 18-118 6 44 18 76 44 96z" fill="#4b5d8a" />
+            <path d="M262 380c30-46 20-100-18-118-6 44-18 76-44 96z" fill="#4b5d8a" />
+            <path d="M70 380c0-76 40-110 100-110s100 34 100 110" fill="#fffdf8" />
+            <path d="M138 272c20 16 44 16 64 0" />
+            <path d="M202 292l20 56" />
+            <ellipse cx="170" cy="164" rx="58" ry="62" fill="#4b5d8a" />
+            <path d="M120 140 102 78 152 112Z" fill="#4b5d8a" />
+            <path d="M220 140 238 78 188 112Z" fill="#4b5d8a" />
+            <path d="M124 130 112 96 144 114Z" fill="#8fa0c4" stroke="none" />
+            <path d="M216 130 228 96 196 114Z" fill="#8fa0c4" stroke="none" />
+            <ellipse cx="170" cy="188" rx="30" ry="20" fill="#f7f5f0" />
+            <path d="M164 184q6-4 12 0-6 6-12 0z" fill="#1f2933" stroke="none" />
+            <path d="M170 190v6M170 196c-4 4-8 4-12 0M170 196c4 4 8 4 12 0" />
+            <circle cx="146" cy="158" r="8" fill="#f7f5f0" stroke="none" />
+            <circle cx="146" cy="158" r="3" fill="#1f2933" stroke="none" />
+            <circle cx="194" cy="158" r="8" fill="#f7f5f0" stroke="none" />
+            <circle cx="194" cy="158" r="3" fill="#1f2933" stroke="none" />
+            <path d="M112 156c0-64 116-64 116 0" stroke="#2f5d8c" stroke-width="6" />
+            <rect x="98" y="146" width="18" height="48" rx="9" fill="#2f5d8c" stroke="none" />
+            <rect x="224" y="146" width="18" height="48" rx="9" fill="#2f5d8c" stroke="none" />
+            <path d="M228 184c24 8 28 26 18 38" />
+            <ellipse cx="240" cy="226" rx="7" ry="10" fill="#2f5d8c" stroke="none" />
+            <path d="M282 380c-4-54-18-82-36-98" />
+            <rect x="206" y="302" width="10" height="24" rx="5" fill="#2f5d8c" stroke="none" />
+            <path d="M212 326c10 10 22 12 32 8" stroke-width="2.2" />
+            <path d="M84 380c0-40 8-64 24-76" />
+            <circle cx="252" cy="300" r="5" fill="#c9845a" stroke="none" />
+          </g>
+        </svg>
+      </div>
+      <div class="meta">
+        <span class="tag hot">方向 C · 最贴合 Echo</span>
+        <h2>蝙蝠 Echo</h2>
+        <p class="desc">Echo 就是回声，蝙蝠靠回声定位——名字和音频人格天然成立。夜播、耳机、低声，最像“播客”。</p>
+        <dl>
+          <dt>声线</dt><dd>现有 Coach 男声 + Learner 女声直接用</dd>
+          <dt>气质</dt><dd>冷静、聪明、夜里陪你练</dd>
+          <dt>适配</dt><dd>单人旁白式；双主播时做“主播 + 嘉宾”</dd>
+        </dl>
+        <div class="expressions">
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M24 34 18 12 34 24Z" fill="#4b5d8a"/><path d="M56 34 62 12 46 24Z" fill="#4b5d8a"/><ellipse cx="40" cy="44" rx="23" ry="24" fill="#4b5d8a"/><ellipse cx="40" cy="53" rx="12" ry="8" fill="#f7f5f0"/><circle cx="32" cy="41" r="4" fill="#f7f5f0"/><circle cx="32" cy="41" r="1.6" fill="#1f2933" stroke="none"/><circle cx="48" cy="41" r="4" fill="#f7f5f0"/><circle cx="48" cy="41" r="1.6" fill="#1f2933" stroke="none"/><path d="M37 53q3-2 6 0"/></g></svg><span>在听</span></div>
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M24 34 18 12 34 24Z" fill="#4b5d8a"/><path d="M56 34 62 12 46 24Z" fill="#4b5d8a"/><ellipse cx="40" cy="44" rx="23" ry="24" fill="#4b5d8a"/><ellipse cx="40" cy="53" rx="12" ry="8" fill="#f7f5f0"/><circle cx="32" cy="41" r="4" fill="#f7f5f0"/><circle cx="32" cy="41" r="1.6" fill="#1f2933" stroke="none"/><circle cx="48" cy="41" r="4" fill="#f7f5f0"/><circle cx="48" cy="41" r="1.6" fill="#1f2933" stroke="none"/><ellipse cx="40" cy="54" rx="4" ry="3" fill="#1f2933" stroke="none"/></g></svg><span>在说</span></div>
+          <div class="exp"><svg viewBox="0 0 80 80"><g stroke="#1f2933" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M24 34 18 12 34 24Z" fill="#4b5d8a"/><path d="M56 34 62 12 46 24Z" fill="#4b5d8a"/><ellipse cx="40" cy="44" rx="23" ry="24" fill="#4b5d8a"/><ellipse cx="40" cy="53" rx="12" ry="8" fill="#f7f5f0"/><path d="M30 39q4-3 8 0M42 39q4-3 8 0"/><path d="M37 53h6"/></g></svg><span>待机</span></div>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <footer>
+    <b>参考：</b>Duolingo 的猫头鹰（单一吉祥物承担品牌记忆）、Mailchimp 的 Freddie（线稿 + 品牌色）、Headspace 的角色系统（低压力、可动画）。<br />
+    这是方向草图，不是最终美术；选定后再做分层、表情包和 9:16 演播室动作。
+  </footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>职演播客 · 动物方向参考稿</title>
+<style>
+  :root {
+    --paper: #f7f5f0;
+    --ink: #1f2933;
+    --muted: #6b7280;
+    --line: #d8d2c4;
+    --accent: #2f5d8c;
+    --warm: #c9845a;
+    --bg: #e9e5db;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC",
+      "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 1180px; margin: 0 auto; padding: 44px 28px 64px; }
+  .eyebrow {
+    margin: 0 0 10px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0;
+    font-family: "Songti SC", "Noto Serif SC", "STSong", serif;
+    font-size: clamp(30px, 4vw, 44px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    max-width: 860px;
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.75;
+  }
+  .note {
+    margin: 24px 0 30px;
+    padding: 13px 16px 13px 18px;
+    border-left: 3px solid var(--warm);
+    border-radius: 0 12px 12px 0;
+    background: #fff9f0;
+    color: #6b4a35;
+    font-size: 12.5px;
+    line-height: 1.7;
+  }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: var(--paper);
+    box-shadow: 0 14px 34px rgba(31, 41, 51, 0.07);
+  }
+  .card.recommended { border-color: #9db3c8; box-shadow: 0 18px 40px rgba(47, 93, 140, 0.14); }
+  .art { position: relative; padding: 18px 18px 8px; }
+  .stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 292px;
+    overflow: hidden;
+    border-radius: 20px;
+    background:
+      radial-gradient(circle at 50% 46%, #ffffff 0 38%, transparent 38.5%),
+      repeating-linear-gradient(0deg, transparent 0 27px, rgba(31, 41, 51, 0.045) 27px 28px),
+      repeating-linear-gradient(90deg, transparent 0 27px, rgba(31, 41, 51, 0.045) 27px 28px),
+      #eef2f5;
+  }
+  .stage img { position: relative; width: 230px; height: 230px; object-fit: contain; filter: drop-shadow(0 12px 18px rgba(31, 41, 51, 0.12)); }
+  .headset {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 21px;
+    background: rgba(255, 253, 248, 0.92);
+    border: 1px solid var(--line);
+  }
+  .meta { display: flex; flex: 1; flex-direction: column; gap: 11px; padding: 16px 20px 22px; }
+  .tag {
+    align-self: flex-start;
+    padding: 4px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  .tag.hot { border-color: #9db3c8; background: #eaf1f7; }
+  h2 {
+    margin: 0;
+    font-family: "Songti SC", "Noto Serif SC", "STSong", serif;
+    font-size: 25px;
+    line-height: 1.2;
+  }
+  .desc { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+  dl { display: grid; grid-template-columns: 48px 1fr; gap: 7px 10px; margin: 2px 0 0; font-size: 12px; line-height: 1.55; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  .redraw {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+    color: #7a7469;
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+  .alt {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 22px;
+    padding: 14px 18px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: rgba(247, 245, 240, 0.72);
+  }
+  .alt-title { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: var(--muted); }
+  .alt-items { display: flex; align-items: center; gap: 10px; }
+  .alt-item { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+  .alt-item img { width: 30px; height: 30px; }
+  footer {
+    margin-top: 24px;
+    padding-top: 14px;
+    border-top: 1px solid #d5cfc2;
+    color: #7a7469;
+    font-size: 11px;
+    line-height: 1.7;
+  }
+  footer b { color: var(--ink); }
+  @media (max-width: 980px) {
+    .grid { grid-template-columns: 1fr; }
+    .page { padding: 32px 18px 48px; }
+    .alt { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <p class="eyebrow">职演 · Podcast Mascot · Reference</p>
+  <h1>动物方向 — 先解决“像不像”</h1>
+  <p class="sub">
+    上一版手搓几何图形把物种特征画丢了：水豚像熊、狐狸像猫、蝙蝠像戴翅膀的猫。这版先用可辨认的参考稿把物种定住，选定后再按 App 的线稿重绘。
+  </p>
+  <div class="note">
+    参考图来自 <b>OpenMoji</b>（CC BY-SA 4.0），仅用于方向讨论，不会直接作为 App 形象上线。最终角色需要重绘或单独授权。
+  </div>
+
+  <div class="grid">
+    <!-- Fox -->
+    <article class="card">
+      <div class="art">
+        <div class="stage">
+          <img src="assets/openmoji/1F98A.svg" alt="狐狸" />
+          <div class="headset" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2f5d8c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="3" y="13" width="4" height="7" rx="2"/><rect x="17" y="13" width="4" height="7" rx="2"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="meta">
+        <span class="tag">方向 A</span>
+        <h2>狐狸 · 教练</h2>
+        <p class="desc">黑耳尖、白脸颊、蓬松尾巴——这三点一画对，就不会再像猫。它天然适合“机灵但耐心”的教练。</p>
+        <dl>
+          <dt>声线</dt><dd>现有 Coach 男声 + Learner 女声直接用</dd>
+          <dt>适配</dt><dd>单人双角色；也适合双主播里的教练</dd>
+        </dl>
+        <div class="redraw">重绘要点：保留三角黑耳尖、白色口鼻/脸颊、大尾巴；身体简化成线稿，不要画成狗。</div>
+      </div>
+    </article>
+
+    <!-- Penguin -->
+    <article class="card">
+      <div class="art">
+        <div class="stage">
+          <img src="assets/openmoji/1F427.svg" alt="企鹅" />
+          <div class="headset" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2f5d8c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="3" y="13" width="4" height="7" rx="2"/><rect x="17" y="13" width="4" height="7" rx="2"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="meta">
+        <span class="tag">方向 B</span>
+        <h2>企鹅 · 电台主持</h2>
+        <p class="desc">燕尾服、橙喙、鳍状手，天生像坐在麦克风前的主持人；比狐狸更冷静，比蝙蝠更亲和。</p>
+        <dl>
+          <dt>声线</dt><dd>中性主持；双声线切换最自然</dd>
+          <dt>适配</dt><dd>单人旁白；双主播里的主播位</dd>
+        </dl>
+        <div class="redraw">重绘要点：保留黑背白肚、橙喙；耳机戴在头上会很自然，身体可画成小西装。</div>
+      </div>
+    </article>
+
+    <!-- Bat -->
+    <article class="card recommended">
+      <div class="art">
+        <div class="stage">
+          <img src="assets/openmoji/1F987.svg" alt="蝙蝠" />
+          <div class="headset" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2f5d8c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="3" y="13" width="4" height="7" rx="2"/><rect x="17" y="13" width="4" height="7" rx="2"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="meta">
+        <span class="tag hot">方向 C · 最贴合 Echo</span>
+        <h2>蝙蝠 · Echo</h2>
+        <p class="desc">大耳、扇贝形翅膀、回声定位——名字和音频人格是同一件事。夜播、耳机、低声，最像播客。</p>
+        <dl>
+          <dt>声线</dt><dd>现有 Coach 男声 + Learner 女声直接用</dd>
+          <dt>适配</dt><dd>单人旁白；双主播里的主播位</dd>
+        </dl>
+        <div class="redraw">重绘要点：耳朵要更大更圆，翅膀边缘要有扇贝形；别画成猫耳，也别加吸血鬼獠牙。</div>
+      </div>
+    </article>
+  </div>
+
+  <div class="alt">
+    <span class="alt-title">备选</span>
+    <div class="alt-items">
+      <span class="alt-item"><img src="assets/openmoji/1F431.svg" alt="猫" />猫 · 亲和但常见</span>
+      <span class="alt-item"><img src="assets/openmoji/1F989.svg" alt="猫头鹰" />猫头鹰 · 学习感强但接近 Duolingo</span>
+      <span class="alt-item"><img src="assets/openmoji/1F430.svg" alt="兔子" />兔子 · 适合“跟读/重复”</span>
+    </div>
+  </div>
+
+  <footer>
+    <b>参考图：</b>OpenMoji (CC BY-SA 4.0)，仅用于方向讨论；最终形象需重绘或单独授权。<br />
+    物种特征优先于“可爱”：先把耳朵、口鼻、尾巴/翅膀画对，再加耳机和麦克风。
+  </footer>
+</div>
+</body>
+</html>

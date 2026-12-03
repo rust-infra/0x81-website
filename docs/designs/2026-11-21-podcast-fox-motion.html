@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>职演 · 狐狸主播动画样片</title>
+<style>
+  :root {
+    --paper: #f7f5f0;
+    --ink: #1f2933;
+    --muted: #6b7280;
+    --accent: #2f5d8c;
+    --fox: #e8834a;
+    --fox-dark: #c96332;
+    --cream: #fffdf8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: grid;
+    place-items: center;
+    background: #dcd6c9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC",
+      "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+  }
+  .phone {
+    position: relative;
+    width: min(100vw, 540px);
+    aspect-ratio: 9 / 16;
+    overflow: hidden;
+    background: var(--paper);
+  }
+  .stage {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 50% 38%, #ffffff 0 28%, transparent 28.5%),
+      repeating-linear-gradient(0deg, transparent 0 31px, rgba(31, 41, 51, 0.045) 31px 32px),
+      repeating-linear-gradient(90deg, transparent 0 31px, rgba(31, 41, 51, 0.045) 31px 32px),
+      #eef2f5;
+  }
+  .vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 42%, transparent 30%, rgba(31, 41, 51, 0.10) 100%);
+    pointer-events: none;
+  }
+  .topbar {
+    position: absolute;
+    top: 26px;
+    left: 28px;
+    right: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 5;
+  }
+  .brand {
+    font-family: "Songti SC", "Noto Serif SC", "STSong", serif;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .onair {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border: 1px solid rgba(31, 41, 51, 0.12);
+    border-radius: 999px;
+    background: rgba(255, 253, 248, 0.88);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fox);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .28; } }
+  .fox-wrap {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 118%;
+    transform: translateX(-50%);
+    z-index: 3;
+    filter: drop-shadow(0 26px 28px rgba(31, 41, 51, 0.14));
+  }
+  .fox-wrap svg { display: block; width: 100%; height: auto; }
+  .status {
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    z-index: 6;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 106px;
+    justify-content: center;
+    padding: 8px 15px;
+    border: 1px solid rgba(31, 41, 51, 0.12);
+    border-radius: 999px;
+    background: rgba(255, 253, 248, 0.92);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    backdrop-filter: blur(8px);
+  }
+  .bars { display: flex; align-items: center; gap: 2px; height: 12px; }
+  .bars i {
+    display: block;
+    width: 2px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--accent);
+    opacity: .35;
+  }
+  [data-mode="speaking"] .bars i { animation: bar .42s ease-in-out infinite alternate; opacity: .9; }
+  [data-mode="speaking"] .bars i:nth-child(2) { animation-delay: .08s; }
+  [data-mode="speaking"] .bars i:nth-child(3) { animation-delay: .16s; }
+  [data-mode="speaking"] .bars i:nth-child(4) { animation-delay: .24s; }
+  [data-mode="listening"] .bars i { opacity: .18; }
+  @keyframes bar { from { height: 3px; } to { height: 12px; } }
+
+  /* Fox rig */
+  .tail, .head, .ear-left, .ear-right, .eyes, .mouth {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .tail {
+    transform-origin: 18% 86%;
+    animation: tail-sway 4.8s ease-in-out infinite;
+  }
+  @keyframes tail-sway {
+    0%, 100% { transform: rotate(-2deg); }
+    50% { transform: rotate(5deg); }
+  }
+  .head {
+    transform-origin: 50% 92%;
+    animation: head-bob 4.2s ease-in-out infinite;
+  }
+  @keyframes head-bob {
+    0%, 100% { transform: translateY(0) rotate(0); }
+    50% { transform: translateY(-4px) rotate(-1deg); }
+  }
+  .ear-left { animation: ear-left 6.2s ease-in-out infinite; transform-origin: 80% 100%; }
+  .ear-right { animation: ear-right 7.1s ease-in-out infinite; transform-origin: 20% 100%; }
+  @keyframes ear-left {
+    0%, 88%, 100% { transform: rotate(0); }
+    91% { transform: rotate(-7deg); }
+    94% { transform: rotate(2deg); }
+  }
+  @keyframes ear-right {
+    0%, 80%, 100% { transform: rotate(0); }
+    83% { transform: rotate(6deg); }
+    86% { transform: rotate(-2deg); }
+  }
+  .eyes { animation: blink 5.4s infinite; transform-origin: 50% 50%; }
+  @keyframes blink {
+    0%, 93%, 100% { transform: scaleY(1); }
+    95% { transform: scaleY(0.08); }
+    97% { transform: scaleY(1); }
+  }
+  .mouth-line { transition: opacity .12s ease; }
+  .mouth-open {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scaleY(0.15);
+    opacity: 0;
+    transition: opacity .12s ease;
+  }
+  [data-mode="speaking"] .mouth-open {
+    opacity: 1;
+    animation: talk .24s ease-in-out infinite alternate;
+  }
+  [data-mode="speaking"] .mouth-line { opacity: 0; }
+  @keyframes talk {
+    from { transform: scaleY(0.25); }
+    to { transform: scaleY(1); }
+  }
+  [data-mode="speaking"] .head { animation-duration: 2.4s; }
+  [data-mode="listening"] .head { transform: rotate(-2.5deg); }
+  [data-mode="listening"] .ear-left { transform: rotate(-5deg); }
+  [data-mode="listening"] .ear-right { transform: rotate(5deg); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tail, .head, .ear-left, .ear-right, .eyes, .mouth, .dot, .bars i {
+      animation: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="stage"></div>
+  <div class="vignette"></div>
+  <div class="topbar">
+    <div class="brand">职演 · Echo</div>
+    <div class="onair"><span class="dot"></span>ON AIR</div>
+  </div>
+
+  <div class="fox-wrap" data-mode="idle" id="fox">
+    <svg viewBox="0 0 600 780" aria-label="拟人化狐狸主播">
+      <g stroke="#1f2933" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <!-- tail -->
+        <g class="tail">
+          <path d="M455 715c84-24 104-128 58-168 22 82-18 132-82 148z" fill="#e8834a" />
+          <path d="M513 547c22 26 20 58 0 82 6-34 0-60-18-78z" fill="#fffdf8" stroke="none" />
+        </g>
+
+        <!-- body / sweater -->
+        <path d="M112 780C112 540 158 438 244 414c26-6 86-6 112 0 86 24 132 126 132 366" fill="#fffdf8" />
+        <path d="M198 472c-38 66-42 148-12 244l58-10c-18-82-10-150 20-196z" fill="#f2ece1" />
+        <path d="M402 472c38 66 42 148 12 244l-58-10c18-82 10-150-20-196z" fill="#f2ece1" />
+        <path d="M270 380v38c0 20 60 20 60 0v-38" fill="#e8834a" />
+        <path d="M252 424c10 26 86 26 96 0" />
+
+        <!-- scarf -->
+        <path d="M232 436c34 24 102 24 136 0l-16 40c-32 20-72 20-104 0z" fill="#2f5d8c" />
+        <path d="M336 466l14 82-28 6-8-82z" fill="#2f5d8c" />
+        <path d="M322 548l-2 16M336 546l0 16" stroke="#f7f5f0" stroke-width="4" opacity=".75" />
+
+        <!-- desk -->
+        <rect x="10" y="714" width="580" height="66" rx="12" fill="#e6dccb" />
+        <path d="M10 722h580" opacity=".52" />
+        <ellipse cx="174" cy="708" rx="32" ry="19" fill="#e8834a" />
+        <ellipse cx="426" cy="708" rx="32" ry="19" fill="#e8834a" />
+        <path d="M158 704c8 5 18 5 26 0M410 704c8 5 18 5 26 0" stroke-width="3" opacity=".55" />
+        <g transform="rotate(-7 92 700)">
+          <rect x="62" y="684" width="60" height="34" rx="5" fill="#fffdf8" />
+          <path d="M72 694h38M72 701h30M72 708h34" stroke-width="2.2" opacity=".55" />
+        </g>
+        <circle cx="516" cy="696" r="17" fill="#fffdf8" />
+        <path d="M533 688c12 0 12 16 0 16" />
+        <path d="M510 682c-4-6 4-8 0-14M522 682c-4-6 4-8 0-14" stroke-width="2.4" opacity=".45" />
+
+        <!-- head -->
+        <g class="head">
+          <!-- headphones band -->
+          <path d="M196 252c0-92 208-92 208 0" stroke="#2f5d8c" stroke-width="14" fill="none" />
+
+          <!-- ears -->
+          <g class="ear-left">
+            <path d="M185 242 150 112 266 184z" fill="#e8834a" />
+            <path d="M150 112 186 166 166 180z" fill="#1f2933" stroke="none" />
+            <path d="M186 188 168 142 218 178z" fill="#fffdf8" stroke="none" opacity=".9" />
+          </g>
+          <g class="ear-right">
+            <path d="M415 242 450 112 334 184z" fill="#e8834a" />
+            <path d="M450 112 414 166 434 180z" fill="#1f2933" stroke="none" />
+            <path d="M414 188 432 142 382 178z" fill="#fffdf8" stroke="none" opacity=".9" />
+          </g>
+
+          <!-- face -->
+          <path d="M176 246c0-78 248-78 248 0 0 104-58 158-124 158s-124-54-124-158z" fill="#e8834a" />
+
+          <!-- white cheek tufts -->
+          <path d="M176 276c-32 26-34 78-6 96 12-30 14-62 6-96z" fill="#fffdf8" stroke="none" />
+          <path d="M424 276c32 26 34 78 6 96-12-30-14-62-6-96z" fill="#fffdf8" stroke="none" />
+
+          <!-- muzzle -->
+          <path d="M236 300c0-30 128-30 128 0 0 56-32 92-64 92s-64-36-64-92z" fill="#fffdf8" />
+
+          <!-- eyes -->
+          <g class="eyes">
+            <ellipse cx="250" cy="258" rx="22" ry="16" fill="#fffdf8" />
+            <ellipse cx="350" cy="258" rx="22" ry="16" fill="#fffdf8" />
+            <circle cx="254" cy="260" r="9" fill="#1f2933" stroke="none" />
+            <circle cx="354" cy="260" r="9" fill="#1f2933" stroke="none" />
+            <circle cx="257" cy="257" r="2.5" fill="#fffdf8" stroke="none" />
+            <circle cx="357" cy="257" r="2.5" fill="#fffdf8" stroke="none" />
+          </g>
+          <path d="M230 232q20-3 40 0M330 232q20-3 40 0" stroke-width="3.5" opacity=".55" />
+
+          <!-- nose / mouth -->
+          <path d="M282 304q18-12 36 0-18 18-36 0z" fill="#1f2933" stroke="none" />
+          <g class="mouth">
+            <path class="mouth-line" d="M282 330q18 14 36 0" />
+            <g class="mouth-open">
+              <ellipse cx="300" cy="342" rx="14" ry="12" fill="#1f2933" stroke="none" />
+              <ellipse cx="300" cy="346" rx="8" ry="4" fill="#c95a5a" stroke="none" opacity=".8" />
+            </g>
+          </g>
+
+          <!-- headphone cups -->
+          <rect x="174" y="246" width="38" height="86" rx="19" fill="#2f5d8c" />
+          <rect x="388" y="246" width="38" height="86" rx="19" fill="#2f5d8c" />
+          <rect x="182" y="258" width="10" height="54" rx="5" fill="#6fa3d9" stroke="none" opacity=".55" />
+          <rect x="396" y="258" width="10" height="54" rx="5" fill="#6fa3d9" stroke="none" opacity=".55" />
+
+          <!-- boom mic -->
+          <path d="M426 312c28 8 36 30 22 48" stroke="#2f5d8c" stroke-width="7" fill="none" />
+          <ellipse cx="448" cy="366" rx="12" ry="16" fill="#2f5d8c" />
+          <path d="M442 360c4-4 8-4 12 0" stroke="#f7f5f0" stroke-width="2" opacity=".7" />
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <div class="status" id="status">
+    <span class="bars"><i></i><i></i><i></i><i></i></span>
+    <span id="statusText">待机</span>
+  </div>
+</div>
+
+<script>
+  const fox = document.getElementById('fox');
+  const statusText = document.getElementById('statusText');
+  const modes = [
+    ['idle', 2200, '待机'],
+    ['listening', 2600, '在听'],
+    ['speaking', 3600, '在说'],
+    ['idle', 1800, '待机'],
+  ];
+  let index = 0;
+  function tick() {
+    const [mode, ms, label] = modes[index];
+    fox.dataset.mode = mode;
+    statusText.textContent = label;
+    index = (index + 1) % modes.length;
+    setTimeout(tick, ms);
+  }
+  tick();
+</script>
+</body>
+</html>

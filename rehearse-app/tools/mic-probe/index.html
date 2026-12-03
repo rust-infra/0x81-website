@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>职演 · Telegram 麦克风探针</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0e14;
+    --card: #151a23;
+    --line: #242c39;
+    --text: #e8edf5;
+    --muted: #8b96a8;
+    --accent: #6ee7b7;
+    --warn: #fbbf24;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .card h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 10px; letter-spacing: .04em; }
+  .banner {
+    border-radius: 14px;
+    padding: 18px 14px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 18px;
+    margin-bottom: 12px;
+    background: #1b2330;
+    border: 1px solid var(--line);
+  }
+  .banner.pass { background: #0f2a22; border-color: #1f6f57; color: var(--accent); }
+  .banner.fail { background: #2a1414; border-color: #7f2d2d; color: var(--bad); }
+  .banner.partial { background: #2a2412; border-color: #7a6320; color: var(--warn); }
+  .banner small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  button {
+    width: 100%;
+    border: 0;
+    border-radius: 12px;
+    padding: 15px 16px;
+    font: 600 16px/1.2 inherit;
+    color: #06231a;
+    background: var(--accent);
+    margin-top: 8px;
+  }
+  button.secondary { background: #232c3a; color: var(--text); }
+  button:disabled { opacity: .45; }
+  .meter {
+    height: 10px;
+    border-radius: 999px;
+    background: #222a36;
+    overflow: hidden;
+    margin: 12px 0 6px;
+  }
+  .meter > i {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #34d399, #fbbf24, #f87171);
+    transition: width .08s linear;
+  }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed #202836; font-size: 13px; }
+  .row:last-child { border-bottom: 0; }
+  .row span:first-child { color: var(--muted); flex: 0 0 auto; }
+  .row span:last-child { text-align: right; word-break: break-all; }
+  .ok { color: var(--accent); }
+  .no { color: var(--bad); }
+  .warn { color: var(--warn); }
+  pre {
+    margin: 10px 0 0;
+    padding: 12px;
+    background: #0e131b;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 320px;
+    overflow: auto;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  audio { width: 100%; margin-top: 10px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .steps { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .steps li { margin: 6px 0; }
+  .steps b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>麦克风探针</h1>
+  <div class="sub">职演 · Telegram Mini App 可行性验证</div>
+
+  <div id="banner" class="banner">尚未测试<small>点下面的按钮，在 Telegram 里录 5 秒</small></div>
+
+  <div class="card">
+    <h2>录音</h2>
+    <div class="meter"><i id="meter"></i></div>
+    <div class="row"><span>状态</span><span id="state">待开始</span></div>
+    <div class="row"><span>峰值电平</span><span id="peak">—</span></div>
+    <button id="start">开始 5 秒录音</button>
+    <div class="hint">系统会弹一次麦克风授权。允许后再点一次（如果第一次被拒）。</div>
+    <audio id="playback" controls playsinline style="display:none"></audio>
+  </div>
+
+  <div class="card">
+    <h2>环境</h2>
+    <div id="env"></div>
+  </div>
+
+  <div class="card">
+    <h2>诊断（可复制发给 Claude）</h2>
+    <button id="copy" class="secondary">复制诊断 JSON</button>
+    <pre id="diag">运行一次录音后生成。</pre>
+  </div>
+
+  <div class="card">
+    <h2>怎么打开这个页面</h2>
+    <ol class="steps">
+      <li><b>快速验证</b>：把当前链接发到 Telegram 的「Saved Messages」，点开——走的是 Telegram 内置 WebView。</li>
+      <li><b>真实 Mini App</b>：@BotFather → <b>/newapp</b> → 选 bot → 填标题 → <b>Web App URL</b> 填当前链接 → 记下短名，打开 <b>t.me/&lt;bot&gt;/&lt;短名&gt;</b>。</li>
+      <li>iOS 和 Android 各测一次，把结果 JSON 发回来。</li>
+    </ol>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  const diag = {
+    at: new Date().toISOString(),
+    href: location.href,
+    secureContext: window.isSecureContext,
+    userAgent: navigator.userAgent,
+    telegram: tg
+      ? {
+          platform: tg.platform,
+          version: tg.version,
+          colorScheme: tg.colorScheme,
+          initDataLength: (tg.initData || '').length,
+          isExpanded: tg.isExpanded,
+        }
+      : null,
+    api: {
+      mediaDevices: !!navigator.mediaDevices,
+      getUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+      enumerateDevices: !!(navigator.mediaDevices && navigator.mediaDevices.enumerateDevices),
+      mediaRecorder: typeof MediaRecorder !== 'undefined',
+      audioContext: !!(window.AudioContext || window.webkitAudioContext),
+      permissionsApi: !!(navigator.permissions && navigator.permissions.query),
+    },
+    mimeCandidates: {},
+    permission: null,
+    stream: null,
+    recording: null,
+    playback: null,
+    error: null,
+    log: [],
+  };
+
+  function log(line) {
+    diag.log.push(`${new Date().toISOString().slice(11, 19)} ${line}`);
+    render();
+  }
+
+  function esc(value) {
+    return String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  function row(label, value, cls = '') {
+    return `<div class="row"><span>${esc(label)}</span><span class="${cls}">${esc(value)}</span></div>`;
+  }
+
+  function render() {
+    const a = diag.api;
+    $('env').innerHTML = [
+      row('安全上下文', diag.secureContext ? '是' : '否（必须是 HTTPS）', diag.secureContext ? 'ok' : 'no'),
+      row('Telegram WebApp', tg ? `${tg.platform} / v${tg.version}` : '未注入（不是 Mini App）', tg ? 'ok' : 'warn'),
+      row('initData', tg ? `${(tg.initData || '').length} 字节` : '—', tg && tg.initData ? 'ok' : 'warn'),
+      row('getUserMedia', a.getUserMedia ? '有' : '没有', a.getUserMedia ? 'ok' : 'no'),
+      row('MediaRecorder', a.mediaRecorder ? '有' : '没有', a.mediaRecorder ? 'ok' : 'no'),
+      row('AudioContext', a.audioContext ? '有' : '没有', a.audioContext ? 'ok' : 'no'),
+      row('权限状态', diag.permission || '未知'),
+    ].join('');
+    $('diag').textContent = JSON.stringify(diag, null, 2);
+  }
+
+  function banner(kind, title, detail) {
+    const el = $('banner');
+    el.className = 'banner ' + kind;
+    el.innerHTML = esc(title) + (detail ? `<small>${esc(detail)}</small>` : '');
+  }
+
+  function setState(text) { $('state').textContent = text; }
+
+  async function probePermissions() {
+    if (!navigator.permissions || !navigator.permissions.query) return;
+    try {
+      const status = await navigator.permissions.query({ name: 'microphone' });
+      diag.permission = status.state;
+      render();
+    } catch (error) {
+      diag.permission = '查询不支持：' + error.name;
+      render();
+    }
+  }
+
+  function detectMimes() {
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4;codecs=mp4a.40.2',
+      'audio/mp4',
+      'audio/ogg;codecs=opus',
+    ];
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) {
+      diag.mimeCandidates = { unsupported: true };
+      return '';
+    }
+    for (const type of candidates) {
+      const ok = MediaRecorder.isTypeSupported(type);
+      diag.mimeCandidates[type] = ok;
+      if (ok) return type;
+    }
+    return '';
+  }
+
+  async function start() {
+    const button = $('start');
+    button.disabled = true;
+    diag.error = null;
+    diag.stream = null;
+    diag.recording = null;
+    diag.playback = null;
+    diag.at = new Date().toISOString();
+    banner('', '录音中…', '请对着麦克风说几句话');
+    setState('请求权限');
+    $('peak').textContent = '—';
+    $('playback').style.display = 'none';
+    render();
+
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('navigator.mediaDevices.getUserMedia 不存在');
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+          sampleRate: 16000,
+        },
+      });
+      const track = stream.getAudioTracks()[0];
+      const settings = track && track.getSettings ? track.getSettings() : {};
+      diag.stream = {
+        active: stream.active,
+        trackCount: stream.getAudioTracks().length,
+        label: track ? track.label : null,
+        readyState: track ? track.readyState : null,
+        muted: track ? track.muted : null,
+        settings,
+      };
+      log('getUserMedia 成功');
+
+      const mimeType = detectMimes();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      diag.recording = {
+        mimeType: recorder.mimeType || mimeType || '(默认)',
+        chunks: 0,
+        bytes: 0,
+        durationMs: 0,
+      };
+      const chunks = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          chunks.push(event.data);
+          diag.recording.chunks = chunks.length;
+          diag.recording.bytes += event.data.size;
+        }
+      };
+      const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
+
+      // 电平表：录的时候给用户一个「真的有声音」的反馈
+      let peak = 0;
+      let audioContext = null;
+      let raf = 0;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioContext = new Ctx();
+        await audioContext.resume();
+        const source = audioContext.createMediaStreamSource(stream);
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.fftSize);
+        const tick = () => {
+          analyser.getByteTimeDomainData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i += 1) {
+            const v = (data[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / data.length);
+          const level = Math.min(1, rms * 4);
+          peak = Math.max(peak, level);
+          $('meter').style.width = `${Math.round(level * 100)}%`;
+          $('peak').textContent = `${Math.round(peak * 100)}%`;
+          raf = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch (error) {
+        log('电平表不可用：' + error.name);
+      }
+
+      setState('录音中');
+      const startedAt = Date.now();
+      recorder.start(250);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      setState('停止中');
+      if (recorder.state !== 'inactive') recorder.stop();
+      await stopped;
+      diag.recording.durationMs = Date.now() - startedAt;
+      stream.getTracks().forEach((t) => t.stop());
+      cancelAnimationFrame(raf);
+      if (audioContext) audioContext.close().catch(() => {});
+      $('meter').style.width = '0%';
+      log(`录音结束：${diag.recording.bytes} 字节`);
+
+      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
+      const url = URL.createObjectURL(blob);
+      const audio = $('playback');
+      audio.src = url;
+      audio.style.display = 'block';
+      diag.playback = { blobBytes: blob.size, blobType: blob.type, attempted: false, blocked: null };
+      setState('录音完成');
+
+      if (blob.size < 1000) {
+        banner('fail', '录音数据过小', `${blob.size} 字节，可能是静音或编码失败`);
+      } else {
+        banner('pass', '录音成功', `${(blob.size / 1024).toFixed(1)} KB / ${(diag.recording.durationMs / 1000).toFixed(1)} 秒`);
+      }
+
+      // 回放：不是麦克风能力的必要条件，但能提前暴露 WebView 的自动播放限制
+      diag.playback.attempted = true;
+      try {
+        await audio.play();
+        diag.playback.blocked = false;
+        log('自动回放成功');
+      } catch (error) {
+        diag.playback.blocked = error.name || String(error);
+        log('自动回放被拦：' + diag.playback.blocked);
+      }
+    } catch (error) {
+      diag.error = {
+        name: error.name || 'Error',
+        message: error.message || String(error),
+        constraint: error.constraint || null,
+      };
+      const hints = {
+        NotAllowedError: '权限被拒。到系统设置 → Telegram → 麦克风 打开，或 Telegram 设置里允许。',
+        PermissionDeniedError: '权限被拒。到系统设置 → Telegram → 麦克风 打开。',
+        NotFoundError: '没有找到麦克风设备。',
+        NotSupportedError: '这个 WebView 不支持录音（关键失败）。',
+        SecurityError: '不是安全上下文，必须用 HTTPS 打开。',
+        AbortError: '录音被系统打断或设备被占用。',
+      };
+      banner('fail', `麦克风不可用：${diag.error.name}`, hints[diag.error.name] || diag.error.message);
+      setState('失败');
+      log(`失败：${diag.error.name} ${diag.error.message}`);
+    } finally {
+      button.disabled = false;
+      button.textContent = '再测一次（5 秒）';
+      render();
+    }
+  }
+
+  $('start').addEventListener('click', start);
+  $('copy').addEventListener('click', async () => {
+    const text = JSON.stringify(diag, null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+      $('copy').textContent = '已复制';
+    } catch (error) {
+      const area = document.createElement('textarea');
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+      $('copy').textContent = '已复制（兼容模式）';
+    }
+    setTimeout(() => { $('copy').textContent = '复制诊断 JSON'; }, 2000);
+  });
+
+  if (tg) {
+    try { tg.ready(); tg.expand(); } catch (error) { log('Telegram.WebApp 初始化失败：' + error.name); }
+  }
+  probePermissions();
+  render();
+})();
+</script>
+</body>
+</html>

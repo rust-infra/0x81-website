@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Google Play 上架 · 可视化操作台</title>
+<style>
+  :root {
+    --bg: #f3f6fb;
+    --card: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --accent: #2563eb;
+    --accent-2: #7c3aed;
+    --ok: #16a34a;
+    --warn: #d97706;
+    --code: #0f172a;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  .layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 100vh; }
+  aside {
+    position: sticky; top: 0; height: 100vh; overflow: auto;
+    padding: 28px 20px; background: #0b1220; color: #cbd5e1;
+  }
+  aside .brand { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+  aside .brand .mark {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; color: #fff; font-weight: 800;
+  }
+  aside h1 { font-size: 15px; margin: 0; color: #f8fafc; }
+  aside .sub { font-size: 12px; color: #94a3b8; margin: 2px 0 22px; }
+  .progress { height: 8px; border-radius: 99px; background: #1e293b; overflow: hidden; margin-bottom: 8px; }
+  .progress > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #3b82f6); transition: width .25s; }
+  .progress-label { font-size: 12px; color: #94a3b8; margin-bottom: 20px; }
+  nav a {
+    display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px;
+    color: #cbd5e1; font-size: 13px; margin-bottom: 2px;
+  }
+  nav a:hover { background: #16213a; text-decoration: none; }
+  nav a .n {
+    width: 22px; height: 22px; border-radius: 50%; border: 1px solid #334155;
+    display: grid; place-items: center; font-size: 11px; color: #94a3b8; flex: 0 0 auto;
+  }
+  nav a.done .n { background: #14532d; border-color: #166534; color: #86efac; }
+  nav a.done { color: #86efac; }
+  .reset {
+    margin-top: 20px; width: 100%; padding: 9px 12px; border-radius: 8px;
+    border: 1px solid #334155; background: transparent; color: #94a3b8; cursor: pointer;
+    font: inherit; font-size: 12px;
+  }
+  .reset:hover { background: #16213a; color: #e2e8f0; }
+
+  main { padding: 40px clamp(18px, 4vw, 56px) 80px; max-width: 1040px; }
+  .hero {
+    background: linear-gradient(135deg, #0b1220 0%, #1e2a4a 55%, #312e81 100%);
+    color: #e2e8f0; border-radius: 22px; padding: clamp(24px, 4vw, 44px);
+    margin-bottom: 24px; position: relative; overflow: hidden;
+  }
+  .hero::after {
+    content: ""; position: absolute; right: -80px; top: -80px; width: 260px; height: 260px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(99,102,241,.45), transparent 70%);
+  }
+  .hero .kicker { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #a5b4fc; }
+  .hero h2 { font-size: clamp(24px, 3.2vw, 34px); margin: 8px 0 10px; line-height: 1.25; }
+  .hero p { color: #cbd5e1; max-width: 720px; margin: 0; }
+  .hero .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; position: relative; z-index: 1; }
+  .chip { font-size: 12px; padding: 5px 10px; border-radius: 99px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.14); }
+  .flow {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 26px;
+  }
+  .flow .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .flow .box h3 { margin: 0 0 4px; font-size: 13px; }
+  .flow .box p { margin: 0; color: var(--muted); font-size: 12px; }
+  .flow .box .tag { display: inline-block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; font-weight: 700; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: clamp(18px, 3vw, 28px); margin-bottom: 18px; scroll-margin-top: 20px;
+  }
+  .card .head { display: flex; gap: 14px; align-items: flex-start; }
+  .num {
+    flex: 0 0 auto; width: 36px; height: 36px; border-radius: 12px;
+    display: grid; place-items: center; font-weight: 800; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  }
+  .card.done .num { background: linear-gradient(135deg, #16a34a, #0d9488); }
+  .card h3 { margin: 2px 0 2px; font-size: 18px; }
+  .card .lead { color: var(--muted); font-size: 13px; margin: 0; }
+  .card .body { padding-left: 50px; }
+  .card ol, .card ul { margin: 12px 0; padding-left: 20px; }
+  .card li { margin: 7px 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .note, .warn, .oknote {
+    border-radius: 12px; padding: 11px 14px; font-size: 13px; margin: 12px 0;
+  }
+  .note { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+  .warn { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
+  .oknote { background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; }
+  .links { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+    padding: 7px 11px; border-radius: 9px; border: 1px solid var(--line); color: var(--ink);
+    background: #f8fafc;
+  }
+  .btn:hover { text-decoration: none; border-color: #c7d2fe; background: #eef2ff; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #1d4ed8; }
+  .code-wrap { position: relative; margin: 10px 0; }
+  pre {
+    margin: 0; background: var(--code); color: #e2e8f0; border-radius: 12px;
+    padding: 14px 76px 14px 16px; overflow: auto; font-size: 12.5px; line-height: 1.6;
+  }
+  .copy {
+    position: absolute; right: 8px; top: 8px; border: 1px solid #334155; background: #1e293b;
+    color: #cbd5e1; border-radius: 7px; padding: 4px 9px; font-size: 11px; cursor: pointer;
+  }
+  .copy:hover { background: #334155; color: #fff; }
+
+  .mock {
+    border: 1px solid var(--line); border-radius: 13px; overflow: hidden; margin: 12px 0;
+    background: #f8fafc;
+  }
+  .mock .bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #eef2f7; border-bottom: 1px solid var(--line); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; }
+  .mock .url { margin-left: 8px; font-size: 10.5px; color: #64748b; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+  .mock .inner { padding: 14px 16px; }
+  .mock h4 { margin: 0 0 6px; font-size: 13px; }
+  .mock p { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  .field { background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font-size: 12px; color: #334155; margin: 5px 0; }
+  .field .ph { color: #94a3b8; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mbtn { border-radius: 7px; padding: 6px 11px; font-size: 12px; font-weight: 600; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; }
+  .mbtn.blue { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mbtn.gray { background: #fff; border-color: var(--line); color: #475569; }
+
+  .check {
+    display: flex; align-items: center; gap: 10px; margin-top: 16px; padding-top: 14px;
+    border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); cursor: pointer;
+  }
+  .check input { width: 17px; height: 17px; accent-color: var(--ok); }
+  .card.done .check { color: var(--ok); font-weight: 600; }
+  .footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 30px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { position: relative; height: auto; }
+    .flow { grid-template-columns: 1fr; }
+    .card .body { padding-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <div class="brand">
+      <div class="mark">▶</div>
+      <div><h1>Google Play 上架</h1><div class="sub">墨言 / 职演 · 可视化操作台</div></div>
+    </div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="progress-label"><span id="count">0</span> / 9 步完成</div>
+    <nav id="nav">
+      <a href="#step-1"><span class="n">1</span> 准备账号</a>
+      <a href="#step-2"><span class="n">2</span> 创建 Play 应用</a>
+      <a href="#step-3"><span class="n">3</span> 上传首个 AAB</a>
+      <a href="#step-4"><span class="n">4</span> 启用 Play API</a>
+      <a href="#step-5"><span class="n">5</span> 创建 service account</a>
+      <a href="#step-6"><span class="n">6</span> Play Console 授权</a>
+      <a href="#step-7"><span class="n">7</span> 保存 GitHub secret</a>
+      <a href="#step-8"><span class="n">8</span> 商店资料与合规</a>
+      <a href="#step-9"><span class="n">9</span> 触发自动发布</a>
+    </nav>
+    <button class="reset" id="reset">重置进度</button>
+  </aside>
+
+  <main>
+    <section class="hero">
+      <div class="kicker">One-time setup · then fully automated</div>
+      <h2>把 Google Play 的一次性配置走完，之后只打一个 tag</h2>
+      <p>目标：墨言 <code>uk.x81.moyan</code>、职演 <code>uk.x81.rehearse</code> 各自上传首个 AAB，拿到 Google service account；之后 GitHub Actions 自动构建 AAB/APK，并可选 <code>eas submit</code> 到 internal track。</p>
+      <div class="chips">
+        <span class="chip">EAS Build</span>
+        <span class="chip">AAB + APK</span>
+        <span class="chip">Play App Signing</span>
+        <span class="chip">track: internal</span>
+      </div>
+    </section>
+
+    <div class="flow">
+      <div class="box"><div class="tag">Play Console</div><h3>应用与发布</h3><p>创建应用、上传首个 AAB、授权 service account、最终审核上架。</p></div>
+      <div class="box"><div class="tag">Google Cloud</div><h3>API 与身份</h3><p>启用 Android Publisher API，创建 service account，下载 JSON key。</p></div>
+      <div class="box"><div class="tag">GitHub Actions</div><h3>构建与提交</h3><p>保存 JSON secret，打 <code>android-release-v*</code> tag，构建 + 自动提交。</p></div>
+    </div>
+
+    <section class="card" id="step-1" data-step="1">
+      <div class="head"><div class="num">1</div><div><h3>准备账号与权限</h3><p class="lead">只需要一次，确认三件事都能做。</p></div></div>
+      <div class="body">
+        <ul>
+          <li><b>Google Play Console</b>：你的账号是开发者账号的 <b>Owner / Admin</b>，能创建应用。</li>
+          <li><b>Google Cloud</b>：能用同一个 Google 账号进入 Console，创建 service account。</li>
+          <li><b>GitHub</b>：你对 <code>rust-infra/0x81-website</code> 有 Admin 权限，能配置 Actions secrets。</li>
+        </ul>
+        <div class="mock">
+          <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">play.google.com/console</span></div>
+          <div class="inner"><h4>Play Console</h4><p>左侧能看到 <b>All apps</b>，右上角能进入开发者账号设置。</p><div class="field">All apps &nbsp;·&nbsp; <span class="ph">尚无应用时会显示 Create app</span></div></div>
+        </div>
+        <label class="check"><input type="checkbox" data-check="1" /> 三个账号权限都确认了</label>
+      </div>
+    </section>
+
+    <section class="card" id="step-2" data-step="2">
+      <div class="head"><div class="num">2</div><div><h3>在 Play Console 创建两个应用</h3><p class="lead">名字可以是 MoYan / Rehearse；包名由第一个 AAB 决定。</p></div></div>
+      <div class="body">
+        <div class="links">
+          <a class="btn primary" href="https://play.google.com/console" target="_blank" rel="noopener">打开 Play Console ↗</a>
+        </div>
+        <ol>
+          <li>All apps → <b>Create app</b>。</li>
+          <li>App name 填 <b>MoYan</b>，默认语言选中文或 English，类型选 App，免费，勾选声明。</li>
+          <li>再重复一次，创建 <b>Rehearse</b>。</li>
+          <li>先不用填包名：Play 会在你上传第一个 AAB 时绑定 <code>uk.x81.moyan</code> / <code>uk.x81.rehearse</code>。</li>
+        </ol>
+        <div class="mock">
+          <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">play.google.com/console → Create app</span></div>
+          <div class="inner"><h4>Create app</h4>
+            <div class="field">App name &nbsp; <b>MoYan</b></div>
+            <div class="field">Default language &nbsp; <span class="ph">中文（简体） / English</span></div>
+            <div class="field">App or game &nbsp; <b>App</b> &nbsp;·&nbsp; Free or paid &nbsp; <b>Free</b></div>
+            <div class="row" style="margin-top:10px"><span class="mbtn blue">Create app</span></div>
+          </div>
+        </div>
+        <div class="note">两个应用分别创建；包名不同，不要合并。</div>
+        <label class="check"><input type="checkbox" data-check="2" /> MoYan 和 Rehearse 都已创建</label>
+      </div>
+    </section>
+
+    <section class="card" id="step-3" data-step="3">
+      <div class="head"><div class="num">3</div><div><h3>下载首个 AAB 并上传（Internal testing）</h3><p class="lead">Google 要求应用先有一个 release，API 才能接手后续提交。</p></div></div>
+      <div class="body">
+        <div class="code-wrap"><pre id="c-download">gh run download 42168403880 --repo rust-infra/0x81-website --dir ~/Downloads/android-release</pre><button class="copy" data-copy="c-download">复制</button></div>
+        <p class="small muted">下载后目录里会有 <code>moyan-app-aab/moyan-app-aab.aab</code> 和 <code>rehearse-app-aab/rehearse-app-aab.aab</code>。如果 artifact 过期，重新跑一次 <code>android-v*</code> tag。</p>
+        <ol>
+          <li>Play Console → 选应用 → <b>Testing → Internal testing</b>。</li>
+          <li><b>Create new release</b> → Upload → 选择对应 AAB。</li>
+          <li>确认包名（<code>uk.x81.moyan</code> / <code>uk.x81.rehearse</code>），按提示启用 <b>Play App Signing</b>。</li>
+          <li>填 release notes → Save → Review release → Start rollout to Internal testing。</li>
+        </ol>
+        <div class="mock">
+          <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">Play Console → Testing → Internal testing</span></div>
+          <div class="inner"><h4>Create new release</h4>
+            <div class="field">App bundles &nbsp; <span class="ph">Upload .aab</span></div>
+            <div class="field">Release name &nbsp; <b>1.0.0 (1)</b></div>
+            <div class="row"><span class="mbtn gray">Save</span><span class="mbtn blue">Review release</span></div>
+          </div>
+        </div>
+        <div class="warn">首个 AAB 必须手动上传一次；之后 CI 的 <code>eas submit</code> 才能提交新版本。</div>
+        <label class="check"><input type="checkbox" data-check="3" /> 两个应用都完成首个 AAB 上传</label>
+      </div>
+    </section>
+
+    <section class="card" id="step-4" data-step="4">
+      <div class="head"><div class="num">4</div><div><h3>启用 Google Play Android Developer API</h3><p class="lead">service account 需要这个 API 才能代表你提交。</p></div></div>
+      <div class="body">
+        <div class="links">
+          <a class="btn primary" href="https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com" target="_blank" rel="noopener">打开 API 库 ↗</a>
+        </div>
+        <ol>
+          <li>确认顶部选中的是你要用的 Google Cloud 项目（没有就新建一个）。</li>
+          <li>搜索 <b>Google Play Android Developer API</b>。</li>
+          <li>点 <b>Enable</b>，等状态变成已启用。</li>
+        </ol>
+        <div class="mock">
+          <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">console.cloud.google.com → APIs &amp; Services → Library</span></div>
+          <div class="inner"><h4>Google Play Android Developer API</h4><p>Manage your app releases, reviews, and store listings.</p><div class="row"><span class="mbtn blue">Enable</span></div></div>
+        </div>
+        <label class="check"><input type="checkbox" data-check="4" /> API 已启用</label>
+      </div>
+    </section>
+
+    <section class="card" id="step-5" data-step="5">
+      <div class="head"><div class="num">5</div><div><h3>创建 service account 并下载 JSON</h3><p class="lead">这是 CI 提交 Play 的身份；JSON 只放 GitHub secret，不进仓库。</p></div></div>
+      <div class="body">
+        <div class="links">
+          <a class="btn primary" href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noopener">打开 Service Accounts ↗</a>
+        </div>
+        <ol>
+          <li>IAM &amp; Admin → <b>Service Accounts</b> → <b>Create service account</b>。</li>
+          <li>名字填 <code>github-actions-play</code>，描述随意，Create and continue。</li>
+          <li>这个账号不需要额外 GCP 角色；直接 Done。</li>
+          <li>点进刚创建的账号 → <b>Keys</b> → <b>Add key → Create new key → JSON</b>，下载。</li>
+          <li>记下 service account 邮箱（<code>...@....iam.gserviceaccount.com</code>），下一步要用。</li>
+        </ol>
+        <div class="mock">
+          <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">IAM &amp; Admin → Service Accounts</span></div>
+          <div class="inner"><h4>Create service account</h4>
+            <div class="field">Name &nbsp; <b>github-actions-play</b></div>
+            <div class="field">Email &nbsp; <span class="ph">github-actions-play@&lt;project&gt;.iam.gserviceaccount.com</span></div>
+            <div class="row"><span class="mbtn blue">Create and continue</span></div>
+          </div>
+        </div>
+        <div class="warn">JSON key 只显示/下载一次。不要提交到仓库；文件名叫 <code>google-service-account.json</code> 时已被两个 App 的 <code>.gitignore</code> 排除。</div>
+        <label class="check"><input type="checkbox" data-check="5" /> 已下载 JSON，并记下 service account 邮箱</label>
+      </div>
+    </section>
+
+    <section class="card" id="step-6" data-step="6">
+      <div class="head"><div class="num">6</div><div><h3>在 Play Console 授权 service account</h3><p class="lead">没有这一步，<code>eas submit</code> 会报权限不足。</p></div></div>
+      <div class="body">
+        <div class="links">
+          <a class="btn primary" href="https://play.google.com/console" target="_blank" rel="noopener">打开 Play Console ↗</a>
+        </div>
+        <ol>
+          <li>Play Console → <b>Users and permissions</b> → <b>Invite new users</b>。</li>
+          <li>Email 填 service account 邮箱。</li>
+          <li><b>App permissions</b>：选 MoYan 和 Rehearse（或全部应用）。</li>
+          <li><b>Account permissions</b>：至少 <b>Release manager</b>；想省事可直接给 Admin。</li>
+          <li>Invite user / Send invite。</li>
+        </ol>
+        <div class="mock">
+          <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">Play Console → Users and permissions</span></div>
+          <div class="inner"><h4>Invite new users</h4>
+            <div class="field">Email &nbsp; <span class="ph">github-actions-play@&lt;project&gt;.iam.gserviceaccount.com</span></div>
+            <div class="field">App permissions &nbsp; <b>MoYan · Rehearse</b></div>
+            <div class="field">Account permissions &nbsp; <b>Release manager</b></div>
+            <div class="row"><span class="mbtn blue">Invite user</span></div>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" data-check="6" /> service account 已获得 Release manager / Admin</label>
+      </div>
+    </section>
+
+    <section class="card" id="step-7" data-step="7">
+      <div class="head"><div class="num">7</div><div><h3>把 JSON 存进 GitHub secret</h3><p class="lead">workflow 会把它写入 CI workspace，再交给 <code>eas submit</code>。</p></div></div>
+      <div class="body">
+        <div class="code-wrap"><pre id="c-secret">gh secret set GOOGLE_SERVICE_ACCOUNT_JSON --repo rust-infra/0x81-website</pre><button class="copy" data-copy="c-secret">复制</button></div>
+        <p class="small muted">运行后粘贴 JSON 全文，回车。也可以走 GitHub 页面：Settings → Secrets and variables → Actions → New repository secret。</p>
+        <div class="code-wrap"><pre id="c-secret-check">gh secret list --repo rust-infra/0x81-website | grep GOOGLE_SERVICE_ACCOUNT_JSON</pre><button class="copy" data-copy="c-secret-check">复制</button></div>
+        <div class="links">
+          <a class="btn" href="https://github.com/rust-infra/0x81-website/settings/secrets/actions" target="_blank" rel="noopener">打开 GitHub Secrets ↗</a>
+        </div>
+        <div class="oknote">到这一步，构建和提交所需的东西已经齐了。</div>
+        <label class="check"><input type="checkbox" data-check="7" /> GOOGLE_SERVICE_ACCOUNT_JSON 已保存</label>
+      </div>
+    </section>
+
+    <section class="card" id="step-8" data-step="8">
+      <div class="head"><div class="num">8</div><div><h3>完成商店资料与合规</h3><p class="lead">Internal testing 可以先跑；上 Production 前必须补齐。</p></div></div>
+      <div class="body">
+        <ul>
+          <li><b>App content</b>：隐私政策 URL、Data safety（麦克风；用图片选择器的还要声明相机）、内容分级、目标受众、广告声明。</li>
+          <li><b>Store listing</b>：短/长描述、图标、feature graphic、手机截图。</li>
+          <li><b>Play App Signing</b>：首个 AAB 上传时确认启用。</li>
+        </ul>
+        <div class="mock">
+          <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">Play Console → App content</span></div>
+          <div class="inner"><h4>App content checklist</h4>
+            <div class="field">Privacy policy &nbsp; <span class="ph">必需</span></div>
+            <div class="field">Data safety &nbsp; <span class="ph">麦克风 / 相机</span></div>
+            <div class="field">Content rating &nbsp; <span class="ph">问卷</span></div>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" data-check="8" /> 两个应用的商店资料与合规已完成</label>
+      </div>
+    </section>
+
+    <section class="card" id="step-9" data-step="9">
+      <div class="head"><div class="num">9</div><div><h3>触发自动发布并验证</h3><p class="lead">之后每次发版只需要一个 release tag。</p></div></div>
+      <div class="body">
+        <div class="code-wrap"><pre id="c-tag">git tag android-release-v0.1.0 && git push origin android-release-v0.1.0</pre><button class="copy" data-copy="c-tag">复制</button></div>
+        <p class="small muted">或者 GitHub Actions → <b>Android Release</b> → Run workflow，勾选 <b>submit</b>。普通 <code>android-v*</code> tag 只构建，不提交。</p>
+        <ol>
+          <li>看 Actions run：构建 AAB/APK，然后 <code>eas submit</code> 到 internal track。</li>
+          <li>Play Console → Internal testing：应出现新 release。</li>
+          <li>用 internal testing 链接安装 APK 验证：登录、麦克风、按住说话、主题。</li>
+          <li>验证通过后在 Play Console 手动 promote 到 Production；想让 CI 直接发生产，把两个 <code>eas.json</code> 的 <code>track</code> 改成 <code>production</code>。</li>
+        </ol>
+        <div class="mock">
+          <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">GitHub Actions → Android Release</span></div>
+          <div class="inner"><h4>Run workflow</h4>
+            <div class="field">Use workflow from &nbsp; <b>main</b></div>
+            <div class="field">Submit the AAB to Google Play &nbsp; <b>✓</b></div>
+            <div class="row"><span class="mbtn blue">Run workflow</span></div>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" data-check="9" /> 首个 release 已到 internal track，并完成真机验证</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head"><div class="num" style="background:linear-gradient(135deg,#f59e0b,#ea580c)">!</div><div><h3>常见卡点</h3><p class="lead">按现象对照。</p></div></div>
+      <div class="body">
+        <ul>
+          <li><b>eas submit 报 app not found</b>：应用还没在 Play Console 创建，或还没手动上传首个 AAB。</li>
+          <li><b>eas submit 报 permission</b>：service account 没被邀请，或权限不到 Release manager。</li>
+          <li><b>包名不一致</b>：AAB 的包名必须是 <code>uk.x81.moyan</code> / <code>uk.x81.rehearse</code>；首次上传后不能改。</li>
+          <li><b>track 选错</b>：默认 <code>internal</code>；要直接上生产改成 <code>production</code>，但建议先 internal 验证。</li>
+          <li><b>secret 没生效</b>：<code>gh secret list</code> 确认；JSON 要整份粘进去。</li>
+        </ul>
+        <div class="note">完整命令和背景见 <a href="https://github.com/rust-infra/0x81-website/blob/main/docs/android-release.md" target="_blank" rel="noopener">docs/android-release.md</a>。</div>
+      </div>
+    </section>
+
+    <div class="footer">一次性配置 · 之后用 <code>android-release-v*</code> 自动构建 + 提交</div>
+  </main>
+</div>
+
+<script>
+(function () {
+  const KEY = 'android-play-setup-v1';
+  const checks = Array.from(document.querySelectorAll('input[data-check]'));
+  const cards = Array.from(document.querySelectorAll('.card[data-step]'));
+  const navLinks = Array.from(document.querySelectorAll('#nav a'));
+  const bar = document.getElementById('bar');
+  const count = document.getElementById('count');
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; }
+  }
+  function save(state) {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+  }
+  function render() {
+    const state = load();
+    let done = 0;
+    checks.forEach((input) => {
+      const n = input.dataset.check;
+      const checked = !!state[n];
+      input.checked = checked;
+      const card = document.getElementById('step-' + n);
+      if (card) card.classList.toggle('done', checked);
+      const link = navLinks.find((a) => a.getAttribute('href') === '#step-' + n);
+      if (link) link.classList.toggle('done', checked);
+      if (checked) done += 1;
+    });
+    bar.style.width = (done / checks.length) * 100 + '%';
+    count.textContent = done;
+  }
+  checks.forEach((input) => {
+    input.addEventListener('change', () => {
+      const state = load();
+      state[input.dataset.check] = input.checked;
+      save(state);
+      render();
+    });
+  });
+  document.getElementById('reset').addEventListener('click', () => {
+    if (!confirm('重置所有步骤的完成状态？')) return;
+    try { localStorage.removeItem(KEY); } catch {}
+    render();
+  });
+
+  document.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-copy]');
+    if (!btn) return;
+    const el = document.getElementById(btn.dataset.copy);
+    if (!el) return;
+    const text = el.textContent.trim();
+    const done = () => {
+      const old = btn.textContent;
+      btn.textContent = '已复制';
+      setTimeout(() => { btn.textContent = old; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        done();
+      });
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
