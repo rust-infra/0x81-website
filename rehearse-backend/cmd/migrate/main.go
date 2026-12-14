@@ -40,6 +40,16 @@ func run() error {
 	}
 	command := os.Args[1]
 
+	// 与 cmd/rehearse 同一条规则：本地读 `.env`，真实环境变量优先。
+	// 迁移只需要 DATABASE_URL，但同一份 .env 里通常也放着它。
+	loadedDotEnv, err := config.LoadDotEnv(".env")
+	if err != nil {
+		return fmt.Errorf("load .env: %w", err)
+	}
+	if loadedDotEnv {
+		fmt.Println("note: loaded environment from .env")
+	}
+
 	// 只用 `LoadDatabaseURL` 而不是 `config.Load`：迁移不需要 JWT_SECRET，
 	// 强迫它去编一个只会让人在本地随手 export 一个假密钥（§7.7 的反面）。
 	//

@@ -48,6 +48,24 @@ export JWT_SECRET='dev-only-any-ascii-value'
 go run ./cmd/rehearse   # DATABASE_URL 未设置时自动回落到 sqlite:./data/rehearse.db
 ```
 
+更省事的做法是把这些变量写进 `rehearse-backend/.env`（已被 gitignore）：
+
+```sh
+# rehearse-backend/.env
+PORT=4324
+DATABASE_URL=sqlite:./data/rehearse.db
+JWT_SECRET=与 moyan-backend 相同的值
+ADMIN_TOKEN=管理端 token
+```
+
+`cmd/rehearse` 与 `cmd/migrate` 启动时都会读当前目录的 `.env`（与 moyan-backend
+的 dotenvy 一致）：
+
+- **真实环境变量优先**：`JWT_SECRET=x go run ./cmd/rehearse` 不会被文件覆盖。
+- **文件不存在不是错误**：容器 / CI 里只注入环境变量。
+- **格式错误带行号启动失败**：拼错的键名不会变成「配置被静默忽略」。
+- 只支持整行 `#` 注释；值里出现 `#` 不会被截断。
+
 **连 Postgres**：
 
 ```sh
