@@ -6,6 +6,7 @@ import {
   Animated,
   Easing,
   Image,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -43,6 +44,7 @@ import {
   type PodcastClipSource,
 } from '../../lib/podcast-video';
 import { loadPodcastProgress, savePodcastProgress } from '../../lib/podcast-progress';
+import { nextTransportVisibility } from '../../lib/podcast-transport';
 import {
   episodeSourceLines,
   episodeSpeakers,
@@ -410,13 +412,15 @@ export default function PodcastPlayerScreen() {
 
   useEffect(() => {
     if (playback.playing) startedRef.current = true;
-    if (!playback.playing) {
-      if (startedRef.current) setTransportVisible(true);
-      return;
-    }
-    if (transportPinned) return;
-    if (playback.autoplay && !manualPinned) setTransportVisible(false);
-    else setTransportVisible(true);
+    const visibility = nextTransportVisibility({
+      playing: playback.playing,
+      autoplay: playback.autoplay,
+      manualPinned,
+      userPinned: transportPinned,
+      started: startedRef.current,
+    });
+    if (visibility === 'show') setTransportVisible(true);
+    if (visibility === 'hide') setTransportVisible(false);
   }, [playback.playing, playback.autoplay, manualPinned, transportPinned]);
 
   useEffect(() => {
@@ -732,6 +736,37 @@ export default function PodcastPlayerScreen() {
     setTransportVisible(true);
   };
 
+  // 播放条下拉缩回。只在明显向下拖时接管手势，按钮点击不受影响；
+  // 拖过 24pt 走与点把手相同的「用户手动收起」状态。
+  const transportPan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          gesture.dy > 8 && gesture.dy > Math.abs(gesture.dx),
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dy <= 24) return;
+          setTransportPinned(true);
+          setTransportVisible(false);
+        },
+      }),
+    []
+  );
+
+  // 迷你播放条上滑展开，与下拉收起对称；同样只在明显向上拖时接管。
+  const transportHandlePan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          gesture.dy < -8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dy >= -24) return;
+          setTransportPinned(true);
+          setTransportVisible(true);
+        },
+      }),
+    []
+  );
+
   const maxStageHeight = Math.round(height * 0.32);
   const preferredAvatar = height >= 780 ? 180 : height >= 680 ? 160 : 140;
   const stageAvatarSize = Math.max(
@@ -857,14 +892,6 @@ export default function PodcastPlayerScreen() {
               >
                 <SlidersIcon color={c.inkMuted} />
               </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('podcastExpandStage')}
-                onPress={() => setStageOpen(true)}
-                style={styles.stripAction}
-              >
-                <StageChevron up={false} color={c.inkMuted} />
-              </Pressable>
             </View>
             </Animated.View>
             <Animated.View
@@ -893,12 +920,6 @@ export default function PodcastPlayerScreen() {
                 onPress={() => setStageOpen(false)}
                 style={styles.stageMain}
               >
-                <View
-                  pointerEvents="none"
-                  style={[styles.stageClose, { backgroundColor: c.inputBg }]}
-                >
-                  <StageChevron up color={c.inkMuted} />
-                </View>
                 <View
                   style={[
                     styles.stageAvatar,
@@ -1199,6 +1220,7 @@ export default function PodcastPlayerScreen() {
           ]}
         >
           <Animated.View
+            {...transportPan.panHandlers}
             pointerEvents={transportVisible ? 'auto' : 'none'}
             style={[
               styles.transportFull,
@@ -1284,6 +1306,7 @@ export default function PodcastPlayerScreen() {
           </Animated.View>
 
           <Animated.View
+            {...transportHandlePan.panHandlers}
             pointerEvents={transportVisible ? 'none' : 'auto'}
             style={[
               styles.transportHandle,
@@ -1352,14 +1375,6 @@ export default function PodcastPlayerScreen() {
               <Text style={[styles.speedPillText, { color: c.inkMuted }]}>
                 {formatPlaybackSpeed(playback.rate)}
               </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('podcastShowControls')}
-              onPress={expandTransport}
-              style={styles.miniExpand}
-            >
-              <StageChevron up color={c.inkMuted} />
             </Pressable>
           </Animated.View>
         </Animated.View>
@@ -1524,21 +1539,6 @@ const ChatTurn = memo(function ChatTurn({
     </Pressable>
   );
 });
-
-function StageChevron({ up, color }: { up: boolean; color: string }) {
-  return (
-    <Svg width={16} height={16} viewBox="0 0 24 24">
-      <Path
-        d={up ? 'M5 15l7-7 7 7' : 'M5 9l7 7 7-7'}
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
 
 type TransportIconName =
   | 'prevEpisode'
@@ -1801,17 +1801,6 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   stageMain: { width: '100%', alignItems: 'center', gap: 2 },
-  stageClose: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
-  },
   stageAvatar: {
     width: 220,
     height: 280,
@@ -1989,12 +1978,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
-  },
-  miniExpand: {
-    width: 24,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   controls: {
     flexDirection: 'row',
