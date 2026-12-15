@@ -5,25 +5,36 @@ import {
   setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio';
-import { memo, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
   Animated,
   Easing,
+  Keyboard,
   KeyboardAvoidingView,
-  LayoutAnimation,
   Linking,
+  PanResponder,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  UIManager,
+  Vibration,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton } from '../../components/AppHeader';
+import { MotionPressable } from '../../components/MotionPressable';
 import { CoachAvatar } from '../../components/rehearse/CoachAvatar';
 import { CoachGlyph, PrimaryButton, SecondaryButton } from '../../components/rehearse/CoachUi';
 import { EndSessionSheet } from '../../components/rehearse/EndSessionSheet';
@@ -35,6 +46,7 @@ import { ENGLISH_SCENARIOS } from '../../lib/english-learning-data';
 import { getCoachQuota, listCoachScenarios, postCoachTurn } from '../../lib/rehearse-api-runtime';
 import {
   appendHistory,
+  buildInterviewProfilePayload,
   createTurnRequestGate,
   filterNextLines,
   hasUserTurn,
@@ -52,8 +64,9 @@ import {
 } from '../../lib/rehearse-session';
 import {
   clearSessionDraft,
-  loadRehearsePrefs,
   loadCustomScenarios,
+  loadInterviewProfiles,
+  loadRehearsePrefs,
   loadSessionDraft,
   saveSessionDraft,
 } from '../../lib/rehearse-storage';
@@ -65,13 +78,41 @@ import type {
   MaterialKind,
 } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { getSpeechSettings, speak, stopSpeaking } from '../../lib/speech';
 import { transcribeWithGoogleCloud } from '../../lib/rehearse-stt-google-cloud';
 import { transcribeWithGemini } from '../../lib/rehearse-stt-cloud';
 import { startListening, sttLocaleFor, type SttSession } from '../../lib/rehearse-stt';
+import {
+  formatRecordingDuration,
+  joinTranscriptSegments,
+  resolveHoldGestureZone,
+  resolveHoldReleaseAction,
+  resolveIdleTrailingControl,
+  shouldAutoLockHold,
+  type HoldGestureZone,
+} from '../../lib/rehearse-voice-gesture';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
-import { roundButton, serif } from '../../lib/ui';
+import { serif } from '../../lib/ui';
+
+function hapticTick(kind: 'light' | 'warn', reduceMotion: boolean) {
+  if (reduceMotion) return;
+  const ms = kind === 'warn' ? 18 : 10;
+  try {
+    if (Platform.OS === 'android') {
+      Vibration.vibrate(ms);
+    } else if (Platform.OS === 'ios') {
+      // React Native 的 iOS Vibration 不支持自定义时长，但仍是可用的触觉反馈；
+      // 这里不再引入额外原生依赖，保持免提手势的反馈在 iOS 真机上生效。
+      Vibration.vibrate();
+    } else if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
+      navigator.vibrate?.(ms);
+    }
+  } catch {
+    // 设备不支持震动时静默降级。
+  }
+}
 
 const COMMON_STT_HINTS = [
   'API',
@@ -138,22 +179,86 @@ function scriptedTurnsFor(
  *
  * 注意：`onSpeakText` 必须由页面用 useCallback 固定引用，否则 memo 会被击穿。
  */
+function MessageEnter({
+  animateIn,
+  reduceMotion,
+  style,
+  children,
+}: {
+  animateIn: boolean;
+  reduceMotion: boolean;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const progress = useRef(new Animated.Value(animateIn ? 0 : 1)).current;
+
+  useEffect(() => {
+    if (!animateIn || reduceMotion) {
+      progress.setValue(1);
+      return;
+    }
+    progress.setValue(0);
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 240,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [animateIn, progress, reduceMotion]);
+
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: progress,
+          transform: [
+            {
+              translateY: progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [10, 0],
+              }),
+            },
+            {
+              scale: progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.985, 1],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 const Messages = memo(function Messages({
   history,
   showFeedback,
   showNextLines,
   personaInitial,
+  reduceMotion,
   onSpeakText,
+  onUseLine,
 }: {
   history: SessionTurn[];
   showFeedback: boolean;
   showNextLines: boolean;
   personaInitial: string;
+  reduceMotion: boolean;
   onSpeakText: (text: string) => void;
+  onUseLine: (text: string) => void;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const { t } = useI18n();
+  const previousLengthRef = useRef(history.length);
+  const firstNewIndex = previousLengthRef.current;
+  useEffect(() => {
+    previousLengthRef.current = history.length;
+  }, [history.length]);
   // 推荐语属于「最新一条教练回复」：按角色找最后一条，而不是只看列表末尾 ——
   // 用户刚说完、教练还在思考时，末尾是用户消息，但推荐语仍应挂在上一条回复上。
   const lastCoachIndex = history.reduce(
@@ -174,8 +279,10 @@ const Messages = memo(function Messages({
               const startsTurn = !previous || previous.role !== turn.role;
               const showAvatar = !isUser && startsTurn;
               return (
-                <View
+                <MessageEnter
                   key={turn.id ?? `${turn.role}-${index}`}
+                  animateIn={index >= firstNewIndex}
+                  reduceMotion={reduceMotion}
                   style={[
                     styles.messageRow,
                     isUser ? styles.messageRowUser : styles.messageRowCoach,
@@ -203,7 +310,7 @@ const Messages = memo(function Messages({
                       },
                     ]}
                   >
-                    <Text style={[styles.messageText, { color: c.studyText }]}>
+                    <Text selectable style={[styles.messageText, { color: c.studyText }]}>
                       {turn.content}
                     </Text>
                     {turn.matchedSuggestion ? (
@@ -213,11 +320,11 @@ const Messages = memo(function Messages({
                           <Text style={[styles.matchedSuggestionLabel, { color: c.accent }]}>
                             {t('coachUsedSuggestion')}
                           </Text>
-                          <Text style={[styles.messageText, { color: c.studyText }]}>
+                          <Text selectable style={[styles.messageText, { color: c.studyText }]}>
                             {turn.matchedSuggestion.text}
                           </Text>
                           {turn.matchedSuggestion.translation ? (
-                            <Text style={[styles.messageZh, { color: c.studyMuted }]}>
+                            <Text selectable style={[styles.messageZh, { color: c.studyMuted }]}>
                               {turn.matchedSuggestion.translation}
                             </Text>
                           ) : null}
@@ -225,7 +332,7 @@ const Messages = memo(function Messages({
                       </View>
                     ) : null}
                     {turn.contentZh ? (
-                      <Text style={[styles.messageZh, { color: c.studyMuted }]}>
+                      <Text selectable style={[styles.messageZh, { color: c.studyMuted }]}>
                         {turn.contentZh}
                       </Text>
                     ) : null}
@@ -237,16 +344,21 @@ const Messages = memo(function Messages({
                       />
                     ) : null}
                     {latestCoach ? (
-                      <Pressable
+                      <MotionPressable
                         accessibilityRole="button"
+                        accessibilityLabel={t('coachReplayLast')}
+                        hitSlop={8}
                         onPress={() => void onSpeakText(turn.content)}
-                        style={[styles.bubbleReplay, { borderColor: c.border }]}
+                        style={[
+                          styles.bubbleReplay,
+                          { borderColor: c.border },
+                        ]}
                       >
-                        <CoachGlyph name="mic" color={c.inkLight} size={14} />
+                        <CoachGlyph name="speaker" color={c.inkLight} size={13} />
                         <Text style={{ color: c.inkLight, fontSize: 10.5 }}>
                           {t('coachReplay')}
                         </Text>
-                      </Pressable>
+                      </MotionPressable>
                     ) : null}
                     {/* 推荐语并进同一条回复的卡片里：被回复的是这一句，分成两张卡会像两条消息。
                         最新一条默认展开；旧卡只留一行折叠入口，点开还能回看当时的推荐语。 */}
@@ -256,10 +368,11 @@ const Messages = memo(function Messages({
                         lines={turn.nextLines ?? []}
                         defaultOpen={latestCoach}
                         onSpeak={(text) => void onSpeakText(text)}
+                        onUseLine={onUseLine}
                       />
                     ) : null}
                   </View>
-                </View>
+                </MessageEnter>
               );
             })}
     </>
@@ -335,13 +448,8 @@ interface TurnErrorState {
   status?: number;
 }
 
-/**
- * 按住说话的最短时长：低于它视为误触，取消本次录音、不转写不提交。
- *
- * 阈值取 0.6s——足够滤掉「想点键盘却蹭到麦克风」的误触，又不至于让
- * 「按住就说一个词」的短输入被误伤。
- */
-const MIN_HOLD_MS = 600;
+type VoiceCompletionOutcome = 'cancel' | 'send' | 'edit';
+type PendingVoiceRelease = 'none' | 'cancel' | 'too-short' | 'lock' | 'send' | 'edit';
 
 interface CoachSttConfig {
   provider: 'system' | 'google-cloud' | 'gemini';
@@ -363,18 +471,9 @@ export default function CoachSessionScreen() {
   }>();
   const router = useRouter();
   const { t, lang } = useI18n();
-  useEffect(() => {
-    if (Platform.OS === 'android') {
-      UIManager.setLayoutAnimationEnabledExperimental?.(true);
-    }
-  }, []);
+  const reduceMotion = useReducedMotion();
   useEffect(() => {
     mountedRef.current = true;
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (mountedRef.current) setReduceMotion(enabled);
-      })
-      .catch(() => undefined);
     return () => {
       mountedRef.current = false;
     };
@@ -402,11 +501,21 @@ export default function CoachSessionScreen() {
   const inputRef = useRef<TextInput | null>(null);
   const chatRef = useRef<ScrollView | null>(null);
   const shouldScrollRef = useRef(true);
-  const [exitMode, setExitMode] = useState<'summary' | 'discard' | null>(null);
+  const [exitMode, setExitMode] = useState<'summary' | 'discard' | 'pause' | null>(null);
   const finishedRef = useRef(false);
+  const [hydratedInterview, setHydratedInterview] = useState<{
+    kind?: MaterialKind | 'resume_job';
+    profile?: string;
+  }>({});
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
   const [startingMic, setStartingMic] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [isSpeakingTts, setIsSpeakingTts] = useState(false);
+  const [isHoldingMic, setIsHoldingMic] = useState(false);
+  const [voiceLocked, setVoiceLocked] = useState(false);
+  const [gestureZone, setGestureZone] = useState<HoldGestureZone>('none');
+  const [recordingElapsedMs, setRecordingElapsedMs] = useState(0);
   const [sttConfig, setSttConfig] = useState<CoachSttConfig>({
     provider: 'system',
     apiKey: '',
@@ -418,9 +527,16 @@ export default function CoachSessionScreen() {
     languageCode: 'en-US',
   });
   const [micPermissionDenied, setMicPermissionDenied] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const hasConversation = hasUserTurn(history);
+  const rawInterviewKind = params.interviewKind || hydratedInterview.kind;
+  const effectiveInterviewKind: MaterialKind | 'resume_job' | undefined =
+    rawInterviewKind === 'resume' ||
+    rawInterviewKind === 'job' ||
+    rawInterviewKind === 'resume_job'
+      ? rawInterviewKind
+      : undefined;
+  const effectiveProfile = params.profile || hydratedInterview.profile;
 
+  const hasConversation = hasUserTurn(history);
   const [turnGate] = useState(() => createTurnRequestGate());
   const pendingUserTurnIdRef = useRef<string | null>(null);
   const pendingUserTurnTextRef = useRef('');
@@ -428,9 +544,21 @@ export default function CoachSessionScreen() {
   const sttStartSeqRef = useRef(0);
   const sttStartingRef = useRef(false);
   const cloudRecordingRef = useRef(false);
-  /** 按住说话：这次按下的时刻，与「抬起发生在录音真正开始之前」的标记。 */
+  /** 按住说话 / 免提锁定的实时引用：供 PanResponder 与异步 STT 回调同步读写，不吃旧闭包。 */
   const holdStartRef = useRef(0);
-  const releaseQueuedRef = useRef(false);
+  const isHoldingMicRef = useRef(false);
+  const voiceLockedRef = useRef(false);
+  const lockedDuringHoldRef = useRef(false);
+  const gestureZoneRef = useRef<HoldGestureZone>('none');
+  const pendingReleaseRef = useRef<PendingVoiceRelease>('none');
+  const recordingStartedAtRef = useRef(0);
+  const initialDraftBeforeVoiceRef = useRef('');
+  const spokenPrefixRef = useRef('');
+  const spokenInterimRef = useRef('');
+  const segmentRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const segmentStartedAtRef = useRef(0);
+  const fastSegmentEndsRef = useRef(0);
+  const immersionHintShownRef = useRef(false);
   /** 录音器已经 prepare 过（在录，或录完待停止）—— 决定 stop 到底该不该调。 */
   const recorderArmedRef = useRef(false);
   const mountedRef = useRef(true);
@@ -493,6 +621,15 @@ export default function CoachSessionScreen() {
           setMode(resume.mode ?? 'feedback');
           setStartedAt(resume.startedAt);
           setPendingRetryText(resume.pendingText ?? '');
+          if (resume.interviewKind && !params.profile) {
+            const profiles = await loadInterviewProfiles().catch(() => []);
+            if (!cancelled) {
+              setHydratedInterview({
+                kind: resume.interviewKind,
+                profile: buildInterviewProfilePayload(profiles, resume.interviewKind),
+              });
+            }
+          }
           const scriptCoachLines = found.dialogue?.filter((turn) => turn.role === 'coach').length ?? 0;
           const scriptDone =
             scriptCoachLines > 0 &&
@@ -560,6 +697,9 @@ export default function CoachSessionScreen() {
     if (!hasUserTurn(history) && !pendingText) return;
     void saveSessionDraft({
       scenarioId: scenario.id,
+      scenarioTitle: scenario.title,
+      source: scenario.source,
+      interviewKind: effectiveInterviewKind,
       history,
       pendingText: pendingText || undefined,
       turnIndex,
@@ -567,7 +707,16 @@ export default function CoachSessionScreen() {
       startedAt,
       savedAt: Date.now(),
     }).catch(() => undefined);
-  }, [scenario, history, pendingRetryText, turnIndex, mode, startedAt, exitMode]);
+  }, [
+    effectiveInterviewKind,
+    exitMode,
+    history,
+    mode,
+    pendingRetryText,
+    scenario,
+    startedAt,
+    turnIndex,
+  ]);
 
   useEffect(() => {
     void getCoachQuota()
@@ -575,19 +724,63 @@ export default function CoachSessionScreen() {
       .catch(() => setQuotaRemaining(undefined));
   }, []);
 
+  const clearSegmentRestartTimer = useCallback(() => {
+    if (segmentRestartTimerRef.current) {
+      clearTimeout(segmentRestartTimerRef.current);
+      segmentRestartTimerRef.current = null;
+    }
+  }, []);
+
+  const resetVoiceUiState = useCallback(() => {
+    clearSegmentRestartTimer();
+    isHoldingMicRef.current = false;
+    voiceLockedRef.current = false;
+    lockedDuringHoldRef.current = false;
+    gestureZoneRef.current = 'none';
+    pendingReleaseRef.current = 'none';
+    setIsHoldingMic(false);
+    setVoiceLocked(false);
+    setGestureZone('none');
+  }, [clearSegmentRestartTimer]);
+
+  const silenceTts = useCallback(async () => {
+    setIsSpeakingTts(false);
+    await stopSpeaking();
+  }, []);
+
   useEffect(
     () => () => {
+      clearSegmentRestartTimer();
       turnGate.cancel();
       void stopRecording();
       sttRef.current?.abort();
-      void stopSpeaking();
+      void silenceTts();
     },
-    [stopRecording, turnGate]
+    [clearSegmentRestartTimer, silenceTts, stopRecording, turnGate]
   );
 
   useEffect(() => {
     if (session.state !== 'listening') setVolume(0);
   }, [session.state]);
+
+  const isRecordingActive =
+    isHoldingMic || voiceLocked || session.state === 'listening' || startingMic;
+
+  useEffect(() => {
+    if (!isRecordingActive) {
+      setRecordingElapsedMs(0);
+      return;
+    }
+    if (!recordingStartedAtRef.current) {
+      recordingStartedAtRef.current = Date.now();
+    }
+    const tick = () => {
+      setRecordingElapsedMs(Math.max(0, Date.now() - recordingStartedAtRef.current));
+    };
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [isRecordingActive]);
 
   /**
    * 麦克风音量只驱动头像，但它是**高频**回调：原来直接 setVolume，等于每次采样都把
@@ -603,30 +796,59 @@ export default function CoachSessionScreen() {
     setShowEnd(true);
   });
 
-    // useCallback 不是装饰：消息列表是 memo 的，回调每次换新引用会把它整片击穿，
+  // useCallback 不是装饰：消息列表是 memo 的，回调每次换新引用会把它整片击穿，
   // 又回到"点一下、整列重渲染"的老路。
   const play = useCallback(
     async (text: string) => {
       if (!scenario || !text.trim()) return;
       const settings = await getSpeechSettings();
-      await speak(text, {
-        language: scenario.language,
-        voiceId:
-          scenario.language === 'zh-CN'
-            ? settings.speech_zh_voice
-            : settings.speech_voice,
-      });
+      setIsSpeakingTts(true);
+      try {
+        await speak(text, {
+          language: scenario.language,
+          voiceId:
+            scenario.language === 'zh-CN'
+              ? settings.speech_zh_voice
+              : settings.speech_voice,
+        });
+      } finally {
+        if (mountedRef.current) setIsSpeakingTts(false);
+      }
     },
     [scenario]
   );
 
+  const openKeyboardWithText = useCallback(
+    (prefill?: string) => {
+      clearSegmentRestartTimer();
+      sttStartSeqRef.current += 1;
+      sttStartingRef.current = false;
+      resetVoiceUiState();
+      setStartingMic(false);
+      if (typeof prefill === 'string') {
+        setInput(prefill);
+      }
+      setKeyboardOpen(true);
+      setTimeout(() => inputRef.current?.focus(), 60);
+    },
+    [clearSegmentRestartTimer, resetVoiceUiState]
+  );
+
+  const handleUseSuggestedLine = useCallback(
+    (text: string) => {
+      void silenceTts();
+      void stopRecording();
+      sttRef.current?.abort();
+      sttRef.current = null;
+      dispatch({ type: 'STOP_LISTENING' });
+      openKeyboardWithText(text);
+    },
+    [openKeyboardWithText, silenceTts, stopRecording]
+  );
+
   const material = (): MaterialContext | undefined => {
-    if (!params.interviewKind || !params.profile) return undefined;
-    const kind: MaterialKind | 'resume_job' =
-      params.interviewKind === 'job' || params.interviewKind === 'resume_job'
-        ? params.interviewKind
-        : 'resume';
-    return { kind, profile: params.profile };
+    if (!effectiveInterviewKind || !effectiveProfile) return undefined;
+    return { kind: effectiveInterviewKind, profile: effectiveProfile };
   };
 
   const cancelActiveTurn = (restoreInput: boolean) => {
@@ -650,14 +872,16 @@ export default function CoachSessionScreen() {
     if (pendingRetryText && text !== pendingRetryText) return;
     // 用键盘或建议直接发送时，正在进行的识别要作废：stop() 之后它还会送一次
     // 最终结果，不推进 seq 就会再提交一轮。
+    clearSegmentRestartTimer();
     sttStartSeqRef.current += 1;
     sttRef.current?.stop();
     sttRef.current = null;
+    resetVoiceUiState();
     setInput('');
     setTurnError(null);
     setPendingRetryText('');
+    animateNextLayout(reduceMotion);
     const matchedSuggestion = matchNextLine(text, latestNextLines(history));
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const id = newTurnId();
     const request = turnGate.begin();
     if (!request) return;
@@ -675,7 +899,7 @@ export default function CoachSessionScreen() {
     const scripted = scriptedTurnsFor(scenario, history);
     shouldScrollRef.current = true;
     setHistory(nextHistory);
-    await stopSpeaking();
+    await silenceTts();
 
     try {
       const response = await postCoachTurn(
@@ -699,7 +923,7 @@ export default function CoachSessionScreen() {
           ? [{ text: scripted.nextUserLine, translation: '' }]
           : []
         : filterNextLines(response.next_lines ?? [], turnFeedback, response.reply);
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      animateNextLayout(reduceMotion);
       setTurnIndex(response.turn_index);
       const scriptCoachLines = scenario.dialogue?.filter((turn) => turn.role === 'coach').length ?? 0;
       const scriptDone =
@@ -750,8 +974,8 @@ export default function CoachSessionScreen() {
     }
   };
 
-  const startCloudRecording = async () => {
-    if (!scenario) return;
+  const startCloudRecording = async (): Promise<boolean> => {
+    if (!scenario) return false;
     const configured =
       sttConfig.provider === 'google-cloud'
         ? !!sttConfig.serviceAccountJson
@@ -762,17 +986,18 @@ export default function CoachSessionScreen() {
           ? t('googleCloudKeyMissing')
           : t('geminiKeyMissing')
       );
+      resetVoiceUiState();
       setKeyboardOpen(true);
-      return;
+      return false;
     }
-    if (sttStartingRef.current || cloudRecordingRef.current || transcribing) return;
+    if (sttStartingRef.current || cloudRecordingRef.current || transcribing) return false;
     if (turnGate.active()) {
       cancelActiveTurn(false);
       setTurnError(null);
       dispatch({ type: 'RESET' });
     }
 
-    await stopSpeaking();
+    await silenceTts();
     const startSeq = sttStartSeqRef.current + 1;
     sttStartSeqRef.current = startSeq;
     sttStartingRef.current = true;
@@ -781,7 +1006,7 @@ export default function CoachSessionScreen() {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
         setMicPermissionDenied(true);
-        return;
+        return false;
       }
       await setAudioModeAsync({
         allowsRecording: true,
@@ -792,14 +1017,18 @@ export default function CoachSessionScreen() {
       recorderArmedRef.current = true;
       if (!mountedRef.current || startSeq !== sttStartSeqRef.current) {
         await stopRecording();
-        return;
+        return false;
       }
       audioRecorder.record();
       cloudRecordingRef.current = true;
+      recordingStartedAtRef.current = Date.now();
       dispatch({ type: 'START_LISTENING' });
+      hapticTick('light', reduceMotion);
+      return true;
     } catch (error) {
       console.warn('[coach-stt] cloud recording start failed', error);
       toast(t('coachMicError'));
+      return false;
     } finally {
       if (startSeq === sttStartSeqRef.current) {
         sttStartingRef.current = false;
@@ -808,13 +1037,14 @@ export default function CoachSessionScreen() {
     }
   };
 
-  const stopCloudRecording = async (transcribe: boolean) => {
+  const stopCloudRecording = async (outcome: VoiceCompletionOutcome) => {
     if (!scenario || !cloudRecordingRef.current) return;
     const hints = scenarioSttHints(scenario);
     // 立刻置位：并发进来的第二次调用会在上面那行被判掉。
     cloudRecordingRef.current = false;
     const requestSeq = sttStartSeqRef.current;
-    setTranscribing(transcribe);
+    const shouldTranscribe = outcome !== 'cancel';
+    setTranscribing(shouldTranscribe);
     try {
       await stopRecording();
       await setAudioModeAsync({
@@ -822,7 +1052,7 @@ export default function CoachSessionScreen() {
         playsInSilentMode: true,
         interruptionMode: 'doNotMix',
       });
-      if (!transcribe) {
+      if (!shouldTranscribe) {
         if (mountedRef.current) dispatch({ type: 'RESET' });
         return;
       }
@@ -848,7 +1078,12 @@ export default function CoachSessionScreen() {
             );
       if (!mountedRef.current || requestSeq !== sttStartSeqRef.current) return;
       dispatch({ type: 'STOP_LISTENING' });
-      await submit(result.text);
+      const merged = joinTranscriptSegments(initialDraftBeforeVoiceRef.current, result.text);
+      if (outcome === 'edit') {
+        openKeyboardWithText(merged);
+        return;
+      }
+      await submit(merged);
     } catch (error) {
       if (!mountedRef.current || requestSeq !== sttStartSeqRef.current) return;
       console.warn('[coach-stt] cloud transcription failed', error);
@@ -863,39 +1098,72 @@ export default function CoachSessionScreen() {
     }
   };
 
-  const startSystemListening = async () => {
-    if (!scenario) return;
-    if (turnGate.active()) {
-      cancelActiveTurn(false);
-      setTurnError(null);
-      dispatch({ type: 'RESET' });
+  const launchSystemSegment = async (startSeq: number, isInitial: boolean): Promise<boolean> => {
+    if (!scenario || !mountedRef.current || startSeq !== sttStartSeqRef.current) return false;
+    if (isInitial) {
+      sttStartingRef.current = true;
+      setStartingMic(true);
     }
-
-    await stopSpeaking();
-    const startSeq = sttStartSeqRef.current + 1;
-    sttStartSeqRef.current = startSeq;
-    sttStartingRef.current = true;
-    setStartingMic(true);
     try {
       const nextSession = await startListening(
         sttLocaleFor(sttConfig.languageCode),
         {
           onInterim: (text) => {
             if (startSeq !== sttStartSeqRef.current) return;
-            setInput(text);
+            spokenInterimRef.current = text;
+            setInput(joinTranscriptSegments(spokenPrefixRef.current, text));
           },
           onFinal: (text) => {
-            // 松手后 stop() 的最终结果可能晚于下一次开始录音才到，丢掉过期的。
             if (startSeq !== sttStartSeqRef.current) return;
-            setInput(text);
             sttRef.current = null;
-            dispatch({ type: 'STOP_LISTENING' });
-            void submit(text);
+            const merged = joinTranscriptSegments(spokenPrefixRef.current, text);
+            spokenPrefixRef.current = merged;
+            spokenInterimRef.current = '';
+            setInput(merged);
+
+            const pending = pendingReleaseRef.current;
+            if (pending === 'edit') {
+              resetVoiceUiState();
+              dispatch({ type: 'STOP_LISTENING' });
+              openKeyboardWithText(merged);
+              return;
+            }
+            if (pending === 'send' || (!isHoldingMicRef.current && !voiceLockedRef.current)) {
+              resetVoiceUiState();
+              dispatch({ type: 'STOP_LISTENING' });
+              void submit(merged);
+              return;
+            }
+            // 用户仍按住麦克风或处于免提锁定态（只是句间停顿换气）——无缝续接下一段识别。
+            clearSegmentRestartTimer();
+            segmentRestartTimerRef.current = setTimeout(() => {
+              segmentRestartTimerRef.current = null;
+              if (
+                startSeq === sttStartSeqRef.current &&
+                (isHoldingMicRef.current || voiceLockedRef.current)
+              ) {
+                void launchSystemSegment(startSeq, false);
+              }
+            }, 160);
           },
           onVolume: onVolumeSample,
           onError: (message) => {
             if (startSeq !== sttStartSeqRef.current) return;
             sttRef.current = null;
+            // 免提长回答途中无声停顿可能触发系统的 no-speech：只要还在锁定/按住就静默续听。
+            if (
+              /no-speech|speech-timeout/i.test(message) &&
+              (isHoldingMicRef.current || voiceLockedRef.current) &&
+              pendingReleaseRef.current === 'none'
+            ) {
+              clearSegmentRestartTimer();
+              segmentRestartTimerRef.current = setTimeout(() => {
+                segmentRestartTimerRef.current = null;
+                void launchSystemSegment(startSeq, false);
+              }, 200);
+              return;
+            }
+            resetVoiceUiState();
             dispatch({ type: 'RESET' });
             if (/not-allowed|permission|denied/i.test(message)) {
               setMicPermissionDenied(true);
@@ -907,6 +1175,43 @@ export default function CoachSessionScreen() {
           onEnd: () => {
             if (startSeq !== sttStartSeqRef.current) return;
             sttRef.current = null;
+            const merged = joinTranscriptSegments(
+              spokenPrefixRef.current,
+              spokenInterimRef.current
+            );
+            spokenPrefixRef.current = merged;
+            spokenInterimRef.current = '';
+
+            const pending = pendingReleaseRef.current;
+            if (pending === 'edit') {
+              resetVoiceUiState();
+              dispatch({ type: 'STOP_LISTENING' });
+              openKeyboardWithText(merged);
+              return;
+            }
+            if (pending === 'send') {
+              resetVoiceUiState();
+              dispatch({ type: 'STOP_LISTENING' });
+              if (merged.trim()) void submit(merged);
+              return;
+            }
+            if (isHoldingMicRef.current || voiceLockedRef.current) {
+              const ranMs = Date.now() - segmentStartedAtRef.current;
+              fastSegmentEndsRef.current = ranMs < 800 ? fastSegmentEndsRef.current + 1 : 0;
+              if (fastSegmentEndsRef.current >= 3) {
+                resetVoiceUiState();
+                dispatch({ type: 'RESET' });
+                toast(t('coachMicError'));
+                return;
+              }
+              clearSegmentRestartTimer();
+              segmentRestartTimerRef.current = setTimeout(() => {
+                segmentRestartTimerRef.current = null;
+                void launchSystemSegment(startSeq, false);
+              }, 180);
+              return;
+            }
+            resetVoiceUiState();
             dispatch({ type: 'STOP_LISTENING' });
           },
         },
@@ -914,101 +1219,215 @@ export default function CoachSessionScreen() {
       );
       if (!mountedRef.current || startSeq !== sttStartSeqRef.current) {
         nextSession.abort();
-        return;
+        return false;
       }
       sttRef.current = nextSession;
+      segmentStartedAtRef.current = Date.now();
+      if (isInitial) {
+        recordingStartedAtRef.current = Date.now();
+        hapticTick('light', reduceMotion);
+      }
       dispatch({ type: 'START_LISTENING' });
+      return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      resetVoiceUiState();
       if (/denied|restricted/.test(message)) {
         setMicPermissionDenied(true);
       } else {
         console.warn('[coach-stt] start failed', message);
         toast(t('coachMicError'));
       }
+      return false;
     } finally {
-      if (startSeq === sttStartSeqRef.current) {
+      if (isInitial && startSeq === sttStartSeqRef.current) {
         sttStartingRef.current = false;
         setStartingMic(false);
       }
     }
   };
 
-  // 按住说话：按下开始录音，抬起结束。抬起就是「说完了」的信号，
-  // 不需要用户再猜要不要点第二次。
-  const startVoiceInput = async () => {
-    if (!scenario || limitReached || startingMic || sttStartingRef.current || transcribing) return;
-    holdStartRef.current = Date.now();
-    releaseQueuedRef.current = false;
-    if (sttConfig.provider !== 'system') {
-      await startCloudRecording();
-    } else {
-      await startSystemListening();
+  const startSystemListening = async (): Promise<boolean> => {
+    if (!scenario) return false;
+    if (turnGate.active()) {
+      cancelActiveTurn(false);
+      setTurnError(null);
+      dispatch({ type: 'RESET' });
     }
-    // 抬起发生在录音真正开始之前（权限弹窗、启动耗时）→ 直接取消，
-    // 不转写：用户的话还没开始说。
-    if (releaseQueuedRef.current) await cancelVoiceInput();
+    await silenceTts();
+    clearSegmentRestartTimer();
+    fastSegmentEndsRef.current = 0;
+    const startSeq = sttStartSeqRef.current + 1;
+    sttStartSeqRef.current = startSeq;
+    return launchSystemSegment(startSeq, true);
   };
 
-  const cancelVoiceInput = async () => {
-    if (sttConfig.provider !== 'system') {
-      await stopCloudRecording(false);
-      return;
-    }
+  const abortVoiceInput = async (reason: 'user-cancel' | 'too-short' | 'silent') => {
+    clearSegmentRestartTimer();
     sttStartSeqRef.current += 1;
-    sttRef.current?.abort();
-    sttRef.current = null;
-    dispatch({ type: 'RESET' });
+    resetVoiceUiState();
+    setInput(initialDraftBeforeVoiceRef.current);
+    spokenPrefixRef.current = '';
+    spokenInterimRef.current = '';
+    if (sttConfig.provider !== 'system') {
+      await stopCloudRecording('cancel');
+    } else {
+      sttRef.current?.abort();
+      sttRef.current = null;
+      dispatch({ type: 'RESET' });
+    }
+    if (reason === 'user-cancel') {
+      hapticTick('warn', reduceMotion);
+      toast(t('coachVoiceCancelled'));
+    } else if (reason === 'too-short') {
+      hapticTick('warn', reduceMotion);
+      toast(t('coachHoldTooShort'));
+    }
   };
 
-  const finishVoiceInput = async () => {
-    // 启动还在半路（权限弹窗、准备录音）：记下「已抬起」，等启动完成再取消。
+  const lockVoiceInput = () => {
+    isHoldingMicRef.current = false;
+    voiceLockedRef.current = true;
+    lockedDuringHoldRef.current = true;
+    gestureZoneRef.current = 'none';
+    setIsHoldingMic(false);
+    setVoiceLocked(true);
+    setGestureZone('none');
+    hapticTick('light', reduceMotion);
+  };
+
+  const completeVoiceInput = async (outcome: 'send' | 'edit') => {
+    clearSegmentRestartTimer();
+    isHoldingMicRef.current = false;
+    voiceLockedRef.current = false;
+    gestureZoneRef.current = 'none';
+    setIsHoldingMic(false);
+    setVoiceLocked(false);
+    setGestureZone('none');
+    pendingReleaseRef.current = outcome;
+
     if (startingMic || sttStartingRef.current) {
-      releaseQueuedRef.current = true;
       return;
     }
-    const heldMs = Date.now() - holdStartRef.current;
     if (sttConfig.provider !== 'system') {
-      if (!cloudRecordingRef.current) return;
-      if (heldMs < MIN_HOLD_MS) {
-        await stopCloudRecording(false);
-        toast(t('coachHoldTooShort'));
+      if (!cloudRecordingRef.current) {
+        resetVoiceUiState();
         return;
       }
-      await stopCloudRecording(true);
+      await stopCloudRecording(outcome);
       return;
     }
-    if (session.state !== 'listening') {
-      releaseQueuedRef.current = true;
+    if (sttRef.current) {
+      const activeStt = sttRef.current;
+      sttRef.current = null;
+      activeStt.stop();
       return;
     }
-    if (heldMs < MIN_HOLD_MS) {
-      await cancelVoiceInput();
-      toast(t('coachHoldTooShort'));
-      return;
-    }
-    // stop() 让识别器产出最终结果，onFinal 里提交——与松开的语义一致。
-    // 这里**不**推进 startSeq：推进了会把这次自己的最终结果当成过期的丢掉。
-    sttRef.current?.stop();
-    sttRef.current = null;
+    const merged = joinTranscriptSegments(spokenPrefixRef.current, spokenInterimRef.current);
+    resetVoiceUiState();
     dispatch({ type: 'STOP_LISTENING' });
+    if (outcome === 'edit') {
+      openKeyboardWithText(merged);
+    } else if (merged.trim()) {
+      void submit(merged);
+    }
+  };
+
+  const readPendingRelease = (): PendingVoiceRelease => pendingReleaseRef.current;
+
+  const startVoiceInput = async (startLocked = false) => {
+    if (
+      !scenario ||
+      limitReached ||
+      !!pendingRetryText ||
+      startingMic ||
+      sttStartingRef.current ||
+      transcribing ||
+      voiceLockedRef.current
+    ) {
+      return;
+    }
+    holdStartRef.current = Date.now();
+    recordingStartedAtRef.current = Date.now();
+    initialDraftBeforeVoiceRef.current = input.trim();
+    spokenPrefixRef.current = initialDraftBeforeVoiceRef.current;
+    spokenInterimRef.current = '';
+    pendingReleaseRef.current = startLocked ? 'lock' : 'none';
+    lockedDuringHoldRef.current = startLocked;
+    gestureZoneRef.current = 'none';
+    setGestureZone('none');
+    if (startLocked) {
+      isHoldingMicRef.current = false;
+      voiceLockedRef.current = true;
+      setIsHoldingMic(false);
+      setVoiceLocked(true);
+    } else {
+      isHoldingMicRef.current = true;
+      setIsHoldingMic(true);
+    }
+
+    const started =
+      sttConfig.provider !== 'system'
+        ? await startCloudRecording()
+        : await startSystemListening();
+
+    if (!started) {
+      resetVoiceUiState();
+      return;
+    }
+
+    const queued = readPendingRelease();
+    if (queued === 'cancel') {
+      await abortVoiceInput('user-cancel');
+    } else if (queued === 'too-short') {
+      await abortVoiceInput('too-short');
+    } else if (queued === 'lock') {
+      pendingReleaseRef.current = 'none';
+      lockVoiceInput();
+    } else if (queued === 'send' || queued === 'edit') {
+      await completeVoiceInput(queued);
+    }
   };
 
   useEffect(() => {
     if (!exitMode || finishedRef.current) return;
     finishedRef.current = true;
     const pendingId = pendingUserTurnIdRef.current;
+    const inFlightText = pendingUserTurnTextRef.current;
     turnGate.cancel();
+    clearSegmentRestartTimer();
     sttStartSeqRef.current += 1;
     sttStartingRef.current = false;
+    resetVoiceUiState();
     void stopRecording();
-    void stopSpeaking();
+    void silenceTts();
     sttRef.current?.abort();
     sttRef.current = null;
     const finalHistory = pendingId
       ? history.filter((turn) => turn.id !== pendingId)
       : history;
     void (async () => {
+      if (exitMode === 'pause') {
+        if (scenario) {
+          const pausedPending = pendingRetryText.trim() || inFlightText.trim();
+          await saveSessionDraft({
+            scenarioId: scenario.id,
+            scenarioTitle: scenario.title,
+            source: scenario.source,
+            interviewKind: effectiveInterviewKind,
+            history: finalHistory,
+            pendingText: pausedPending || undefined,
+            turnIndex,
+            mode,
+            startedAt,
+            savedAt: Date.now(),
+          }).catch(() => undefined);
+        }
+        if (!mountedRef.current) return;
+        if (router.canGoBack()) router.back();
+        else router.replace('/(tabs)/rehearse');
+        return;
+      }
       // Wait for every queued save, then clear. Clearing first can lose a race
       // with an older save and resurrect an already-finished session.
       await clearSessionDraft().catch(() => undefined);
@@ -1021,26 +1440,40 @@ export default function CoachSessionScreen() {
         pathname: '/rehearse/summary',
         params: {
           scenarioId: scenario?.id ?? '',
+          scenarioTitle: scenario?.title ?? '',
           history: JSON.stringify(wireHistory(finalHistory)),
           startedAt: String(startedAt),
-          interviewKind: params.interviewKind ?? '',
-          profile: params.profile ?? '',
+          interviewKind: effectiveInterviewKind ?? '',
+          profile: effectiveProfile ?? '',
         },
       });
     })();
   }, [
+    clearSegmentRestartTimer,
+    effectiveInterviewKind,
+    effectiveProfile,
     exitMode,
     history,
-    params.interviewKind,
-    params.profile,
+    mode,
+    pendingRetryText,
+    resetVoiceUiState,
     router,
-    scenario?.id,
+    scenario,
+    silenceTts,
     startedAt,
+    stopRecording,
+    turnGate,
+    turnIndex,
   ]);
 
   const finish = () => {
     setShowEnd(false);
     setExitMode('summary');
+  };
+
+  const pauseForLater = () => {
+    setShowEnd(false);
+    setExitMode('pause');
   };
 
   const discard = () => {
@@ -1050,9 +1483,11 @@ export default function CoachSessionScreen() {
 
   const requestExit = () => {
     if (!hasConversation) {
-      void stopSpeaking();
+      clearSegmentRestartTimer();
+      void silenceTts();
       sttStartSeqRef.current += 1;
       sttStartingRef.current = false;
+      resetVoiceUiState();
       void stopRecording();
       sttRef.current?.abort();
       sttRef.current = null;
@@ -1063,6 +1498,101 @@ export default function CoachSessionScreen() {
     }
     setShowEnd(true);
   };
+
+  const micDisabled = limitReached || startingMic || transcribing || !!pendingRetryText;
+  const micHandlersRef = useRef({
+    disabled: micDisabled,
+    reduceMotion,
+    startVoiceInput,
+    lockVoiceInput,
+    abortVoiceInput,
+    completeVoiceInput,
+  });
+  micHandlersRef.current = {
+    disabled: micDisabled,
+    reduceMotion,
+    startVoiceInput,
+    lockVoiceInput,
+    abortVoiceInput,
+    completeVoiceInput,
+  };
+
+  const micPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => !micHandlersRef.current.disabled,
+        onMoveShouldSetPanResponder: () => !micHandlersRef.current.disabled,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          if (micHandlersRef.current.disabled) return;
+          void micHandlersRef.current.startVoiceInput(false);
+        },
+        onPanResponderMove: (_event, gesture) => {
+          if (!isHoldingMicRef.current || lockedDuringHoldRef.current) return;
+          const heldMs = Date.now() - holdStartRef.current;
+          if (shouldAutoLockHold(gesture.dx, gesture.dy, heldMs)) {
+            if (sttStartingRef.current) {
+              pendingReleaseRef.current = 'lock';
+              lockedDuringHoldRef.current = true;
+              isHoldingMicRef.current = false;
+              voiceLockedRef.current = true;
+              setIsHoldingMic(false);
+              setVoiceLocked(true);
+              setGestureZone('none');
+            } else {
+              micHandlersRef.current.lockVoiceInput();
+            }
+            return;
+          }
+          const nextZone = resolveHoldGestureZone(gesture.dx, gesture.dy);
+          if (nextZone !== gestureZoneRef.current) {
+            gestureZoneRef.current = nextZone;
+            setGestureZone(nextZone);
+            if (nextZone !== 'none') {
+              hapticTick('light', micHandlersRef.current.reduceMotion);
+            }
+          }
+        },
+        onPanResponderRelease: () => {
+          const heldMs = Date.now() - holdStartRef.current;
+          const action = resolveHoldReleaseAction({
+            heldMs,
+            zone: gestureZoneRef.current,
+            alreadyLocked: lockedDuringHoldRef.current,
+          });
+          if (action === 'noop') return;
+          if (sttStartingRef.current) {
+            pendingReleaseRef.current = action;
+            isHoldingMicRef.current = false;
+            setIsHoldingMic(false);
+            setGestureZone('none');
+            if (action === 'lock') {
+              voiceLockedRef.current = true;
+              setVoiceLocked(true);
+            }
+            return;
+          }
+          if (action === 'lock') {
+            micHandlersRef.current.lockVoiceInput();
+          } else if (action === 'cancel') {
+            void micHandlersRef.current.abortVoiceInput('user-cancel');
+          } else if (action === 'too-short') {
+            void micHandlersRef.current.abortVoiceInput('too-short');
+          } else if (action === 'send') {
+            void micHandlersRef.current.completeVoiceInput('send');
+          }
+        },
+        onPanResponderTerminate: () => {
+          if (lockedDuringHoldRef.current || voiceLockedRef.current) return;
+          if (sttStartingRef.current) {
+            pendingReleaseRef.current = 'cancel';
+            return;
+          }
+          void micHandlersRef.current.abortVoiceInput('silent');
+        },
+      }),
+    []
+  );
 
   if (!scenario) {
     return (
@@ -1083,19 +1613,19 @@ export default function CoachSessionScreen() {
   const avatarState =
     transcribing
       ? 'thinking'
-      : session.state === 'listening'
+      : session.state === 'listening' || voiceLocked
       ? 'listening'
       : session.state === 'thinking'
         ? 'thinking'
-        : session.state === 'speaking'
+        : session.state === 'speaking' || isSpeakingTts
           ? 'speaking'
           : 'idle';
-  const isInterview = !!params.interviewKind;
+  const isInterview = !!effectiveInterviewKind;
   // 逐轮反馈只存在于非面试 + 反馈模式；它同时管住消息内联的那张卡。
   const showFeedback = !isInterview && mode === 'feedback';
   const liveText =
     input.trim() ||
-    (session.state === 'listening'
+    (session.state === 'listening' || voiceLocked
       ? t('coachListening')
       : session.pendingText && session.state === 'error'
         ? session.pendingText
@@ -1103,13 +1633,15 @@ export default function CoachSessionScreen() {
   const statusText =
     transcribing
       ? t('cloudTranscribing')
-      : session.state === 'listening'
-      ? t('coachListeningStatus')
-      : session.state === 'thinking'
-        ? t('coachThinkingStatus')
-        : session.state === 'speaking'
-          ? t('coachSpeakingStatus')
-          : t('coachWaitingStatus');
+      : startingMic
+        ? t('coachVoicePreparing')
+        : session.state === 'listening' || voiceLocked
+          ? t('coachListeningStatus')
+          : session.state === 'thinking'
+            ? t('coachThinkingStatus')
+            : session.state === 'speaking' || isSpeakingTts
+              ? t('coachSpeakingStatus')
+              : t('coachWaitingStatus');
 
   const stopAudio = () => {
     const cancelled = cancelActiveTurn(true);
@@ -1117,10 +1649,12 @@ export default function CoachSessionScreen() {
       setTurnError(null);
       setPendingRetryText('');
     }
-    void stopSpeaking();
+    clearSegmentRestartTimer();
+    void silenceTts();
     sttStartSeqRef.current += 1;
     sttStartingRef.current = false;
-    void stopCloudRecording(false);
+    resetVoiceUiState();
+    void stopCloudRecording('cancel');
     sttRef.current?.abort();
     sttRef.current = null;
     setStartingMic(false);
@@ -1130,9 +1664,11 @@ export default function CoachSessionScreen() {
   };
 
   const openKeyboard = () => {
+    clearSegmentRestartTimer();
     sttStartSeqRef.current += 1;
     sttStartingRef.current = false;
-    void stopCloudRecording(false);
+    resetVoiceUiState();
+    void stopCloudRecording('cancel');
     sttRef.current?.abort();
     sttRef.current = null;
     setStartingMic(false);
@@ -1143,6 +1679,43 @@ export default function CoachSessionScreen() {
     }
     setKeyboardOpen(true);
   };
+
+  const closeKeyboard = () => {
+    Keyboard.dismiss();
+    setInputFocused(false);
+    setKeyboardOpen(false);
+  };
+
+  const selectMode = (nextMode: 'feedback' | 'immersion') => {
+    animateNextLayout(reduceMotion);
+    setMode(nextMode);
+    if (nextMode === 'immersion' && !immersionHintShownRef.current) {
+      immersionHintShownRef.current = true;
+      toast(t('coachImmersionSwitchHint'));
+    }
+  };
+
+  const lastCoachLine = [...history].reverse().find((turn) => turn.role === 'coach')?.content ?? '';
+  const trailingControl = resolveIdleTrailingControl({
+    sessionState: session.state,
+    transcribing,
+    startingMic,
+    isSpeakingTts,
+  });
+  const hasUnsentDraft = input.trim().length > 0 && !isRecordingActive;
+  const canSendText =
+    !!input.trim() && session.state !== 'thinking' && !limitReached && !pendingRetryText;
+  const normalizedVolume = Math.max(0, Math.min(1, (volume + 2) / 12));
+  const ringScale = reduceMotion || !isRecordingActive ? 1 : 1 + normalizedVolume * 0.14;
+  const recordingStatusLabel = startingMic
+    ? t('coachVoicePreparing')
+    : gestureZone === 'cancel'
+      ? t('coachReleaseToCancel')
+      : gestureZone === 'lock'
+        ? t('coachReleaseToLock')
+        : voiceLocked
+          ? t('coachVoiceLocked')
+          : t('coachListeningStatus');
 
   if (micPermissionDenied) {
     return (
@@ -1161,10 +1734,9 @@ export default function CoachSessionScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: c.studyBg }]} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={styles.container}
-        behavior="padding"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.topBar}>
-          <BackButton onPress={requestExit} color={c.studyText} />
           <Text
             numberOfLines={1}
             style={[styles.scenarioTitle, { color: c.studyText, fontFamily: serif }]}
@@ -1172,17 +1744,19 @@ export default function CoachSessionScreen() {
             {scenario.title}
           </Text>
           <View style={styles.topPills}>
-            <Text style={[styles.headPill, { backgroundColor: c.tagBg, color: c.studyMuted }]}>
+            <Text style={[styles.headPill, styles.tabularText, { backgroundColor: c.tagBg, color: c.studyMuted }]}>
               {turnIndex} / {scenario.max_turns}
             </Text>
           </View>
-          <Pressable
+          <MotionPressable
+            testID="coach-end"
             accessibilityRole="button"
+            accessibilityLabel={t('coachEnd')}
             onPress={requestExit}
             style={[styles.endChip, { borderColor: c.border }]}
           >
             <Text style={{ color: c.studyText, fontSize: 12 }}>{t('coachEnd')}</Text>
-          </Pressable>
+          </MotionPressable>
         </View>
 
         <ScrollView
@@ -1227,7 +1801,7 @@ export default function CoachSessionScreen() {
                 </Text>
               </View>
               {quotaRemaining !== undefined && quotaRemaining !== null ? (
-                <Text numberOfLines={1} style={{ color: c.studyMuted, fontSize: 10.5 }}>
+                <Text numberOfLines={1} style={[styles.tabularText, { color: c.studyMuted, fontSize: 10.5 }]}>
                   {t('coachToday')} {quotaRemaining}
                 </Text>
               ) : null}
@@ -1240,10 +1814,12 @@ export default function CoachSessionScreen() {
               showFeedback={showFeedback}
               showNextLines={!isInterview}
               personaInitial={scenario.persona.name.slice(0, 1).toUpperCase()}
+              reduceMotion={reduceMotion}
               onSpeakText={play}
+              onUseLine={handleUseSuggestedLine}
             />
 
-            {liveText && session.state === 'listening' ? (
+            {liveText && (session.state === 'listening' || voiceLocked) ? (
               <View style={[styles.messageRow, styles.messageRowUser, styles.turnGap]}>
                 <View
                   style={[
@@ -1294,12 +1870,12 @@ export default function CoachSessionScreen() {
                     : t('coachTurnFailedDesc')}
               </Text>
               {turnError.status !== 429 && turnError.status !== 400 ? (
-                <Pressable
+                <MotionPressable
                   onPress={() => void submit(pendingRetryText || input)}
                   style={[styles.retryButton, { backgroundColor: c.accentLight }]}
                 >
                   <Text style={{ color: c.accent, fontWeight: '700' }}>{t('coachRetry')}</Text>
-                </Pressable>
+                </MotionPressable>
               ) : null}
             </View>
           ) : null}
@@ -1316,13 +1892,13 @@ export default function CoachSessionScreen() {
                 </Text>
               </View>
               <View style={styles.recoveryActions}>
-                <Pressable
+                <MotionPressable
                   onPress={() => void submit(pendingRetryText)}
                   style={[styles.retryButton, { backgroundColor: c.accentLight }]}
                 >
                   <Text style={{ color: c.accent, fontWeight: '700' }}>{t('coachRetry')}</Text>
-                </Pressable>
-                <Pressable
+                </MotionPressable>
+                <MotionPressable
                   onPress={() => {
                     setInput(pendingRetryText);
                     setPendingRetryText('');
@@ -1333,7 +1909,7 @@ export default function CoachSessionScreen() {
                   <Text style={{ color: c.studyMuted, fontWeight: '600' }}>
                     {t('coachEditPending')}
                   </Text>
-                </Pressable>
+                </MotionPressable>
               </View>
             </View>
           ) : null}
@@ -1343,12 +1919,12 @@ export default function CoachSessionScreen() {
               <Text style={{ color: c.studyMuted, fontSize: 12, lineHeight: 18 }}>
                 {t('coachTurnLimitReached')}
               </Text>
-              <Pressable
+              <MotionPressable
                 onPress={() => setShowEnd(true)}
                 style={[styles.retryButton, { backgroundColor: c.accentLight }]}
               >
                 <Text style={{ color: c.accent, fontWeight: '700' }}>{t('coachFinishNow')}</Text>
-              </Pressable>
+              </MotionPressable>
             </View>
           ) : null}
 
@@ -1362,138 +1938,427 @@ export default function CoachSessionScreen() {
 
         </ScrollView>
 
-        <View style={[styles.controls, { borderTopColor: c.divider }]}>
-          {!isInterview ? (
-            <View style={styles.modes}>
-              <Pressable
-                onPress={() => setMode('feedback')}
+        <View style={[styles.controls, { borderTopColor: c.divider, backgroundColor: c.studyBg }]}>
+          {isRecordingActive ? (
+            <View style={styles.dockTopRow}>
+              <View
                 style={[
-                  styles.modeButton,
-                  { borderColor: c.border },
-                  mode === 'feedback' && { backgroundColor: c.ink, borderColor: c.ink },
+                  styles.recordingBanner,
+                  {
+                    backgroundColor:
+                      gestureZone === 'cancel' ? c.tagBg : c.accentLight,
+                    borderColor:
+                      gestureZone === 'cancel' ? c.border : c.accent,
+                  },
                 ]}
               >
-                <Text style={{ color: mode === 'feedback' ? c.paper : c.studyMuted, fontSize: 11.5 }}>
-                  {t('coachFeedbackMode')}
+                <View
+                  style={[
+                    styles.recordingDot,
+                    { backgroundColor: gestureZone === 'cancel' ? c.studyMuted : c.accent },
+                  ]}
+                />
+                <Text style={[styles.recordingTimer, styles.tabularText, { color: c.studyText }]}>
+                  {formatRecordingDuration(recordingElapsedMs)}
                 </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setMode('immersion')}
-                style={[
-                  styles.modeButton,
-                  { borderColor: c.border },
-                  mode === 'immersion' && { backgroundColor: c.ink, borderColor: c.ink },
-                ]}
-              >
-                <Text style={{ color: mode === 'immersion' ? c.paper : c.studyMuted, fontSize: 11.5 }}>
-                  {t('coachImmersion')}
+                <Text style={[styles.recordingDivider, { color: c.studyMuted }]}>·</Text>
+                {voiceLocked || gestureZone === 'lock' ? (
+                  <CoachGlyph name="lock" color={c.accent} size={12} />
+                ) : null}
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.recordingLabel,
+                    { color: gestureZone === 'cancel' ? c.studyText : c.accent },
+                  ]}
+                >
+                  {recordingStatusLabel}
                 </Text>
-              </Pressable>
+              </View>
+            </View>
+          ) : !isInterview ? (
+            <View style={styles.dockTopRow}>
+              <View style={[styles.modeRail, { backgroundColor: c.tagBg }]}>
+                <MotionPressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: mode === 'feedback' }}
+                  onPress={() => selectMode('feedback')}
+                  style={[
+                    styles.modeSegment,
+                    mode === 'feedback' && [
+                      styles.modeSegmentActive,
+                      { backgroundColor: c.studyCard, borderColor: c.border },
+                    ],
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: mode === 'feedback' ? c.studyText : c.studyMuted,
+                      fontSize: 11.5,
+                      fontWeight: mode === 'feedback' ? '600' : '500',
+                    }}
+                  >
+                    {t('coachFeedbackMode')}
+                  </Text>
+                </MotionPressable>
+                <MotionPressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: mode === 'immersion' }}
+                  onPress={() => selectMode('immersion')}
+                  style={[
+                    styles.modeSegment,
+                    mode === 'immersion' && [
+                      styles.modeSegmentActive,
+                      { backgroundColor: c.studyCard, borderColor: c.border },
+                    ],
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: mode === 'immersion' ? c.studyText : c.studyMuted,
+                      fontSize: 11.5,
+                      fontWeight: mode === 'immersion' ? '600' : '500',
+                    }}
+                  >
+                    {t('coachImmersion')}
+                  </Text>
+                </MotionPressable>
+              </View>
             </View>
           ) : null}
 
           {keyboardOpen ? (
             <>
-              <View style={[styles.composer, { backgroundColor: c.studyCard, borderColor: c.border }]}>
-                <TextInput
-                  ref={inputRef}
-                  accessibilityLabel="coach-input"
-                  value={input}
-                  onChangeText={setInput}
-                  placeholder={t('coachInputPlaceholder')}
-                  placeholderTextColor={c.studyMuted}
-                  style={[styles.input, { color: c.studyText }]}
-                  multiline
-                  maxLength={2_000}
-                  autoFocus
-                />
-                <Pressable
-                  accessibilityLabel="coach-send"
-                  disabled={
-                    !input.trim() ||
-                    session.state === 'thinking' ||
-                    limitReached ||
-                    !!pendingRetryText
-                  }
-                  onPress={() => {
-                    void submit();
-                    setKeyboardOpen(false);
-                  }}
+              <View style={styles.composerRow}>
+                <MotionPressable
+                  testID="coach-switch-voice"
+                  accessibilityRole="button"
+                  accessibilityLabel={t('coachSwitchToVoice')}
+                  onPress={closeKeyboard}
+                  style={[
+                    styles.roundControl,
+                    { backgroundColor: c.studyCard, borderColor: c.border },
+                  ]}
                 >
-                  <Text
-                    style={{
-                      color:
-                        input.trim() && !limitReached && !pendingRetryText
-                          ? c.accent
-                          : c.studyMuted,
-                      fontWeight: '700',
-                    }}
-                  >
-                    {t('coachSend')}
-                  </Text>
-                </Pressable>
+                  <CoachGlyph name="mic" color={c.studyText} size={20} />
+                </MotionPressable>
+
+                <View
+                  style={[
+                    styles.composer,
+                    {
+                      backgroundColor: c.studyCard,
+                      borderColor: inputFocused ? c.accent : c.border,
+                    },
+                  ]}
+                >
+                  <TextInput
+                    ref={inputRef}
+                    testID="coach-input"
+                    accessibilityLabel="coach-input"
+                    value={input}
+                    onChangeText={setInput}
+                    onFocus={() => setInputFocused(true)}
+                    onBlur={() => setInputFocused(false)}
+                    placeholder={t('coachInputPlaceholder')}
+                    placeholderTextColor={c.studyMuted}
+                    style={[styles.input, { color: c.studyText }]}
+                    multiline
+                    maxLength={2_000}
+                    autoFocus
+                  />
+                  {input.length >= 1_600 ? (
+                    <Text style={[styles.charCounter, styles.tabularText, { color: c.studyMuted }]}>
+                      {input.length}/2000
+                    </Text>
+                  ) : null}
+                  {session.state === 'thinking' ? (
+                    <MotionPressable
+                      testID="coach-stop"
+                      accessibilityRole="button"
+                      accessibilityLabel={t('coachStopAudio')}
+                      hitSlop={8}
+                      onPress={stopAudio}
+                      style={[
+                        styles.composerSend,
+                        { backgroundColor: c.accentLight },
+                      ]}
+                    >
+                      <CoachGlyph name="stop" color={c.accent} size={15} />
+                    </MotionPressable>
+                  ) : (
+                    <MotionPressable
+                      testID="coach-send"
+                      accessibilityRole="button"
+                      accessibilityLabel={t('coachSend')}
+                      accessibilityState={{ disabled: !canSendText }}
+                      disabled={!canSendText}
+                      hitSlop={8}
+                      onPress={() => void submit()}
+                      style={[
+                        styles.composerSend,
+                        { backgroundColor: canSendText ? c.accent : c.tagBg },
+                      ]}
+                    >
+                      <CoachGlyph
+                        name="send"
+                        color={canSendText ? c.buttonText : c.studyMuted}
+                        size={17}
+                      />
+                    </MotionPressable>
+                  )}
+                </View>
               </View>
               <Text style={[styles.controlHint, { color: c.studyMuted }]}>
                 {t('coachKeyboardHint')}
               </Text>
             </>
+          ) : voiceLocked ? (
+            <>
+              <View style={styles.voiceRow}>
+                <MotionPressable
+                  testID="coach-voice-cancel"
+                  accessibilityRole="button"
+                  accessibilityLabel={t('coachCancelRecording')}
+                  onPress={() => void abortVoiceInput('user-cancel')}
+                  style={[
+                    styles.roundControl,
+                    { backgroundColor: c.studyCard, borderColor: c.border },
+                  ]}
+                >
+                  <CoachGlyph name="close" color={c.studyText} size={19} />
+                </MotionPressable>
+
+                <View style={styles.micAnchor}>
+                  <View
+                    style={[
+                      styles.micRing,
+                      {
+                        borderColor: c.accent,
+                        backgroundColor: c.accentLight,
+                        transform: [{ scale: ringScale }],
+                      },
+                    ]}
+                  >
+                    <MotionPressable
+                      testID="coach-voice-send"
+                      accessibilityRole="button"
+                      accessibilityLabel={t('coachFinishAndSend')}
+                      onPress={() => void completeVoiceInput('send')}
+                      style={[
+                        styles.mic,
+                        { backgroundColor: c.accent },
+                      ]}
+                    >
+                      <CoachGlyph name="send" color={c.buttonText} size={25} />
+                    </MotionPressable>
+                  </View>
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.lockBadge,
+                      { backgroundColor: c.studyCard, borderColor: c.accent },
+                    ]}
+                  >
+                    <CoachGlyph name="lock" color={c.accent} size={11} />
+                  </View>
+                </View>
+
+                <MotionPressable
+                  testID="coach-voice-edit"
+                  accessibilityRole="button"
+                  accessibilityLabel={t('coachEditTranscript')}
+                  onPress={() => void completeVoiceInput('edit')}
+                  style={[
+                    styles.roundControl,
+                    { backgroundColor: c.studyCard, borderColor: c.border },
+                  ]}
+                >
+                  <CoachGlyph name="keyboard" color={c.studyText} size={19} />
+                </MotionPressable>
+              </View>
+              <Text style={[styles.controlHint, { color: c.studyMuted }]}>
+                {t('coachVoiceLockedHint')}
+              </Text>
+            </>
           ) : (
             <>
               <View style={styles.voiceRow}>
-                <Pressable
-                  accessibilityLabel="coach-keyboard"
-                  accessibilityRole="button"
-                  onPress={openKeyboard}
-                  style={[styles.roundControl, { backgroundColor: c.card, borderColor: c.border }]}
-                >
-                  <CoachGlyph name="keyboard" color={c.ink} size={20} />
-                </Pressable>
-                <View
-                  style={[
-                    styles.micRing,
-                    {
-                      borderColor: session.state === 'listening' ? c.accent : 'transparent',
-                    },
-                  ]}
-                >
-                  <Pressable
-                    accessibilityLabel="coach-mic"
-                    accessibilityRole="button"
-                    disabled={limitReached || startingMic || transcribing || !!pendingRetryText}
-                    onPressIn={() => void startVoiceInput()}
-                    onPressOut={() => void finishVoiceInput()}
+                {isHoldingMic ? (
+                  <View
+                    pointerEvents="none"
                     style={[
-                      styles.mic,
+                      styles.roundControl,
                       {
                         backgroundColor:
-                          limitReached || pendingRetryText ? c.tagBg : c.buttonBg,
-                        opacity: startingMic || transcribing ? 0.6 : 1,
+                          gestureZone === 'cancel' ? c.accentLight : c.studyCard,
+                        borderColor:
+                          gestureZone === 'cancel' ? c.accent : c.border,
                       },
                     ]}
                   >
                     <CoachGlyph
-                      name="mic"
-                      color={limitReached || pendingRetryText ? c.studyMuted : c.buttonText}
-                      size={26}
+                      name="close"
+                      color={gestureZone === 'cancel' ? c.accent : c.studyMuted}
+                      size={18}
                     />
-                  </Pressable>
+                  </View>
+                ) : (
+                  <View style={styles.sideSlot}>
+                    <MotionPressable
+                      testID="coach-keyboard"
+                      accessibilityLabel="coach-keyboard"
+                      accessibilityRole="button"
+                      onPress={openKeyboard}
+                      style={[
+                        styles.roundControl,
+                        { backgroundColor: c.studyCard, borderColor: c.border },
+                      ]}
+                    >
+                      <CoachGlyph name="keyboard" color={c.studyText} size={20} />
+                    </MotionPressable>
+                    {hasUnsentDraft ? (
+                      <View
+                        pointerEvents="none"
+                        style={[
+                          styles.draftDot,
+                          { backgroundColor: c.accent, borderColor: c.studyBg },
+                        ]}
+                      />
+                    ) : null}
+                  </View>
+                )}
+
+                <View style={styles.micAnchor}>
+                  {isHoldingMic ? (
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        styles.slideLockPill,
+                        {
+                          backgroundColor:
+                            gestureZone === 'lock' ? c.accentLight : c.studyCard,
+                          borderColor:
+                            gestureZone === 'lock' ? c.accent : c.border,
+                        },
+                      ]}
+                    >
+                      <CoachGlyph
+                        name="lock"
+                        color={gestureZone === 'lock' ? c.accent : c.studyMuted}
+                        size={12}
+                      />
+                      <Text
+                        style={{
+                          color: gestureZone === 'lock' ? c.accent : c.studyMuted,
+                          fontSize: 10.5,
+                          fontWeight: '600',
+                        }}
+                      >
+                        {t('coachSlideLock')}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View
+                    style={[
+                      styles.micRing,
+                      {
+                        borderColor: isRecordingActive ? c.accent : 'transparent',
+                        backgroundColor: isRecordingActive ? c.accentLight : 'transparent',
+                        transform: [{ scale: ringScale }],
+                      },
+                    ]}
+                  >
+                    <View
+                      testID="coach-mic"
+                      accessible
+                      accessibilityLabel="coach-mic"
+                      accessibilityRole="button"
+                      accessibilityHint={t('coachVoiceControlHint')}
+                      accessibilityState={{
+                        disabled: micDisabled,
+                        busy: startingMic || transcribing,
+                      }}
+                      accessibilityActions={[{ name: 'activate' }]}
+                      onAccessibilityAction={() => {
+                        if (!micDisabled) void startVoiceInput(true);
+                      }}
+                      {...micPanResponder.panHandlers}
+                      style={[
+                        styles.mic,
+                        {
+                          backgroundColor: micDisabled
+                            ? c.tagBg
+                            : isHoldingMic
+                              ? c.accent
+                              : c.buttonBg,
+                          opacity: startingMic || transcribing ? 0.65 : 1,
+                        },
+                      ]}
+                    >
+                      <CoachGlyph
+                        name={
+                          isHoldingMic && gestureZone === 'cancel'
+                            ? 'close'
+                            : isHoldingMic && gestureZone === 'lock'
+                              ? 'lock'
+                              : 'mic'
+                        }
+                        color={micDisabled ? c.studyMuted : c.buttonText}
+                        size={26}
+                      />
+                    </View>
+                  </View>
                 </View>
-                <Pressable
-                  accessibilityLabel="coach-stop"
-                  accessibilityRole="button"
-                  onPress={stopAudio}
-                  style={[styles.roundControl, { backgroundColor: c.card, borderColor: c.border }]}
-                >
-                  <CoachGlyph name="stop" color={c.ink} size={20} />
-                </Pressable>
+
+                {isHoldingMic ? (
+                  <View pointerEvents="none" style={styles.sideSlot} />
+                ) : trailingControl === 'stop' ? (
+                  <MotionPressable
+                    testID="coach-stop"
+                    accessibilityLabel="coach-stop"
+                    accessibilityRole="button"
+                    onPress={stopAudio}
+                    style={[
+                      styles.roundControl,
+                      { backgroundColor: c.accentLight, borderColor: c.accent },
+                    ]}
+                  >
+                    <CoachGlyph name="stop" color={c.accent} size={19} />
+                  </MotionPressable>
+                ) : (
+                  <MotionPressable
+                    testID="coach-replay"
+                    accessibilityLabel={t('coachReplayLast')}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !lastCoachLine }}
+                    disabled={!lastCoachLine}
+                    onPress={() => void play(lastCoachLine)}
+                    style={[
+                      styles.roundControl,
+                      { backgroundColor: c.studyCard, borderColor: c.border },
+                    ]}
+                  >
+                    <CoachGlyph
+                      name="speaker"
+                      color={lastCoachLine ? c.studyText : c.studyMuted}
+                      size={19}
+                    />
+                  </MotionPressable>
+                )}
               </View>
               <Text style={[styles.controlHint, { color: c.studyMuted }]}>
-                {session.state === 'listening'
-                  ? t('coachReleaseToSend')
+                {isHoldingMic
+                  ? gestureZone === 'cancel'
+                    ? t('coachReleaseToCancel')
+                    : gestureZone === 'lock'
+                      ? t('coachReleaseToLock')
+                      : t('coachReleaseToSend')
                   : isInterview
                     ? t('coachInterviewEndHint')
                     : sttConfig.provider !== 'system'
-                      ? t('cloudInfrastructureHint')
+                      ? t('coachCloudVoiceControlHint')
                       : t('coachVoiceControlHint')}
               </Text>
             </>
@@ -1505,6 +2370,7 @@ export default function CoachSessionScreen() {
         visible={showEnd}
         onCancel={() => setShowEnd(false)}
         onConfirm={finish}
+        onSaveDraft={hasConversation && !limitReached ? pauseForLater : undefined}
         onDiscard={hasConversation ? discard : undefined}
         cancelLabel={limitReached ? t('coachReviewSession') : undefined}
       />
@@ -1655,17 +2521,113 @@ const styles = StyleSheet.create({
   modeNote: { marginTop: 10, borderRadius: 12, padding: 11 },
   controls: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingHorizontal: 18,
+    paddingTop: 10,
     paddingBottom: 14,
   },
-  modes: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 12 },
-  modeButton: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 5 },
-  voiceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22 },
+  dockTopRow: {
+    minHeight: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  modeRail: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    padding: 3,
+    gap: 2,
+  },
+  modeSegment: {
+    borderRadius: 999,
+    paddingHorizontal: 13,
+    paddingVertical: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+  },
+  modeSegmentActive: {
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  recordingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    maxWidth: '92%',
+  },
+  recordingDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  recordingTimer: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  recordingDivider: {
+    fontSize: 11,
+  },
+  recordingLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  voiceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+  },
+  sideSlot: {
+    width: 46,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   roundControl: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  draftDot: {
+    position: 'absolute',
+    top: 1,
+    right: 1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+  },
+  micAnchor: {
+    width: 76,
+    height: 76,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slideLockPill: {
+    position: 'absolute',
+    bottom: 84,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    zIndex: 5,
+  },
+  lockBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1685,19 +2647,47 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  composer: {
-    minHeight: 48,
-    maxHeight: 110,
-    borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+  composerRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 10,
   },
-  input: { flex: 1, fontSize: 15, maxHeight: 80, paddingTop: 0 },
-  controlHint: { textAlign: 'center', fontSize: 11, marginTop: 11 },
+  composer: {
+    flex: 1,
+    minHeight: 46,
+    maxHeight: 116,
+    borderWidth: 1,
+    borderRadius: 22,
+    paddingLeft: 14,
+    paddingRight: 7,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  input: {
+    flex: 1,
+    fontSize: 15,
+    lineHeight: 21,
+    minHeight: 32,
+    maxHeight: 96,
+    paddingTop: Platform.OS === 'ios' ? 6 : 4,
+    paddingBottom: Platform.OS === 'ios' ? 6 : 4,
+  },
+  charCounter: {
+    fontSize: 10.5,
+    paddingBottom: 9,
+  },
+  composerSend: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  controlHint: { textAlign: 'center', fontSize: 11, marginTop: 10 },
+  tabularText: { fontVariant: ['tabular-nums'] },
   permissionBody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 34, paddingBottom: 70 },
   permissionIcon: { width: 96, height: 96, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   permissionTitle: { fontSize: 20, fontWeight: '700', marginTop: 24, textAlign: 'center' },

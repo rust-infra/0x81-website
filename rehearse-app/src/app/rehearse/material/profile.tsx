@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MotionPressable } from '../../../components/MotionPressable';
+import { Reveal } from '../../../components/Reveal';
 import { CoachGlyph, CoachHeader, PrimaryButton } from '../../../components/rehearse/CoachUi';
 import { listCoachScenarios } from '../../../lib/rehearse-api-runtime';
 import { saveInterviewProfile } from '../../../lib/rehearse-storage';
@@ -65,7 +67,7 @@ export default function InterviewProfileScreen() {
         title={t('coachProfileTitle')}
         onBack={() => router.back()}
         right={
-          <Pressable
+          <MotionPressable
             onPress={() =>
               router.replace({
                 pathname: '/rehearse/material/materials',
@@ -75,14 +77,15 @@ export default function InterviewProfileScreen() {
             hitSlop={12}
           >
             <Text style={{ color: c.inkMuted, fontSize: 12 }}>{t('coachRegenerate')}</Text>
-          </Pressable>
+          </MotionPressable>
         }
       />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {/* 只有真的有内容时才说「已生成」。直接进这一页（或生成失败）时正文是空的，
             却告诉用户「已从你的简历生成档案」，会和下面禁用的「开始面试」自相矛盾。 */}
         {profile.trim() ? (
-          <View style={[styles.notice, { backgroundColor: c.card, borderLeftColor: c.accent }]}>
+          <Reveal>
+            <View style={[styles.notice, { backgroundColor: c.card, borderLeftColor: c.accent }]}>
             <View style={styles.noticeTitleRow}>
               <CoachGlyph name="check" color={c.accent} size={17} />
               <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12.5 }}>
@@ -92,7 +95,8 @@ export default function InterviewProfileScreen() {
             <Text style={{ color: c.ink, fontSize: 14, lineHeight: 22, marginTop: 9 }}>
               {t('coachProfileUseOnly')}
             </Text>
-          </View>
+            </View>
+          </Reveal>
         ) : null}
         <TextInput
           value={profile}
@@ -123,7 +127,8 @@ export default function InterviewProfileScreen() {
             {t('coachProfileRisk')}
           </Text>
         </View>
-        <View style={styles.actions}>
+        <Reveal delay={80}>
+          <View style={styles.actions}>
           <PrimaryButton
             label={t('coachStartInterview')}
             onPress={() => void start()}
@@ -139,7 +144,8 @@ export default function InterviewProfileScreen() {
               })}
             </Text>
           ) : null}
-        </View>
+          </View>
+        </Reveal>
       </ScrollView>
     </SafeAreaView>
   );

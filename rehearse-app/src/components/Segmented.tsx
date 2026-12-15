@@ -1,5 +1,6 @@
 import type { StyleProp, ViewStyle } from 'react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { MotionPressable } from './MotionPressable';
 import { useTheme } from '../lib/theme-context';
 
 export interface SegmentOption<T extends string> {
@@ -35,7 +36,7 @@ export default function Segmented<T extends string>({
       {options.map((option) => {
         const active = option.key === value;
         return (
-          <Pressable
+          <MotionPressable
             key={option.key}
             onPress={() => onChange(option.key)}
             accessibilityRole="button"
@@ -48,6 +49,7 @@ export default function Segmented<T extends string>({
                 borderWidth: StyleSheet.hairlineWidth,
               },
             ]}
+            scaleTo={0.97}
           >
             <Text
               numberOfLines={1}
@@ -58,7 +60,7 @@ export default function Segmented<T extends string>({
             >
               {option.label}
             </Text>
-          </Pressable>
+          </MotionPressable>
         );
       })}
     </View>

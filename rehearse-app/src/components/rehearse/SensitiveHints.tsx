@@ -1,4 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { MotionPressable } from '../MotionPressable';
+import { Reveal } from '../Reveal';
 import type { SensitiveHit } from '../../lib/sensitive-scan';
 import { useI18n } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme-context';
@@ -16,6 +18,7 @@ export function SensitiveHints({
   const c = theme.colors;
   if (hits.length === 0) return null;
   return (
+    <Reveal>
     <View
       style={[
         styles.card,
@@ -42,16 +45,17 @@ export function SensitiveHints({
         <Text style={{ color: c.inkMuted, fontSize: 11, flex: 1 }}>
           {t('coachSensitiveHint')}
         </Text>
-        <Pressable
+        <MotionPressable
           onPress={onDelete}
           style={[styles.delete, { backgroundColor: c.accentLight, borderColor: c.accent }]}
         >
           <Text style={{ color: c.accent, fontWeight: '600', fontSize: 11 }}>
             {t('coachDeleteAll')}
           </Text>
-        </Pressable>
+        </MotionPressable>
       </View>
     </View>
+    </Reveal>
   );
 }
 

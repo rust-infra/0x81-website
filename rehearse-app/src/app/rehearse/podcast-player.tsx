@@ -21,6 +21,7 @@ import type {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Polygon, Rect } from 'react-native-svg';
+import { MotionPressable } from '../../components/MotionPressable';
 import { CoachHeader } from '../../components/rehearse/CoachUi';
 import { PodcastFoxAvatar } from '../../components/rehearse/PodcastFoxAvatar';
 import { PodcastLearnerAvatar } from '../../components/rehearse/PodcastLearnerAvatar';
@@ -854,7 +855,7 @@ export default function PodcastPlayerScreen() {
                 { backgroundColor: c.card, borderColor: c.border },
               ]}
             >
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastExpandStage')}
                 onPress={() => setStageOpen(true)}
@@ -883,15 +884,15 @@ export default function PodcastPlayerScreen() {
                     {anchorName}
                   </Text>
                 </View>
-              </Pressable>
-              <Pressable
+              </MotionPressable>
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastSettings')}
                 onPress={() => setSheetOpen(true)}
                 style={styles.stripAction}
               >
                 <SlidersIcon color={c.inkMuted} />
-              </Pressable>
+              </MotionPressable>
             </View>
             </Animated.View>
             <Animated.View
@@ -914,7 +915,7 @@ export default function PodcastPlayerScreen() {
             <View
               style={[styles.stage, { backgroundColor: c.card, borderColor: c.border }]}
             >
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastCollapseStage')}
                 onPress={() => setStageOpen(false)}
@@ -999,15 +1000,15 @@ export default function PodcastPlayerScreen() {
                     {anchorName}
                   </Text>
                 </View>
-              </Pressable>
-              <Pressable
+              </MotionPressable>
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastSettings')}
                 onPress={() => setSheetOpen(true)}
                 style={[styles.stageSettings, { backgroundColor: c.inputBg }]}
               >
                 <SlidersIcon color={c.inkMuted} />
-              </Pressable>
+              </MotionPressable>
             </View>
             </Animated.View>
           </Animated.View>
@@ -1083,7 +1084,7 @@ export default function PodcastPlayerScreen() {
               contentContainerStyle={styles.studioCaptionContent}
               showsVerticalScrollIndicator={false}
             >
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={`${t('podcastPlay')}: ${activeTurn?.content ?? ''}`}
                 onPress={() => seekToTurn(playback.turnIndex)}
@@ -1107,10 +1108,10 @@ export default function PodcastPlayerScreen() {
                     {activeTranslation}
                   </Text>
                 ) : null}
-              </Pressable>
+              </MotionPressable>
             </ScrollView>
             <View style={styles.studioActions}>
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 onPress={() => seekToTurn(playback.turnIndex)}
                 style={[styles.studioAction, { borderColor: c.border }]}
@@ -1118,8 +1119,8 @@ export default function PodcastPlayerScreen() {
                 <Text style={[styles.studioActionText, { color: c.ink }]}>
                   {t('podcastReplayLine')}
                 </Text>
-              </Pressable>
-              <Pressable
+              </MotionPressable>
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastCollapseStage')}
                 onPress={() => setStageOpen(false)}
@@ -1128,7 +1129,7 @@ export default function PodcastPlayerScreen() {
                 <Text style={[styles.studioActionText, { color: c.ink }]}>
                   {t('podcastFullTranscript')}
                 </Text>
-              </Pressable>
+              </MotionPressable>
             </View>
           </View>
         ) : (
@@ -1172,7 +1173,7 @@ export default function PodcastPlayerScreen() {
           </ScrollView>
 
           {!following && episode ? (
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               onPress={resumeFollowing}
               style={[
@@ -1183,11 +1184,11 @@ export default function PodcastPlayerScreen() {
               <Text style={[styles.followPillText, { color: c.ink }]}>
                 {t('podcastBackToCurrent')}
               </Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
 
           {atEpisodeEnd && following ? (
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               onPress={() => {
                 setFollowing(true);
@@ -1201,7 +1202,7 @@ export default function PodcastPlayerScreen() {
               <Text style={{ color: c.ink, fontWeight: '700' }}>
                 {t('podcastReplay')}
               </Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
         </View>
         )}
@@ -1238,7 +1239,7 @@ export default function PodcastPlayerScreen() {
             ]}
           >
             {/* 手动收起：只有用户点这里或向下滑，自动连播才不会把它收回去。 */}
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={t('podcastHideControls')}
               onPress={() => collapseTransport()}
@@ -1247,7 +1248,7 @@ export default function PodcastPlayerScreen() {
               <View
                 style={[styles.transportGrabber, { backgroundColor: c.border }]}
               />
-            </Pressable>
+            </MotionPressable>
             <View style={styles.controls}>
               <Control
                 icon="prevEpisode"
@@ -1267,7 +1268,7 @@ export default function PodcastPlayerScreen() {
                 }}
                 color={c.ink}
               />
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={playback.playing ? t('podcastPause') : t('podcastPlay')}
                 onPress={() => {
@@ -1283,7 +1284,7 @@ export default function PodcastPlayerScreen() {
                   color={c.buttonText}
                   size={26}
                 />
-              </Pressable>
+              </MotionPressable>
               <Control
                 icon="nextLine"
                 hint={t('podcastNextLine')}
@@ -1318,7 +1319,7 @@ export default function PodcastPlayerScreen() {
               },
             ]}
           >
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={
                 playback.playing ? t('podcastPause') : t('podcastPlay')
@@ -1335,8 +1336,8 @@ export default function PodcastPlayerScreen() {
                 color={c.buttonText}
                 size={16}
               />
-            </Pressable>
-            <Pressable
+            </MotionPressable>
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={t('podcastShowControls')}
               onPress={expandTransport}
@@ -1361,8 +1362,8 @@ export default function PodcastPlayerScreen() {
                       : ''}
                 </Text>
               </View>
-            </Pressable>
-            <Pressable
+            </MotionPressable>
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={`${t('podcastSpeed')} ${formatPlaybackSpeed(
                 playback.rate
@@ -1375,7 +1376,7 @@ export default function PodcastPlayerScreen() {
               <Text style={[styles.speedPillText, { color: c.inkMuted }]}>
                 {formatPlaybackSpeed(playback.rate)}
               </Text>
-            </Pressable>
+            </MotionPressable>
           </Animated.View>
         </Animated.View>
       </View>
@@ -1684,14 +1685,15 @@ function Control({
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={hint}
       onPress={onPress}
       style={[styles.control, { backgroundColor: c.card, borderColor: c.border }]}
+      scaleTo={0.92}
     >
       <TransportIcon name={icon} color={color} size={18} />
-    </Pressable>
+    </MotionPressable>
   );
 }
 

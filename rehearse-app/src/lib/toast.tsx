@@ -1,32 +1,90 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, Text } from 'react-native';
 import { translate } from './i18n';
+import { useReducedMotion } from './motion';
 
 const ToastContext = createContext<(message: string) => void>(() => {});
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const reduceMotion = useReducedMotion();
   const [message, setMessage] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sequenceRef = useRef(0);
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      progress.stopAnimation();
+    },
+    [progress]
+  );
 
   const show = (msg: string) => {
     setMessage(msg);
+    const sequence = ++sequenceRef.current;
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setMessage(null), 2200);
+    progress.stopAnimation();
+    if (reduceMotion) {
+      progress.setValue(1);
+    } else {
+      progress.setValue(0);
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    }
+    timerRef.current = setTimeout(() => {
+      if (sequence !== sequenceRef.current) return;
+      if (reduceMotion) {
+        setMessage(null);
+        return;
+      }
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: 220,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished && sequence === sequenceRef.current) setMessage(null);
+      });
+    }, 2200);
   };
 
   return (
     <ToastContext.Provider value={show}>
       {children}
       {message ? (
-        <View pointerEvents="none" style={styles.toast}>
-          <Text style={styles.text}>{message}</Text>
-        </View>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.toast,
+            {
+              opacity: progress,
+              transform: [
+                {
+                  translateY: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-8, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <Text accessibilityLiveRegion="polite" style={styles.text}>
+            {message}
+          </Text>
+        </Animated.View>
       ) : null}
     </ToastContext.Provider>
   );

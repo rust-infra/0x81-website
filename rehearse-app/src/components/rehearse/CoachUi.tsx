@@ -1,6 +1,5 @@
 import { Children, type ReactNode } from 'react';
 import {
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -8,6 +7,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
+import { MotionPressable } from '../MotionPressable';
 import { BackButton } from '../AppHeader';
 import { useTheme } from '../../lib/theme-context';
 import { serif } from '../../lib/ui';
@@ -18,13 +18,19 @@ export type CoachGlyphName =
   | 'camera'
   | 'chat'
   | 'check'
+  | 'chevronDown'
+  | 'chevronUp'
   | 'clock'
+  | 'close'
+  | 'copy'
   | 'deadline'
   | 'design'
+  | 'edit'
   | 'file'
   | 'history'
   | 'image'
   | 'keyboard'
+  | 'lock'
   | 'manager'
   | 'mic'
   | 'micOff'
@@ -32,10 +38,13 @@ export type CoachGlyphName =
   | 'plus'
   | 'review'
   | 'search'
-  | 'standup'
+  | 'send'
   | 'spark'
+  | 'speaker'
+  | 'standup'
   | 'stop'
-  | 'text';
+  | 'text'
+  | 'trash';
 
 export function CoachGlyph({
   name,
@@ -225,6 +234,60 @@ export function CoachGlyph({
     case 'arrowRight':
       content = <Path {...common} d="m9 5 7 7-7 7" />;
       break;
+    case 'chevronUp':
+      content = <Path {...common} d="m6 15 6-6 6 6" />;
+      break;
+    case 'chevronDown':
+      content = <Path {...common} d="m6 9 6 6 6-6" />;
+      break;
+    case 'close':
+      content = <Path {...common} d="M7 7l10 10M17 7 7 17" />;
+      break;
+    case 'copy':
+      content = (
+        <>
+          <Rect {...common} x="9" y="9" width="10.5" height="10.5" rx="2.2" />
+          <Path {...common} d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7" />
+        </>
+      );
+      break;
+    case 'edit':
+      content = (
+        <>
+          <Path {...common} d="M12 20h8" />
+          <Path {...common} d="M16.5 3.8a2.1 2.1 0 0 1 3 3L7 19.3 3 20l.7-4z" />
+        </>
+      );
+      break;
+    case 'lock':
+      content = (
+        <>
+          <Rect {...common} x="5.5" y="11" width="13" height="9.5" rx="2.5" />
+          <Path {...common} d="M8.5 11V7.8a3.5 3.5 0 0 1 7 0V11" />
+        </>
+      );
+      break;
+    case 'send':
+      content = <Path {...common} d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />;
+      break;
+    case 'speaker':
+      content = (
+        <>
+          <Path {...common} d="M4 9.5v5h3.8L13 18.8V5.2L7.8 9.5z" />
+          <Path {...common} d="M16.5 9a4.5 4.5 0 0 1 0 6M19.2 6.8a8 8 0 0 1 0 10.4" />
+        </>
+      );
+      break;
+    case 'trash':
+      content = (
+        <>
+          <Path {...common} d="M4.5 7h15" />
+          <Path {...common} d="M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7" />
+          <Path {...common} d="M6.8 7l.8 11.8c.1.9.8 1.7 1.7 1.7h5.4c.9 0 1.6-.8 1.7-1.7L17.2 7" />
+          <Path {...common} d="M10.2 11v5.2M13.8 11v5.2" />
+        </>
+      );
+      break;
   }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -307,7 +370,6 @@ export function CoachRow({
   badge,
   right,
   onPress,
-  onLongPress,
   selected,
   dashed,
   plain,
@@ -319,7 +381,6 @@ export function CoachRow({
   badge?: string;
   right?: ReactNode;
   onPress?: () => void;
-  onLongPress?: () => void;
   selected?: boolean;
   dashed?: boolean;
   plain?: boolean;
@@ -330,7 +391,12 @@ export function CoachRow({
     typeof icon === 'string'
       ? <CoachGlyph name={icon as CoachGlyphName} color={selected ? c.accent : c.ink} size={19} />
       : icon;
-  const body = (
+  const hasRight = right !== undefined && right !== null && right !== false;
+  const compactSubline = hasRight
+    ? [meta, subtitle].filter(Boolean).join(' · ')
+    : subtitle;
+
+  const mainContent = (
     <>
       {iconNode ? (
         <View
@@ -355,21 +421,44 @@ export function CoachRow({
               {badge}
             </Text>
           ) : null}
-          {meta ? (
+          {!hasRight && meta ? (
             <Text numberOfLines={1} style={[styles.rowMeta, { color: c.inkMuted }]}>
               {meta}
             </Text>
           ) : null}
         </View>
-        {subtitle ? (
+        {compactSubline ? (
           <Text numberOfLines={1} style={[styles.rowSubtitle, { color: c.inkMuted }]}>
-            {subtitle}
+            {compactSubline}
           </Text>
         ) : null}
       </View>
-      {right}
     </>
   );
+
+  // 右侧带独立交互按钮时，必须与主行 Pressable 做成兄弟节点（不能按钮套按钮），
+  // 既避免 Web 端非法嵌套 <button>，也彻底防止点编辑/删除时冒泡误触发整行开练。
+  if (onPress && hasRight) {
+    return (
+      <View
+        style={[
+          styles.splitRow,
+          dashed && styles.dashed,
+          selected && { backgroundColor: c.accentLight },
+          dashed && { backgroundColor: c.card, borderColor: c.accent },
+        ]}
+      >
+        <MotionPressable
+          accessibilityRole="button"
+          onPress={onPress}
+          style={styles.splitRowMain}
+        >
+          {mainContent}
+        </MotionPressable>
+        <View style={styles.splitRowRight}>{right}</View>
+      </View>
+    );
+  }
 
   const rowStyle = [
     styles.row,
@@ -377,19 +466,51 @@ export function CoachRow({
     selected && { backgroundColor: c.accentLight },
     dashed && { backgroundColor: c.card, borderColor: c.accent },
   ];
-  if (onPress || onLongPress) {
+  if (onPress) {
     return (
-      <Pressable
+      <MotionPressable
         accessibilityRole="button"
         onPress={onPress}
-        onLongPress={onLongPress}
         style={rowStyle}
       >
-        {body}
-      </Pressable>
+        {mainContent}
+      </MotionPressable>
     );
   }
-  return <View style={rowStyle}>{body}</View>;
+  return (
+    <View style={rowStyle}>
+      {mainContent}
+      {right}
+    </View>
+  );
+}
+
+export function CoachRowAction({
+  icon,
+  label,
+  onPress,
+  testID,
+}: {
+  icon: CoachGlyphName;
+  label: string;
+  onPress: () => void;
+  testID?: string;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <MotionPressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={4}
+      onPress={onPress}
+      scaleTo={0.92}
+      style={styles.rowAction}
+    >
+      <CoachGlyph name={icon} color={c.inkMuted} size={16.5} />
+    </MotionPressable>
+  );
 }
 
 export function PrimaryButton({
@@ -406,7 +527,7 @@ export function PrimaryButton({
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
@@ -419,7 +540,7 @@ export function PrimaryButton({
       ]}
     >
       <Text style={[styles.primaryText, { color: c.buttonText }]}>{label}</Text>
-    </Pressable>
+    </MotionPressable>
   );
 }
 
@@ -435,14 +556,14 @@ export function SecondaryButton({
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
       style={[styles.secondary, { borderColor: c.border }]}
     >
       <Text style={{ color: disabled ? c.inkMuted : c.ink, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
+    </MotionPressable>
   );
 }
 
@@ -470,6 +591,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
   },
+  splitRow: {
+    minHeight: 55,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  splitRowMain: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 55,
+    paddingLeft: 13,
+    paddingRight: 6,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  splitRowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 7,
+    gap: 2,
+    flexShrink: 0,
+  },
+  rowAction: {
+    width: 36,
+    height: 44,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dashed: { borderWidth: 2, borderStyle: 'dashed', borderRadius: 14, marginTop: 0 },
   rowIcon: {
     width: 32,
@@ -483,8 +634,8 @@ const styles = StyleSheet.create({
   rowBody: { flex: 1, minWidth: 0 },
   rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   rowTitle: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  rowMeta: { marginLeft: 'auto', fontSize: 10.5, flexShrink: 0 },
-  rowSubtitle: { fontSize: 11.5, lineHeight: 16, marginTop: 3 },
+  rowMeta: { marginLeft: 'auto', fontSize: 10.5, flexShrink: 0, fontVariant: ['tabular-nums'] },
+  rowSubtitle: { fontSize: 11.5, lineHeight: 16, marginTop: 3, fontVariant: ['tabular-nums'] },
   badge: {
     fontSize: 9.5,
     fontWeight: '600',

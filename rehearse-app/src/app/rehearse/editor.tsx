@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MotionPressable } from '../../components/MotionPressable';
+import { Reveal } from '../../components/Reveal';
 import {
   CoachGlyph,
   CoachGroup,
@@ -31,6 +33,7 @@ import {
   type CoachScenarioErrors,
 } from '../../lib/rehearse-validation';
 import { useI18n } from '../../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
 import { confirmAsync, useToast } from '../../lib/toast';
 import { serif } from '../../lib/ui';
@@ -58,6 +61,7 @@ export default function CoachEditorScreen() {
   const { t, lang } = useI18n();
   const { theme } = useTheme();
   const toast = useToast();
+  const reduceMotion = useReducedMotion();
   const c = theme.colors;
   const [scenario, setScenario] = useState<CoachScenario>(newScenario);
   const [description, setDescription] = useState('');
@@ -89,6 +93,7 @@ export default function CoachEditorScreen() {
     try {
       const draft = await draftCoachScenario(description.trim(), lang);
       apply({ ...draft, id: scenario.id, source: 'custom' });
+      animateNextLayout(reduceMotion);
       setDraftGenerated(true);
     } catch {
       toast(t('coachDraftFailed'));
@@ -152,13 +157,14 @@ export default function CoachEditorScreen() {
         title={scenarioId ? t('coachEdit') : t('coachNewScenario')}
         onBack={() => router.back()}
         right={
-          <Pressable onPress={() => void save()} hitSlop={12}>
+          <MotionPressable onPress={() => void save()} hitSlop={12}>
             <Text style={{ color: c.accent, fontWeight: '700' }}>{t('save')}</Text>
-          </Pressable>
+          </MotionPressable>
         }
       />
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <Reveal>
         <View style={[styles.draftCard, { backgroundColor: c.accentLight }]}>
           <View style={styles.draftTitleRow}>
             <CoachGlyph name="spark" color={c.accent} size={17} />
@@ -178,7 +184,7 @@ export default function CoachEditorScreen() {
             multiline
             maxLength={200}
           />
-          <Pressable
+          <MotionPressable
             disabled={busy || !description.trim()}
             onPress={() => void generate()}
             style={[styles.draftButton, { backgroundColor: busy ? c.inkMuted : c.accent }]}
@@ -186,32 +192,36 @@ export default function CoachEditorScreen() {
             <Text style={{ color: c.buttonText, fontWeight: '700' }}>
               {busy ? t('saving') : draftGenerated ? t('coachRegenerate') : t('coachGenerateDraft')}
             </Text>
-          </Pressable>
+          </MotionPressable>
           <Text style={[styles.hint, { color: c.inkMuted }]}>{t('coachPrivacyHint')}</Text>
         </View>
+        </Reveal>
 
-        <SectionLabel>{t('coachFromTemplate')}</SectionLabel>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        <Reveal delay={50}>
+          <SectionLabel>{t('coachFromTemplate')}</SectionLabel>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {['incident_sync', 'scope_deadline', 'cross_timezone_handoff', 'growth_1on1'].map((id) => {
             const template = scenarioFromTemplate(id, lang);
             if (!template) return null;
             return (
-              <Pressable
+              <MotionPressable
                 key={id}
                 onPress={() => {
                   apply({ ...template, id: scenario.id });
+                  animateNextLayout(reduceMotion);
                   setDraftGenerated(true);
                 }}
                 style={[styles.chip, { backgroundColor: c.inputBg, borderColor: c.border }]}
               >
                 <Text style={{ color: c.ink, fontSize: 12 }}>{template.title}</Text>
-              </Pressable>
+              </MotionPressable>
             );
           })}
-        </ScrollView>
+          </ScrollView>
+        </Reveal>
 
         {draftGenerated ? (
-          <>
+          <Reveal delay={70}>
             <SectionLabel>{t('coachGeneratedFields')}</SectionLabel>
             <CoachGroup>
               <CoachRow
@@ -242,7 +252,7 @@ export default function CoachEditorScreen() {
                 )} · ${t('coachTurns', { count: scenario.max_turns })}`}
               />
             </CoachGroup>
-          </>
+          </Reveal>
         ) : null}
 
         <SectionLabel>{t('coachManualEntry')}</SectionLabel>
@@ -426,7 +436,7 @@ function Selector({
       <Text style={[styles.fieldLabel, { color: c.inkLight }]}>{label}</Text>
       <View style={styles.chips}>
         {options.map((option) => (
-          <Pressable
+          <MotionPressable
             key={option.value}
             onPress={() => onSelect(option.value)}
             style={[
@@ -445,7 +455,7 @@ function Selector({
             >
               {option.label}
             </Text>
-          </Pressable>
+          </MotionPressable>
         ))}
       </View>
     </View>

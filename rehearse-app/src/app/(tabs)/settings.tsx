@@ -12,12 +12,20 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MotionPressable } from '../../components/MotionPressable';
+import { Reveal } from '../../components/Reveal';
 import { Group, SectionLabel } from '../../components/Group';
 import Segmented from '../../components/Segmented';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { getSyncedSettings, putSyncedSettings } from '../../lib/rehearse-api-runtime';
+import {
+  DEFAULT_REHEARSE_PREFS,
+  loadRehearsePrefs,
+  saveRehearsePrefs,
+} from '../../lib/rehearse-storage';
 import { applySyncedSettings, buildSyncedSettings } from '../../lib/rehearse-sync';
+import type { CoachLanguage, CoachPrefs } from '../../lib/rehearse-types';
 import {
   clearAudioCache,
   getSpeechSettings,
@@ -61,6 +69,8 @@ const LANGUAGES = [
   { key: 'en', labelKey: 'languageEnglish' },
 ] as const;
 
+const ACCENT_PREFERENCES: CoachLanguage[] = ['en-US', 'en-GB', 'en-IN', 'en-AU', 'zh-CN'];
+
 type TtsProvider = (typeof TTS_SEGMENTS)[number]['key'];
 type LangKey = (typeof LANGUAGES)[number]['key'];
 
@@ -72,9 +82,12 @@ export default function SettingsScreen() {
   const toast = useToast();
   const c = theme.colors;
   const [speech, setSpeech] = useState<SpeechSettings | null>(null);
+  const [prefs, setPrefs] = useState<CoachPrefs>(DEFAULT_REHEARSE_PREFS);
   const [voicePicker, setVoicePicker] = useState<'en' | 'zh' | null>(null);
   const [systemVoices, setSystemVoices] = useState<VoiceOption[]>([]);
   const skippedFirstFocus = useRef(false);
+  const prefsRef = useRef<CoachPrefs>(DEFAULT_REHEARSE_PREFS);
+  const prefsEditedRef = useRef(false);
   // 最新一份语音设置。事件处理器闭包里的 `speech` 可能是上一次渲染的，
   // 连续两次改动（比如连点两个开关）会丢掉前一次。
   const speechRef = useRef<SpeechSettings | null>(null);
@@ -136,6 +149,16 @@ export default function SettingsScreen() {
     }
   }, [speech?.provider]);
 
+  useEffect(() => {
+    void loadRehearsePrefs()
+      .then((next) => {
+        if (prefsEditedRef.current) return;
+        prefsRef.current = next;
+        setPrefs(next);
+      })
+      .catch(() => undefined);
+  }, []);
+
   // 密钥与模型在二级页编辑，回到本页时要重新读一次本地设置，否则摘要行是旧的。
   useFocusEffect(
     useCallback(() => {
@@ -177,6 +200,14 @@ export default function SettingsScreen() {
     const next = { ...(speechRef.current || {}), ...patch };
     applySpeech(next);
     void pushSettings();
+  };
+
+  const updatePrefs = (patch: Partial<CoachPrefs>) => {
+    prefsEditedRef.current = true;
+    const next = { ...prefsRef.current, ...patch };
+    prefsRef.current = next;
+    setPrefs(next);
+    void saveRehearsePrefs(next).catch(() => undefined);
   };
 
   const pickVoice = (option: VoiceOption) => {
@@ -309,15 +340,16 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[screen.body, styles.body]}>
-        <SectionLabel>{t('appearance')}</SectionLabel>
-        <Group>
+        <Reveal>
+          <SectionLabel>{t('appearance')}</SectionLabel>
+          <Group>
           <View style={styles.block}>
             <Text style={[styles.blockTitle, { color: c.ink }]}>{t('theme')}</Text>
             <View style={styles.swatchRow}>
               {themes.map((th) => {
                 const active = th.name === themeName;
                 return (
-                  <Pressable
+                  <MotionPressable
                     key={th.name}
                     style={styles.swatchItem}
                     onPress={() => {
@@ -351,7 +383,7 @@ export default function SettingsScreen() {
                     >
                       {t(THEME_TEXT[th.name]?.label ?? '')}
                     </Text>
-                  </Pressable>
+                  </MotionPressable>
                 );
               })}
             </View>
@@ -366,10 +398,12 @@ export default function SettingsScreen() {
               onChange={(key) => void changeLanguage(key)}
             />
           </View>
-        </Group>
+          </Group>
+        </Reveal>
 
-        <SectionLabel>{t('speechSection')}</SectionLabel>
-        <Group>
+        <Reveal delay={60}>
+          <SectionLabel>{t('speechSection')}</SectionLabel>
+          <Group>
           <View style={styles.inlineRow}>
             <Text style={[styles.rowTitle, { color: c.ink }]}>{t('sttLabel')}</Text>
             <Segmented
@@ -381,7 +415,7 @@ export default function SettingsScreen() {
           </View>
 
           {sttNeedsKey ? (
-            <Pressable style={styles.row} onPress={() => router.push('/speech-settings?scope=stt')}>
+            <MotionPressable style={styles.row} onPress={() => router.push('/speech-settings?scope=stt')}>
               <View style={styles.rowBody}>
                 <Text style={[styles.rowTitle, { color: c.ink }]}>{t('sttKeys')}</Text>
                 {sttKeyMissing ? (
@@ -389,7 +423,7 @@ export default function SettingsScreen() {
                 ) : null}
               </View>
               <Text style={{ color: c.accent }}>›</Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
 
           <View style={styles.inlineRow}>
@@ -403,7 +437,7 @@ export default function SettingsScreen() {
           </View>
 
           {ttsNeedsKey ? (
-            <Pressable style={styles.row} onPress={() => router.push('/speech-settings?scope=tts')}>
+            <MotionPressable style={styles.row} onPress={() => router.push('/speech-settings?scope=tts')}>
               <View style={styles.rowBody}>
                 <Text style={[styles.rowTitle, { color: c.ink }]}>{t('ttsKeys')}</Text>
                 {ttsKeyMissing ? (
@@ -411,43 +445,43 @@ export default function SettingsScreen() {
                 ) : null}
               </View>
               <Text style={{ color: c.accent }}>›</Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
 
           {showsEnVoice ? (
-            <Pressable style={styles.row} onPress={() => openVoicePicker(false)}>
+            <MotionPressable style={styles.row} onPress={() => openVoicePicker(false)}>
               <Text style={[styles.rowTitle, { color: c.ink }]}>{t('voiceEn')}</Text>
               <Text style={[styles.rowValue, { color: c.inkMuted }]} numberOfLines={1}>
                 {currentVoiceName(false)}
               </Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
 
           {showsZhVoice ? (
-            <Pressable style={styles.row} onPress={() => openVoicePicker(true)}>
+            <MotionPressable style={styles.row} onPress={() => openVoicePicker(true)}>
               <Text style={[styles.rowTitle, { color: c.ink }]}>{t('voiceZh')}</Text>
               <Text style={[styles.rowValue, { color: c.inkMuted }]} numberOfLines={1}>
                 {currentVoiceName(true)}
               </Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
 
           <View style={styles.row}>
             <Text style={[styles.rowTitle, { color: c.ink }]}>{t('speechSpeed')}</Text>
             <View style={styles.speedCtrl}>
-              <Pressable
+              <MotionPressable
                 style={[styles.speedBtn, { borderColor: c.border }]}
                 onPress={() => updateSpeech({ speech_speed: Math.max(0.5, +(speed - 0.1).toFixed(1)) })}
               >
                 <Text style={{ color: c.ink }}>−</Text>
-              </Pressable>
+              </MotionPressable>
               <Text style={[styles.speedVal, { color: c.ink }]}>{speed.toFixed(1)}×</Text>
-              <Pressable
+              <MotionPressable
                 style={[styles.speedBtn, { borderColor: c.border }]}
                 onPress={() => updateSpeech({ speech_speed: Math.min(1.5, +(speed + 0.1).toFixed(1)) })}
               >
                 <Text style={{ color: c.ink }}>＋</Text>
-              </Pressable>
+              </MotionPressable>
             </View>
           </View>
 
@@ -470,36 +504,122 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.testRow}>
-            <Pressable style={[styles.testBtn, { borderColor: c.border }]} onPress={handleTestVoice}>
+            <MotionPressable style={[styles.testBtn, { borderColor: c.border }]} onPress={handleTestVoice}>
               <Text numberOfLines={1} style={{ color: c.ink, fontSize: 13 }}>
                 {t('voiceTestEn')}
               </Text>
-            </Pressable>
-            <Pressable style={[styles.testBtn, { borderColor: c.border }]} onPress={handleTestVoiceZh}>
+            </MotionPressable>
+            <MotionPressable style={[styles.testBtn, { borderColor: c.border }]} onPress={handleTestVoiceZh}>
               <Text numberOfLines={1} style={{ color: c.ink, fontSize: 13 }}>
                 {t('voiceTestZh')}
               </Text>
-            </Pressable>
+            </MotionPressable>
           </View>
-        </Group>
+          </Group>
+        </Reveal>
 
-        <SectionLabel>{t('coachSettingsTitle')}</SectionLabel>
-        <Group>
-          <Pressable style={styles.row} onPress={() => router.push('/rehearse/settings')}>
-            <Text style={[styles.rowTitle, { color: c.ink }]}>{t('coachSettingsTitle')}</Text>
+        <Reveal delay={120}>
+          <SectionLabel>{t('coachSettingsTitle')}</SectionLabel>
+          <Group>
+          <View style={styles.prefBlock}>
+            <Text style={[styles.rowTitle, { color: c.ink }]}>{t('coachDefaultMode')}</Text>
+            <Text style={[styles.rowDesc, { color: c.inkMuted }]}>
+              {t('coachDefaultModeDesc')}
+            </Text>
+            <Segmented
+              style={styles.prefControl}
+              options={[
+                { key: 'feedback', label: t('coachFeedbackMode') },
+                { key: 'immersion', label: t('coachImmersion') },
+              ] as const}
+              value={prefs.defaultMode}
+              onChange={(mode) => updatePrefs({ defaultMode: mode })}
+            />
+          </View>
+
+          <View style={styles.prefBlock}>
+            <Text style={[styles.rowTitle, { color: c.ink }]}>{t('coachAccentPreference')}</Text>
+            <Text style={[styles.rowDesc, { color: c.inkMuted }]}>
+              {t('coachAccentPreferenceDesc')}
+            </Text>
+            <View style={styles.accentChips}>
+              {ACCENT_PREFERENCES.map((locale) => {
+                const active = prefs.accentPreference === locale;
+                return (
+                  <MotionPressable
+                    key={locale}
+                    testID={`settings-coach-accent-${locale}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('coachAccentPreference')}: ${locale}`}
+                    accessibilityState={{ selected: active }}
+                    hitSlop={4}
+                    onPress={() => updatePrefs({ accentPreference: locale })}
+                    style={[
+                      styles.accentChip,
+                      {
+                        backgroundColor: active ? c.accentLight : c.inputBg,
+                        borderColor: active ? c.accent : c.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.accentChipText,
+                        { color: active ? c.accent : c.inkMuted },
+                      ]}
+                    >
+                      {locale}
+                    </Text>
+                  </MotionPressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.row, styles.switchRow]}>
+            <View style={styles.rowBody}>
+              <Text style={[styles.rowTitle, { color: c.ink }]}>{t('coachAutoPlay')}</Text>
+              <Text style={[styles.rowDesc, { color: c.inkMuted }]}>{t('coachAutoPlayDesc')}</Text>
+            </View>
+            <Switch
+              testID="settings-coach-autoplay"
+              value={prefs.autoPlay}
+              onValueChange={(value) => updatePrefs({ autoPlay: value })}
+              trackColor={{ true: c.accent, false: c.divider }}
+            />
+          </View>
+
+          <MotionPressable
+            testID="settings-coach-materials"
+            style={styles.row}
+            onPress={() => router.push('/rehearse/material')}
+          >
+            <View style={styles.rowBody}>
+              <Text style={[styles.rowTitle, { color: c.ink }]}>{t('coachMaterials')}</Text>
+              <Text style={[styles.rowDesc, { color: c.inkMuted }]}>
+                {t('coachManageMaterials')}
+              </Text>
+            </View>
             <Text style={{ color: c.accent }}>›</Text>
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/history')}>
+          </MotionPressable>
+
+          <MotionPressable
+            testID="settings-history"
+            style={styles.row}
+            onPress={() => router.push('/history')}
+          >
             <View style={styles.rowBody}>
               <Text style={[styles.rowTitle, { color: c.ink }]}>{t('coachHistoryTitle')}</Text>
               <Text style={[styles.rowDesc, { color: c.inkMuted }]}>{t('coachHistoryDesc')}</Text>
             </View>
             <Text style={{ color: c.accent }}>›</Text>
-          </Pressable>
-        </Group>
+          </MotionPressable>
+          </Group>
+        </Reveal>
 
-        <SectionLabel>{t('account')}</SectionLabel>
-        <Group>
+        <Reveal delay={180}>
+          <SectionLabel>{t('account')}</SectionLabel>
+          <Group>
           {user ? (
             <View style={styles.accountRow}>
               {user.avatar ? (
@@ -525,24 +645,27 @@ export default function SettingsScreen() {
               </View>
             </View>
           ) : null}
-          <Pressable style={styles.row} onPress={signOut}>
+          <MotionPressable style={styles.row} onPress={signOut}>
             <Text style={{ color: c.accent, fontSize: 15 }}>{t('logout')}</Text>
-          </Pressable>
-        </Group>
+          </MotionPressable>
+          </Group>
+        </Reveal>
 
-        <SectionLabel>{t('actionsLabel')}</SectionLabel>
-        <View style={styles.footerRow}>
-          <Pressable style={styles.footerTextBtn} onPress={handleClearCache}>
+        <Reveal delay={240}>
+          <SectionLabel>{t('actionsLabel')}</SectionLabel>
+          <View style={styles.footerRow}>
+          <MotionPressable style={styles.footerTextBtn} onPress={handleClearCache}>
             <Text numberOfLines={1} style={{ color: c.accent, fontSize: 13 }}>
               {t('clearCache')}
             </Text>
-          </Pressable>
-          <Pressable style={styles.footerTextBtn} onPress={handleReset}>
+          </MotionPressable>
+          <MotionPressable style={styles.footerTextBtn} onPress={handleReset}>
             <Text numberOfLines={1} style={{ color: c.inkMuted, fontSize: 13 }}>
               {t('resetDefaults')}
             </Text>
-          </Pressable>
-        </View>
+          </MotionPressable>
+          </View>
+        </Reveal>
       </ScrollView>
 
       <Modal
@@ -576,7 +699,7 @@ export default function SettingsScreen() {
                 </Text>
               }
               renderItem={({ item }) => (
-                <Pressable
+                <MotionPressable
                   style={[
                     styles.sheetRow,
                     currentVoiceValue(voicePicker === 'zh') === item.id && {
@@ -589,7 +712,7 @@ export default function SettingsScreen() {
                     {item.name}
                   </Text>
                   <Text style={{ color: c.inkMuted, fontSize: 12 }}>{item.language}</Text>
-                </Pressable>
+                </MotionPressable>
               )}
             />
           </Pressable>
@@ -631,6 +754,18 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 15, fontWeight: '500' },
   rowDesc: { fontSize: 12, marginTop: 2 },
   rowValue: { fontSize: 13, flexShrink: 1 },
+  prefBlock: { paddingHorizontal: 14, paddingVertical: 12 },
+  prefControl: { marginTop: 10 },
+  accentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 },
+  accentChip: {
+    borderWidth: 1,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    minHeight: 34,
+    justifyContent: 'center',
+  },
+  accentChipText: { fontSize: 11.5, fontWeight: '600' },
   block: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
   blockTitle: { fontSize: 15, fontWeight: '500' },
   swatchRow: { flexDirection: 'row', gap: 8, marginTop: 10 },

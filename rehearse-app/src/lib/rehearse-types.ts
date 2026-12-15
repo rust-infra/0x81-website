@@ -244,6 +244,11 @@ export interface CoachSessionTurn extends CoachTurn {
  */
 export interface CoachSessionDraft {
   scenarioId: string;
+  /** 冗余保留一份标题快照：离线或自定义场景未加载完成时首页续练卡仍能显示可读标题。 */
+  scenarioTitle?: string;
+  source?: 'preset' | 'custom';
+  /** 面试会话的类型标记（只存枚举，不存简历文本；恢复时从本机档案库重新组装 profile）。 */
+  interviewKind?: MaterialKind | 'resume_job';
   /** 含 id / feedback / 命中的推荐语 / 每条回复的推荐语等仅本地字段。 */
   history: CoachSessionTurn[];
   /** 已显示但还没有收到 AI 回复的用户输入；恢复后先重试，不直接续写。 */

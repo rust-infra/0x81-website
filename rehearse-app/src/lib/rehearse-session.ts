@@ -189,13 +189,61 @@ export function restorableDraft(
   }
   const pendingText = pendingParts.at(-1) ?? draft.pendingText?.trim() ?? '';
   if (history.length === 0 && !pendingText) return null;
+  const validInterviewKind =
+    draft.interviewKind === 'resume' ||
+    draft.interviewKind === 'job' ||
+    draft.interviewKind === 'resume_job'
+      ? draft.interviewKind
+      : undefined;
+  const validSource =
+    draft.source === 'preset' || draft.source === 'custom' ? draft.source : undefined;
   const restored: CoachSessionDraft = {
     ...draft,
     history,
   };
+  if (validInterviewKind) restored.interviewKind = validInterviewKind;
+  else delete restored.interviewKind;
+  if (validSource) restored.source = validSource;
+  else delete restored.source;
+  if (typeof draft.scenarioTitle === 'string' && draft.scenarioTitle.trim()) {
+    restored.scenarioTitle = draft.scenarioTitle.trim();
+  } else {
+    delete restored.scenarioTitle;
+  }
   if (pendingText) restored.pendingText = pendingText;
   else delete restored.pendingText;
   return restored;
+}
+
+/**
+ * 首页用的草稿有效性判定：直接委托给 `restorableDraft`，
+ * 保证「首页展示出续练卡」与「点进去真正能恢复」遵循完全一致的过期与结构规则。
+ */
+export function activeSessionDraft(
+  draft: CoachSessionDraft | null | undefined,
+  now: number,
+  maxAgeMs = DRAFT_MAX_AGE_MS
+): CoachSessionDraft | null {
+  if (!draft || typeof draft.scenarioId !== 'string' || !draft.scenarioId.trim()) {
+    return null;
+  }
+  return restorableDraft(draft, draft.scenarioId, now, maxAgeMs);
+}
+
+/** 从本机已保存的结构化简历/岗位档案按 interviewKind 组装上下文 payload。 */
+export function buildInterviewProfilePayload(
+  profiles: Array<{ kind: string; profile: string }>,
+  kind?: string
+): string | undefined {
+  if (kind !== 'resume' && kind !== 'job' && kind !== 'resume_job') return undefined;
+  const resumeDoc = profiles.find((item) => item.kind === 'resume' && item.profile.trim());
+  const jobDoc = profiles.find((item) => item.kind === 'job' && item.profile.trim());
+  if (kind === 'job') return jobDoc?.profile;
+  if (!resumeDoc) return undefined;
+  if (kind === 'resume_job' && jobDoc) {
+    return `[RESUME PROFILE]\n${resumeDoc.profile}\n\n[JOB PROFILE]\n${jobDoc.profile}`;
+  }
+  return resumeDoc.profile;
 }
 
 export interface TurnRequestHandle {

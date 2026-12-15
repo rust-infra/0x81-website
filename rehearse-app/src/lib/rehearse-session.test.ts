@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  activeSessionDraft,
   appendHistory,
+  buildInterviewProfilePayload,
   createTurnRequestGate,
   DRAFT_MAX_AGE_MS,
   filterNextLines,
@@ -333,4 +335,72 @@ test('wireHistory strips local-only fields from the upstream payload', () => {
     { role: 'coach', content: 'Got it' },
   ]);
   assert.deepEqual(Object.keys(wire[0] ?? {}), ['role', 'content']);
+});
+
+test('activeSessionDraft surfaces valid unfinished drafts on home screen and strips bad metadata', () => {
+  assert.equal(activeSessionDraft(null, 6_000), null);
+  assert.equal(activeSessionDraft({ ...draft(), scenarioId: '   ' }, 6_000), null);
+  assert.equal(
+    activeSessionDraft(
+      draft({ history: [{ role: 'coach', content: 'Opening only' }] }),
+      6_000
+    ),
+    null
+  );
+  assert.equal(activeSessionDraft(draft(), 5_000 + DRAFT_MAX_AGE_MS + 1), null);
+
+  const restored = activeSessionDraft(
+    draft({
+      scenarioTitle: '  Behavioral Interview  ',
+      source: 'preset',
+      interviewKind: 'resume_job',
+      history: [
+        { role: 'coach', content: 'Tell me about a migration.' },
+        { role: 'user', content: 'We phased it over two weeks.' },
+        { role: 'coach', content: 'What was the hardest trade-off?' },
+      ],
+    }),
+    6_000
+  );
+  assert.equal(restored?.scenarioId, 'standup_update');
+  assert.equal(restored?.scenarioTitle, 'Behavioral Interview');
+  assert.equal(restored?.source, 'preset');
+  assert.equal(restored?.interviewKind, 'resume_job');
+
+  const sanitized = activeSessionDraft(
+    draft({
+      interviewKind: 'invalid_kind' as 'resume',
+      source: 'broken' as 'preset',
+      scenarioTitle: '   ',
+    }),
+    6_000
+  );
+  assert.equal(sanitized?.interviewKind, undefined);
+  assert.equal(sanitized?.source, undefined);
+  assert.equal(sanitized?.scenarioTitle, undefined);
+});
+
+test('buildInterviewProfilePayload rehydrates resume and job profiles for resumed interviews', () => {
+  const profiles = [
+    { kind: 'resume', profile: '5y backend engineer, Go & Rust' },
+    { kind: 'job', profile: 'Staff Infrastructure Engineer' },
+  ];
+  assert.equal(buildInterviewProfilePayload(profiles, undefined), undefined);
+  assert.equal(
+    buildInterviewProfilePayload(profiles, 'resume'),
+    '5y backend engineer, Go & Rust'
+  );
+  assert.equal(
+    buildInterviewProfilePayload(profiles, 'job'),
+    'Staff Infrastructure Engineer'
+  );
+  assert.equal(
+    buildInterviewProfilePayload(profiles, 'resume_job'),
+    '[RESUME PROFILE]\n5y backend engineer, Go & Rust\n\n[JOB PROFILE]\nStaff Infrastructure Engineer'
+  );
+  assert.equal(
+    buildInterviewProfilePayload([profiles[0]!], 'resume_job'),
+    '5y backend engineer, Go & Rust'
+  );
+  assert.equal(buildInterviewProfilePayload([profiles[1]!], 'resume'), undefined);
 });

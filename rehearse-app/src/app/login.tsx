@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { MotionPressable } from '../components/MotionPressable';
+import { Reveal } from '../components/Reveal';
 import { CoachGlyph } from '../components/rehearse/CoachUi';
 import {
   googleMobileLogin,
@@ -22,6 +23,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { getGoogleClientId, getGoogleRedirectUri } from '../lib/config';
 import { useI18n } from '../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../lib/motion';
 import { useTheme } from '../lib/theme-context';
 
 function randomDeviceId(): string {
@@ -43,6 +45,7 @@ export default function LoginScreen() {
   const { token, signIn } = useAuth();
   const { theme } = useTheme();
   const { t } = useI18n();
+  const reduceMotion = useReducedMotion();
   const c = theme.colors;
   const [mode, setMode] = useState<'choose' | 'kimi' | 'token'>('choose');
   const [tokenInput, setTokenInput] = useState('');
@@ -52,6 +55,11 @@ export default function LoginScreen() {
   const deviceIdRef = useRef<string>('');
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const aliveRef = useRef(true);
+
+  const changeMode = (next: 'choose' | 'kimi' | 'token') => {
+    animateNextLayout(reduceMotion);
+    setMode(next);
+  };
 
   const [googleRequest, googleResponse, googlePrompt] = Google.useAuthRequest({
     clientId: getGoogleClientId(),
@@ -104,7 +112,7 @@ export default function LoginScreen() {
       deviceIdRef.current = deviceId;
       const info = await kimiDevice(deviceId);
       setDeviceInfo(info);
-      setMode('kimi');
+      changeMode('kimi');
       setPollStatus(t('kimiAuthorize'));
       await WebBrowser.openBrowserAsync(info.verification_uri_complete);
       startPolling(info);
@@ -141,7 +149,7 @@ export default function LoginScreen() {
     setDeviceInfo(null);
     setPollStatus('');
     setError('');
-    setMode('choose');
+    changeMode('choose');
   };
 
   const handleLogin = async () => {
@@ -165,19 +173,19 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.inner}>
-        <View style={styles.hero}>
+        <Reveal style={styles.hero}>
           <View style={[styles.mark, { backgroundColor: c.accentLight }]}>
             <CoachGlyph name="mic" color={c.accent} size={34} />
           </View>
           <Text style={[styles.title, { color: c.ink }]}>{t('appName')}</Text>
           <Text style={[styles.tagline, { color: c.inkLight }]}>{t('appDesc')}</Text>
           <Text style={[styles.scopes, { color: c.inkMuted }]}>{t('loginScopes')}</Text>
-        </View>
+        </Reveal>
 
-        <View style={styles.actions}>
+        <Reveal delay={100} style={styles.actions}>
           {mode === 'choose' && (
             <>
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 style={[styles.button, { backgroundColor: c.buttonBg }]}
                 onPress={handleGoogleLogin}
@@ -186,45 +194,45 @@ export default function LoginScreen() {
                 <Text style={[styles.buttonText, { color: c.buttonText }]}>
                   {t('loginGoogle')}
                 </Text>
-              </Pressable>
-              <Pressable
+              </MotionPressable>
+              <MotionPressable
                 accessibilityRole="button"
                 style={[styles.ghost, { borderColor: c.border }]}
                 onPress={startKimiLogin}
               >
                 <Text style={[styles.buttonText, { color: c.ink }]}>{t('loginKimi')}</Text>
-              </Pressable>
+              </MotionPressable>
               <Text style={[styles.note, { color: c.inkMuted }]}>
                 {t('loginExistingAccount')}
               </Text>
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 hitSlop={8}
                 onPress={() => {
                   setError('');
-                  setMode('token');
+                  changeMode('token');
                 }}
               >
                 <Text style={[styles.devLink, { color: c.inkMuted }]}>{t('loginDevToken')}</Text>
-              </Pressable>
+              </MotionPressable>
             </>
           )}
 
           {mode === 'kimi' && deviceInfo && (
-            <View style={styles.kimiBox}>
+            <Reveal style={styles.kimiBox}>
               <Text style={[styles.kimiHint, { color: c.inkMuted }]}>{t('loginHint')}</Text>
               <Text style={[styles.userCode, { color: c.accent }]}>{deviceInfo.user_code}</Text>
               <Text style={[styles.kimiHint, { color: c.inkMuted }]}>{pollStatus}</Text>
-              <Pressable
+              <MotionPressable
                 style={[styles.ghost, { borderColor: c.border }]}
                 onPress={() => WebBrowser.openBrowserAsync(deviceInfo.verification_uri_complete)}
               >
                 <Text style={[styles.buttonText, { color: c.ink }]}>{t('openVerify')}</Text>
-              </Pressable>
-              <Pressable onPress={cancelKimi}>
+              </MotionPressable>
+              <MotionPressable onPress={cancelKimi}>
                 <Text style={[styles.cancel, { color: c.inkMuted }]}>{t('cancel')}</Text>
-              </Pressable>
-            </View>
+              </MotionPressable>
+            </Reveal>
           )}
 
           {mode === 'token' && (
@@ -242,20 +250,24 @@ export default function LoginScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
               />
-              <Pressable
+              <MotionPressable
                 style={[styles.button, { backgroundColor: c.buttonBg }]}
                 onPress={handleLogin}
               >
                 <Text style={[styles.buttonText, { color: c.buttonText }]}>{t('login')}</Text>
-              </Pressable>
-              <Pressable onPress={() => setMode('choose')}>
+              </MotionPressable>
+              <MotionPressable onPress={() => changeMode('choose')}>
                 <Text style={[styles.cancel, { color: c.inkMuted }]}>{t('back')}</Text>
-              </Pressable>
+              </MotionPressable>
             </>
           )}
 
-          {error ? <Text style={[styles.error, { color: c.accent }]}>{error}</Text> : null}
-        </View>
+          {error ? (
+            <Reveal>
+              <Text style={[styles.error, { color: c.accent }]}>{error}</Text>
+            </Reveal>
+          ) : null}
+        </Reveal>
       </View>
     </KeyboardAvoidingView>
   );

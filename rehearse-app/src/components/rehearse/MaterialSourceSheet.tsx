@@ -1,4 +1,5 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { MotionPressable } from '../MotionPressable';
 import { useI18n } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme-context';
 import { CoachGlyph, type CoachGlyphName } from './CoachUi';
@@ -41,7 +42,7 @@ export function MaterialSourceSheet({
           <View style={[styles.handle, { backgroundColor: c.divider }]} />
           <Text style={[styles.title, { color: c.ink }]}>{title}</Text>
           {options.map((option, index) => (
-            <Pressable
+            <MotionPressable
               key={option.source}
               onPress={() => onSelect(option.source)}
               style={[
@@ -56,14 +57,14 @@ export function MaterialSourceSheet({
                 <Text style={[styles.rowTitle, { color: c.ink }]}>{option.title}</Text>
                 <Text style={[styles.rowDesc, { color: c.inkMuted }]}>{option.desc}</Text>
               </View>
-            </Pressable>
+            </MotionPressable>
           ))}
-          <Pressable
+          <MotionPressable
             onPress={onCancel}
             style={[styles.cancel, { backgroundColor: c.inputBg, borderColor: c.border }]}
           >
             <Text style={{ color: c.ink, fontWeight: '600' }}>{t('cancel')}</Text>
-          </Pressable>
+          </MotionPressable>
         </Pressable>
       </Pressable>
     </Modal>

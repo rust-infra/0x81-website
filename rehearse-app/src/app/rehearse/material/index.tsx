@@ -1,7 +1,8 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Reveal } from '../../../components/Reveal';
 import { MaterialSourceSheet, type MaterialSource } from '../../../components/rehearse/MaterialSourceSheet';
 import {
   CoachGlyph,
@@ -79,16 +80,19 @@ export default function InterviewEntryScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: c.paper }]} edges={['top', 'bottom']}>
       <CoachHeader title={t('coachInterviewTitle')} onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        <View style={[styles.intro, { backgroundColor: c.accentLight }]}>
+        <Reveal>
+          <View style={[styles.intro, { backgroundColor: c.accentLight }]}>
           <View style={styles.introTitleRow}>
             <CoachGlyph name="spark" color={c.accent} size={17} />
             <Text style={[styles.introTitle, { color: c.accent }]}>{t('coachInterviewIntro')}</Text>
           </View>
           <Text style={[styles.introText, { color: c.inkLight }]}>{t('coachReminder')}</Text>
-        </View>
+          </View>
+        </Reveal>
 
-        <SectionLabel>{t('coachChooseInterviewer')}</SectionLabel>
-        <CoachGroup>
+        <Reveal delay={60}>
+          <SectionLabel>{t('coachChooseInterviewer')}</SectionLabel>
+          <CoachGroup>
           {interviewers.map((interviewer) => {
             const isSelected = selected === interviewer.id;
             return (
@@ -104,10 +108,12 @@ export default function InterviewEntryScreen() {
               />
             );
           })}
-        </CoachGroup>
+          </CoachGroup>
+        </Reveal>
 
-        <SectionLabel>{t('coachMaterials')}</SectionLabel>
-        <CoachGroup>
+        <Reveal delay={120}>
+          <SectionLabel>{t('coachMaterials')}</SectionLabel>
+          <CoachGroup>
           <CoachRow
             icon="file"
             title={resume ? t('coachMyResume') : t('coachAddResume')}
@@ -122,14 +128,17 @@ export default function InterviewEntryScreen() {
             dashed={!job}
             onPress={() => setSourceKind('job')}
           />
-        </CoachGroup>
-        <Text style={[styles.help, { color: c.inkMuted }]}>
-          {t('coachMaterialHint')} {t('coachMaterialLocalOnly')}
-        </Text>
+          </CoachGroup>
+          <Text style={[styles.help, { color: c.inkMuted }]}>
+            {t('coachMaterialHint')} {t('coachMaterialLocalOnly')}
+          </Text>
+        </Reveal>
 
-        <View style={styles.actions}>
-          <PrimaryButton label={t('coachStartInterview')} onPress={start} variant="accent" />
-        </View>
+        <Reveal delay={180}>
+          <View style={styles.actions}>
+            <PrimaryButton label={t('coachStartInterview')} onPress={start} variant="accent" />
+          </View>
+        </Reveal>
       </ScrollView>
       <MaterialSourceSheet
         visible={!!sourceKind}

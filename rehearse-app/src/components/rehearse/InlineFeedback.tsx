@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { MotionPressable } from '../MotionPressable';
 import type { CoachFeedback } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
 import { CoachGlyph } from './CoachUi';
 
@@ -37,14 +39,14 @@ export function FeedbackBody({
       ) : null}
 
       {!first && natural ? (
-        <Pressable onPress={() => onSpeak(natural)}>
+        <MotionPressable onPress={() => onSpeak(natural)}>
           <Text style={[styles.new, { color: c.ink }]}>{natural}</Text>
           {feedback.better_phrasing?.note_zh ? (
             <Text style={[styles.note, { color: c.inkLight }]}>
               {feedback.better_phrasing.note_zh}
             </Text>
           ) : null}
-        </Pressable>
+        </MotionPressable>
       ) : null}
 
       {feedback.corrections.length > 1 ? (
@@ -63,21 +65,21 @@ export function FeedbackBody({
       {natural || feedback.expressions.length > 0 ? (
         <View style={styles.chips}>
           {natural ? (
-            <Pressable
+            <MotionPressable
               onPress={() => onSpeak(natural)}
               style={[styles.chip, { backgroundColor: c.inputBg }]}
             >
               <Text style={{ color: c.inkLight, fontSize: 10.5 }}>{natural}</Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
           {feedback.expressions.slice(0, 2).map((expression) => (
-            <Pressable
+            <MotionPressable
               key={expression.text}
               onPress={() => onSpeak(expression.text)}
               style={[styles.chip, { backgroundColor: c.inputBg }]}
             >
               <Text style={{ color: c.inkLight, fontSize: 10.5 }}>{expression.text}</Text>
-            </Pressable>
+            </MotionPressable>
           ))}
         </View>
       ) : null}
@@ -131,22 +133,51 @@ export function InlineFeedback({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const reduceMotion = useReducedMotion();
   const [open, setOpen] = useState(defaultOpen);
+  const chevron = useRef(new Animated.Value(defaultOpen ? 1 : 0)).current;
 
   useEffect(() => {
     setOpen(defaultOpen);
   }, [defaultOpen]);
 
+  useEffect(() => {
+    Animated.timing(chevron, {
+      toValue: open ? 1 : 0,
+      duration: reduceMotion ? 0 : 180,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [chevron, open, reduceMotion]);
+
+  const toggle = () => {
+    animateNextLayout(reduceMotion);
+    setOpen((value) => !value);
+  };
+  const chevronRotation = chevron.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  });
+
   return (
     <View style={[styles.section, { borderTopColor: c.border }]}>
-      <Pressable
+      <MotionPressable
         accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={8}
         style={styles.header}
-        onPress={() => setOpen((value) => !value)}
+        onPress={toggle}
       >
         <FeedbackHeading />
-        <Text style={{ color: c.studyMuted, marginLeft: 'auto' }}>{open ? '⌃' : '⌄'}</Text>
-      </Pressable>
+        <Animated.View
+          style={[
+            styles.chevronWrap,
+            { transform: [{ rotate: chevronRotation }] },
+          ]}
+        >
+          <CoachGlyph name="chevronDown" color={c.studyMuted} size={14} />
+        </Animated.View>
+      </MotionPressable>
 
       {!open ? <FeedbackPreview feedback={feedback} /> : null}
 
@@ -166,6 +197,7 @@ const styles = StyleSheet.create({
   // 附加在气泡内部的反馈区：靠一条细分隔线区分，而不是再套一层卡片外框。
   section: { marginTop: 9, paddingTop: 9, borderTopWidth: StyleSheet.hairlineWidth },
   header: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  chevronWrap: { marginLeft: 'auto' },
   headerText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
   preview: { fontSize: 12, lineHeight: 18, marginTop: 7, paddingRight: 12 },
   body: { marginTop: 10, gap: 9 },

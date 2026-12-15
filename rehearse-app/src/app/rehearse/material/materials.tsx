@@ -2,7 +2,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MotionPressable } from '../../../components/MotionPressable';
+import { Reveal } from '../../../components/Reveal';
 import {
   CoachGlyph,
   CoachHeader,
@@ -229,12 +230,13 @@ export default function InterviewMaterialsScreen() {
         title={t('coachConfirmMaterial')}
         onBack={() => router.back()}
         right={
-          <Pressable onPress={() => setShowSource(true)} hitSlop={12}>
+          <MotionPressable onPress={() => setShowSource(true)} hitSlop={12}>
             <Text style={{ color: c.inkMuted, fontSize: 12 }}>{t('coachRecognizeAgain')}</Text>
-          </Pressable>
+          </MotionPressable>
         }
       />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <Reveal>
         <View style={styles.sourceLine}>
           <View style={[styles.sourceDot, { backgroundColor: c.accent }]} />
           <Text style={{ color: c.inkMuted, fontSize: 11.5, flex: 1 }}>
@@ -289,6 +291,7 @@ export default function InterviewMaterialsScreen() {
             {t('coachGenerateHint')}
           </Text>
         </View>
+        </Reveal>
       </ScrollView>
 
       <MaterialSourceSheet
@@ -328,7 +331,7 @@ function ImportState({
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: c.paper }]} edges={['top', 'bottom']}>
       <CoachHeader title={headerTitle} onBack={onBack} />
-      <View style={styles.stateBody}>
+      <Reveal style={styles.stateBody}>
         <View style={[styles.stateIcon, { backgroundColor: c.card, borderColor: c.border }]}>
           <CoachGlyph name={icon} color={c.accent} size={28} />
         </View>
@@ -344,7 +347,7 @@ function ImportState({
             <SecondaryButton label={secondary} onPress={onSecondary} />
           ) : null}
         </View>
-      </View>
+      </Reveal>
     </SafeAreaView>
   );
 }
