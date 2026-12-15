@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { MotionPressable } from '../MotionPressable';
 import type { CoachExpression } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
 import { CoachGlyph } from './CoachUi';
 
@@ -22,18 +24,22 @@ import { CoachGlyph } from './CoachUi';
 export function NextLinesPanel({
   lines,
   onSpeak,
+  onUseLine,
   embedded = false,
   defaultOpen = true,
 }: {
   lines: CoachExpression[];
   onSpeak: (text: string) => void;
+  onUseLine?: (text: string) => void;
   embedded?: boolean;
   defaultOpen?: boolean;
 }) {
   const { t } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
+  const reduceMotion = useReducedMotion();
   const [open, setOpen] = useState(defaultOpen);
+  const chevron = useRef(new Animated.Value(defaultOpen ? 1 : 0)).current;
   const shown = lines.slice(0, 2);
 
   // 有新的回复出现时，这张卡从「最新」变成「旧卡」：跟着收起，
@@ -42,7 +48,25 @@ export function NextLinesPanel({
     setOpen(defaultOpen);
   }, [defaultOpen]);
 
+  useEffect(() => {
+    Animated.timing(chevron, {
+      toValue: open ? 1 : 0,
+      duration: reduceMotion ? 0 : 180,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [chevron, open, reduceMotion]);
+
   if (!shown.length) return null;
+
+  const toggle = () => {
+    animateNextLayout(reduceMotion);
+    setOpen((value) => !value);
+  };
+  const chevronRotation = chevron.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  });
 
   return (
     <View
@@ -52,28 +76,76 @@ export function NextLinesPanel({
           : [styles.card, { backgroundColor: c.studyCard, borderColor: c.border, borderLeftColor: c.accent }]
       }
     >
-      <Pressable accessibilityRole="button" style={styles.header} onPress={() => setOpen((value) => !value)}>
+      <MotionPressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={8}
+        style={styles.header}
+        onPress={toggle}
+      >
         <CoachGlyph name="chat" color={c.accent} size={15} />
         <Text style={[styles.headerText, { color: c.accent }]}>{t('coachNextLines')}</Text>
-        <Text style={{ color: c.studyMuted, marginLeft: 'auto' }}>{open ? '⌃' : '⌄'}</Text>
-      </Pressable>
+        <Animated.View
+          style={[
+            styles.chevronWrap,
+            { transform: [{ rotate: chevronRotation }] },
+          ]}
+        >
+          <CoachGlyph name="chevronDown" color={c.studyMuted} size={14} />
+        </Animated.View>
+      </MotionPressable>
       {open ? (
         <View style={styles.lines}>
           {shown.map((line) => (
-            <Pressable key={line.text} accessibilityRole="button" onPress={() => onSpeak(line.text)} style={[styles.line, { backgroundColor: c.inputBg }]}>
+            <View key={line.text} style={[styles.line, { backgroundColor: c.inputBg }]}>
               <View style={styles.lineText}>
                 <Text style={[styles.text, { color: c.ink }]}>{line.text}</Text>
-                {line.translation ? <Text style={[styles.translation, { color: c.inkLight }]}>{line.translation}</Text> : null}
+                {line.translation ? (
+                  <Text style={[styles.translation, { color: c.inkLight }]}>{line.translation}</Text>
+                ) : null}
               </View>
-              <CoachGlyph name="mic" color={c.inkLight} size={14} />
-            </Pressable>
+              <View style={styles.lineActions}>
+                <MotionPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('coachFollowAlong')}: ${line.text}`}
+                  hitSlop={4}
+                  onPress={() => onSpeak(line.text)}
+                  style={[
+                    styles.actionChip,
+                    { borderColor: c.border, backgroundColor: c.studyCard },
+                  ]}
+                >
+                  <CoachGlyph name="speaker" color={c.accent} size={12} />
+                  <Text style={[styles.actionText, { color: c.accent }]}>
+                    {t('coachFollowAlong')}
+                  </Text>
+                </MotionPressable>
+                {onUseLine ? (
+                  <MotionPressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('coachInsertSuggestion')}
+                    hitSlop={4}
+                    onPress={() => onUseLine(line.text)}
+                    style={[
+                      styles.actionChip,
+                      { borderColor: c.border, backgroundColor: c.studyCard },
+                    ]}
+                  >
+                    <CoachGlyph name="edit" color={c.inkLight} size={12} />
+                    <Text style={[styles.actionText, { color: c.inkLight }]}>
+                      {t('coachFillSuggestion')}
+                    </Text>
+                  </MotionPressable>
+                ) : null}
+              </View>
+            </View>
           ))}
         </View>
       ) : (
         // 折叠状态下预览行也要能点开 —— 用户点的是那张卡，而不是那一行小标题。
-        <Pressable accessibilityRole="button" onPress={() => setOpen((value) => !value)}>
+        <MotionPressable accessibilityRole="button" hitSlop={6} onPress={toggle}>
           <Text numberOfLines={1} style={[styles.preview, { color: c.studyMuted }]}>{shown[0].text}</Text>
-        </Pressable>
+        </MotionPressable>
       )}
     </View>
   );
@@ -83,12 +155,30 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderLeftWidth: 3, borderRadius: 16, padding: 15, marginTop: 10 },
   // 并进教练气泡时不再画自己的边框/背景，只留一条上分隔线。
   embedded: { marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 28 },
   headerText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  chevronWrap: { marginLeft: 'auto' },
   preview: { fontSize: 12, lineHeight: 18, marginTop: 7, paddingRight: 12 },
   lines: { marginTop: 10, gap: 8 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
-  lineText: { flex: 1, minWidth: 0 },
+  line: {
+    borderRadius: 12,
+    paddingLeft: 11,
+    paddingRight: 8,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  lineText: { minWidth: 0 },
   text: { fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
   translation: { fontSize: 11.5, lineHeight: 17, marginTop: 2 },
+  lineActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  actionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  actionText: { fontSize: 10.5, fontWeight: '600' },
 });

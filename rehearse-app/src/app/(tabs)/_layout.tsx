@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MotionPressable } from '../../components/MotionPressable';
 import { TabIcon } from '../../components/TabIcons';
 import {
   TAB_BAR_BOTTOM_GAP,
@@ -10,17 +11,20 @@ import {
   type TabIconName,
 } from '../../lib/navigation-contract';
 import { useI18n } from '../../lib/i18n';
+import { useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
 
 export default function TabsLayout() {
   const { theme } = useTheme();
   const { t } = useI18n();
+  const reduceMotion = useReducedMotion();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: theme.colors.ink,
         tabBarInactiveTintColor: theme.colors.inkLight,
+        animation: reduceMotion ? 'none' : 'fade',
       }}
       tabBar={(props) => <AppTabBar {...props} />}
     >
@@ -92,13 +96,14 @@ function AppTabBar({ state, descriptors, navigation }: AppTabBarProps) {
             }
           };
           return (
-            <Pressable
+            <MotionPressable
               key={route.key}
               accessibilityRole="button"
               accessibilityState={focused ? { selected: true } : {}}
               accessibilityLabel={label}
               onPress={onPress}
               style={styles.item}
+              scaleTo={0.94}
             >
               {iconName ? (
                 <TabIcon
@@ -116,7 +121,7 @@ function AppTabBar({ state, descriptors, navigation }: AppTabBarProps) {
               >
                 {label}
               </Text>
-            </Pressable>
+            </MotionPressable>
           );
         })}
       </View>

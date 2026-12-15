@@ -1,5 +1,7 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { useReducedMotion } from '../lib/motion';
 import type { TabIconName } from '../lib/navigation-contract';
 
 export type { TabIconName } from '../lib/navigation-contract';
@@ -60,10 +62,55 @@ export function TabIcon({
   focused: boolean;
   pillColor: string;
 }) {
-  void pillColor;
+  const reduceMotion = useReducedMotion();
+  const progress = useRef(new Animated.Value(focused ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progress.setValue(focused ? 1 : 0);
+      return;
+    }
+    Animated.spring(progress, {
+      toValue: focused ? 1 : 0,
+      useNativeDriver: true,
+      speed: 24,
+      bounciness: 4,
+    }).start();
+  }, [focused, progress, reduceMotion]);
+
   return (
     <View style={styles.wrap}>
-      <View style={focused ? styles.scaled : undefined}>{renderIcon(name, color)}</View>
+      <Animated.View
+        style={[
+          styles.pill,
+          {
+            backgroundColor: pillColor,
+            opacity: progress,
+            transform: [
+              {
+                scale: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.8, 1],
+                }),
+              },
+            ],
+          },
+        ]}
+      />
+      <Animated.View
+        style={{
+          transform: [
+            {
+              scale: progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [1, 1.12],
+              }),
+            },
+          ],
+        }}
+      >
+        {renderIcon(name, color)}
+      </Animated.View>
     </View>
   );
 }
@@ -77,9 +124,9 @@ const styles = StyleSheet.create({
   },
   pill: {
     position: 'absolute',
+    top: 2,
     width: 40,
     height: 26,
     borderRadius: 999,
   },
-  scaled: { transform: [{ scale: 1.12 }] },
 });

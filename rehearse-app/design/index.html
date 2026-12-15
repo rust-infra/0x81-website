@@ -29,7 +29,7 @@
 
    ⚠️ 本稿**不收 `--nav-text` / `--hover`**，虽然墨言 `theme.ts` 的 `ThemeColors`
    里有 `navText` / `hoverBg` 两个字段。原因：这两个 token 在本稿里从未被任何
-   `var()` 引用（底部 Tab 的文字用的是 `--ink-muted` / `--accent-text`，而浅色下的
+   `var()` 引用（底部 Tab 的文字用的是 `--ink-muted` / `--ink`，而浅色下的
    `--nav-text` 值就等于 `--ink-light`），留着只是两行死代码。实现时以 `theme.ts`
    为准即可，本稿的 token 集本来就比它多（`--accent-fill` / `--on-accent` / `--knob` /
    `--study-accent` / `--study-line` / `--warn` / `--ok` 等）也少（`paperGradient` /
@@ -217,6 +217,185 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
 .countdown .txt span{font-size:12px;opacity:.92;line-height:1.45;display:block;margin-top:3px}
 /* 「继续」是 CTA，靠字重区分层级，不加透明度 */
 .countdown .go{font-size:12px;font-weight:600;white-space:nowrap}
+
+/* ---------------- 首页（编辑式重设计） ---------------- */
+.home-masthead{
+  display:flex;align-items:flex-start;gap:12px;padding:10px 20px 16px;
+  border-bottom:1px solid var(--divider);flex:0 0 auto;
+}
+.home-masthead-copy{flex:1;min-width:0}
+.home-masthead h1{
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;
+  font-size:28px;line-height:34px;font-weight:700;letter-spacing:.01em;color:var(--ink);
+}
+.home-masthead p{font-size:12.5px;line-height:18px;color:var(--ink-muted);margin-top:4px;max-width:250px}
+.home-quota{
+  margin-top:4px;display:inline-flex;align-items:baseline;gap:4px;flex:0 0 auto;
+  border:1px solid var(--border);background:var(--card);border-radius:999px;
+  padding:6px 11px;color:var(--ink-muted);font-size:10.5px;font-weight:600;white-space:nowrap;
+}
+.home-quota b{font-size:14px;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.home-quota small{font-size:11px;font-weight:500;color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.home-scroll{padding-top:18px;padding-bottom:130px}
+.home-hero{
+  background:var(--card);border:1px solid var(--border);border-radius:24px;padding:18px;
+  display:flex;flex-direction:column;gap:16px;overflow:hidden;
+}
+.home-hero-top{display:flex;align-items:center;justify-content:space-between;min-height:32px}
+.home-status{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.04em;color:var(--accent-text)}
+.home-pulse{position:relative;width:6px;height:6px;border-radius:50%;background:var(--accent);flex:0 0 auto}
+.home-pulse::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--accent);animation:homePulse 1.2s ease-out infinite}
+@keyframes homePulse{from{transform:scale(1);opacity:.38}to{transform:scale(2.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.home-pulse::after{animation:none;opacity:0}}
+.home-dismiss{
+  width:32px;height:32px;border-radius:50%;border:none;background:var(--input-bg);
+  color:var(--ink-muted);display:grid;place-items:center;cursor:pointer;flex:0 0 auto;
+}
+.home-hero-main{display:flex;align-items:center;gap:10px}
+.home-hero-copy{flex:1;min-width:0}
+.home-hero h2{
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;
+  font-size:23px;line-height:29px;font-weight:700;letter-spacing:.01em;color:var(--ink);
+}
+.home-hero .desc{font-size:12.5px;line-height:19px;color:var(--ink-muted);margin-top:6px}
+.home-meta{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:11.5px;color:var(--ink-muted)}
+.home-meta span{display:inline-flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.home-pending{
+  margin-top:10px;display:inline-flex;align-items:center;gap:5px;align-self:flex-start;
+  background:var(--accent-light);color:var(--accent-text);border-radius:999px;
+  padding:4px 10px;font-size:11px;font-weight:600;
+}
+.voice-stage{position:relative;width:70px;height:70px;display:grid;place-items:center;flex:0 0 auto}
+.voice-ring{position:absolute;border:1px solid var(--accent);border-radius:50%}
+.voice-ring.r1{width:70px;height:70px;opacity:.16}
+.voice-ring.r2{width:56px;height:56px;opacity:.28}
+.voice-core{
+  width:42px;height:42px;border-radius:50%;background:var(--accent-light);
+  color:var(--accent-text);display:grid;place-items:center;
+}
+.home-cta{
+  height:48px;border:none;border-radius:14px;background:var(--button-bg);color:var(--button-text);
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;
+}
+.home-section-head{display:flex;align-items:center;gap:10px;margin:26px 2px 12px}
+.home-section-head h3{
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;
+  font-size:18px;line-height:24px;font-weight:700;color:var(--ink);white-space:nowrap;
+}
+.home-section-head .rule{flex:1;height:1px;background:var(--divider)}
+.home-view-all{
+  border:none;background:none;color:var(--accent-text);font:inherit;font-size:12px;font-weight:600;
+  display:flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap;
+}
+.home-primary-mode{
+  width:100%;display:flex;align-items:center;gap:13px;background:var(--card);
+  border:1px solid var(--border);border-radius:18px;padding:15px;text-align:left;
+  font:inherit;cursor:pointer;
+}
+.mode-icon{
+  width:44px;height:44px;border-radius:13px;background:var(--accent-light);
+  color:var(--accent-text);display:grid;place-items:center;flex:0 0 auto;
+}
+.mode-icon.small{width:36px;height:36px;border-radius:11px}
+.mode-copy{flex:1;min-width:0}
+.mode-copy b{display:block;font-size:16px;font-weight:600;color:var(--ink)}
+.mode-copy small{display:block;font-size:12px;line-height:18px;color:var(--ink-muted);margin-top:4px}
+.mode-arrow{
+  width:32px;height:32px;border-radius:50%;border:1px solid var(--border);
+  display:grid;place-items:center;color:var(--accent-text);flex:0 0 auto;
+}
+.home-mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.home-mode-tile{
+  min-height:142px;background:var(--card);border:1px solid var(--border);border-radius:16px;
+  padding:14px;text-align:left;font:inherit;cursor:pointer;
+}
+.mode-tile-top{display:flex;align-items:center;justify-content:space-between}
+.home-mode-tile b{display:block;font-size:14.5px;line-height:20px;font-weight:600;color:var(--ink);margin-top:14px}
+.home-mode-tile small{display:block;font-size:11.5px;line-height:17px;color:var(--ink-muted);margin-top:4px}
+.home-category-head{display:flex;align-items:center;gap:8px;margin:18px 2px 8px}
+.home-category-head span{font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--ink-muted);white-space:nowrap}
+.home-category-head i{flex:1;height:1px;background:var(--divider)}
+.home-group{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.home-row{display:flex;align-items:center;gap:11px;padding:11px 13px}
+.home-row + .home-row{border-top:1px solid var(--divider)}
+.home-row .row-icon{
+  width:32px;height:32px;border-radius:10px;background:var(--tag-bg);color:var(--ink);
+  display:grid;place-items:center;flex:0 0 auto;
+}
+.home-row .row-icon.plain{width:20px;height:20px;border-radius:0;background:transparent;color:var(--ink)}
+.home-row .row-body{flex:1;min-width:0}
+.home-row .row-title{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--ink)}
+.home-row .row-title .pill{font-size:9.5px;padding:2px 6px}
+.home-row .row-desc{font-size:11.5px;line-height:16px;color:var(--ink-muted);margin-top:3px}
+.home-row .row-meta{font-size:10.5px;color:var(--ink-muted);margin-top:5px;font-variant-numeric:tabular-nums}
+.home-row .row-action{
+  width:36px;height:44px;border:none;border-radius:10px;background:transparent;
+  color:var(--ink-muted);display:grid;place-items:center;cursor:pointer;flex:0 0 auto;
+}
+.home-row .row-actions{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.home-add-row{
+  width:100%;min-height:56px;display:flex;align-items:center;gap:10px;padding:0 13px;
+  border:none;border-top:1px solid var(--divider);background:transparent;color:var(--accent-text);
+  font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left;
+}
+.home-add-row .add-icon{
+  width:30px;height:30px;border-radius:10px;background:var(--accent-light);
+  display:grid;place-items:center;flex:0 0 auto;
+}
+.home-history-empty{border-top:1px solid var(--divider);padding:16px 2px 10px;display:flex;flex-direction:column;gap:4px}
+.home-history-empty b{font-size:13.5px;font-weight:600;color:var(--ink-light)}
+.home-history-empty span{font-size:12px;line-height:18px;color:var(--ink-muted)}
+.app-tabbar{
+  position:absolute;left:22px;right:22px;bottom:18px;height:58px;z-index:2;
+  background:var(--nav-bg);border:1px solid var(--border);border-radius:999px;
+  display:flex;align-items:center;justify-content:space-around;
+  box-shadow:0 4px 18px rgba(0,0,0,.08);
+}
+.app-tabbar .tb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:9px;color:var(--ink-muted)}
+.app-tabbar .tb.on{color:var(--ink);font-weight:600}
+.app-tabbar .tab-icon-pill{width:40px;height:26px;border-radius:999px;background:var(--accent-light);display:grid;place-items:center}
+.app-tabbar .tab-icon{height:26px;display:grid;place-items:center}
+
+/* ---------------- 同传（实时双语字幕） ---------------- */
+.ix-screen{padding-bottom:86px}
+.ix-head{display:flex;align-items:center;gap:10px;padding:4px 20px 12px;flex:0 0 auto}
+.ix-head h1{
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;
+  font-size:20px;line-height:26px;font-weight:700;color:var(--ink);
+}
+.ix-state{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--accent-text);white-space:nowrap}
+.ix-controls{padding:0 20px 10px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
+.ix-source-row{display:flex}
+.ix-source-seg{width:190px}
+.ix-accent-row{display:flex;align-items:center;gap:10px}
+.ix-accent-label{font-size:12px;color:var(--ink-muted);flex:0 0 auto}
+.ix-accent-row .seg{flex:1}
+.ix-accent-row .seg button{font-size:11px;padding:6px 2px}
+.ix-feed{flex:1;min-height:0;overflow-y:auto;padding:6px 16px 12px;display:flex;flex-direction:column;gap:10px}
+.ix-feed::-webkit-scrollbar{width:0}
+.ix-line{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
+.ix-line.interim{background:var(--accent-light);border-color:var(--accent)}
+.ix-src{font-size:16.5px;line-height:1.52;font-weight:600;color:var(--ink)}
+.ix-term{font-weight:700;color:var(--accent-text);border-bottom:1px dashed var(--accent-text);padding-bottom:1px}
+.ix-num{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;font-weight:700;
+  background:var(--tag-bg);color:var(--ink);border-radius:4px;padding:1px 4px;
+}
+.ix-tgt{font-size:14.5px;line-height:1.5;font-weight:500;color:var(--accent-text);margin-top:6px}
+.ix-tgt.pending{color:var(--ink-muted)}
+.ix-footer{
+  flex:0 0 auto;border-top:1px solid var(--divider);background:var(--card);
+  padding:10px 16px 12px;display:flex;flex-direction:column;gap:8px;
+}
+.ix-stats{display:flex;justify-content:space-between}
+.ix-stat{display:flex;flex-direction:column;align-items:center;gap:2px}
+.ix-stat span{font-size:10px;color:var(--ink-muted)}
+.ix-stat b{font-size:13px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.ix-toggles{display:flex;align-items:center;gap:18px}
+.ix-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-muted)}
+.ix-actions{display:flex;gap:10px}
+.ix-actions .btn{width:auto;flex:1;height:42px;border-radius:12px;font-size:13px}
 
 /* ---------------- 分段控件（语言切换） ---------------- */
 .seg{display:flex;background:var(--tag-bg);border-radius:11px;padding:3px;gap:3px}
@@ -497,15 +676,6 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
   transition:transform .18s ease}
 .switch.on i{transform:translateX(18px)}
 
-/* ---------------- 底部 Tab ---------------- */
-.tabbar{
-  position:absolute;left:0;right:0;bottom:0;height:78px;display:flex;
-  background:var(--nav-bg);border-top:1px solid var(--border);padding-bottom:18px;
-}
-.tb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-  font-size:10px;color:var(--ink-muted)}
-.tb.on{color:var(--accent-text);font-weight:600}
-
 /* ---------------- 降级 / 空态 ---------------- */
 .blank{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
   padding:0 40px 60px;text-align:center}
@@ -545,7 +715,7 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
 <main class="board">
 
   <!-- ============================================================ -->
-  <p class="row-label">组 1 · 入口与场景<br><span>登录 → 场景选择（Tab 根页）→ 场景详情</span></p>
+  <p class="row-label">组 1 · 入口与场景<br><span>登录 → 演练首页（Tab 根页）→ 场景详情</span></p>
 
   <!-- 1. 登录 -->
   <section class="slot">
@@ -578,7 +748,7 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
     <p class="caption">1 · 登录<small>登录走 <code>auth.0x81.uk</code>，与墨言共用账号体系。不出现「注册」——用户要么有 0x81 账号，要么就是新用户，两条路都指向同一个按钮</small></p>
   </section>
 
-  <!-- 2. 场景选择 -->
+  <!-- 2. 演练首页 -->
   <section class="slot">
     <div class="phone">
       <div class="statusbar"><span>9:41</span><span class="icons">
@@ -586,73 +756,180 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
         <svg width="25" height="12" viewBox="0 0 25 12" fill="none" stroke="currentColor" stroke-width="1.1"><rect x=".9" y=".9" width="19.2" height="10.2" rx="3"/><rect x="2.6" y="2.6" width="15" height="6.8" rx="1.8" fill="currentColor" stroke="none"/><path d="M22.4 4.2v3.6c1.1-.3 1.6-1 1.6-1.8s-.5-1.5-1.6-1.8z" fill="currentColor" stroke="none"/></svg>
       </span></div>
       <div class="screen">
-        <div class="tabhead">
-          <h1>职演</h1>
-          <span class="q">今日 <b>1</b> / 3 场</span>
+        <div class="home-masthead">
+          <div class="home-masthead-copy">
+            <h1>职演</h1>
+            <p>在你真正开口之前，先演一遍</p>
+          </div>
+          <span class="home-quota">今日 <b>1</b> <small>/ 3</small></span>
         </div>
-        <div class="scroll" style="padding-bottom:90px">
 
-          <div class="countdown">
-            <div class="num">3<small>天</small></div>
-            <div class="txt">
-              <b>字节跳动 · 后端开发 · 二面</b>
-              <span>上次练到「行为面 STAR」，还有 2 条待改进</span>
+        <div class="scroll home-scroll">
+          <section class="home-hero" aria-label="继续上次演练">
+            <div class="home-hero-top">
+              <div class="home-status"><span class="home-pulse"></span>继续上次演练</div>
+              <button class="home-dismiss" aria-label="丢弃未完成草稿">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>
+              </button>
             </div>
-            <div class="go">继续 ›</div>
+            <div class="home-hero-main">
+              <div class="home-hero-copy">
+                <h2>行为面 · STAR 深挖</h2>
+                <p class="desc">陈磊 · 技术总监 · 追问具体动作</p>
+                <div class="home-meta">
+                  <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>已完成 3 / 10 轮</span>
+                  <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg>逐轮纠错</span>
+                </div>
+                <span class="home-pending">含待重发回复</span>
+              </div>
+              <div class="voice-stage" aria-hidden="true">
+                <span class="voice-ring r1"></span>
+                <span class="voice-ring r2"></span>
+                <span class="voice-core">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+                </span>
+              </div>
+            </div>
+            <button class="home-cta">继续
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg>
+            </button>
+          </section>
+
+          <div class="home-section-head"><h3>练习方式</h3><span class="rule"></span></div>
+          <button class="home-primary-mode">
+            <span class="mode-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-4 3.3-6 6.5-6s5.9 2 6.5 6"/></svg>
+            </span>
+            <span class="mode-copy"><b>AI 面试官</b><small>传简历和职位，按岗位模拟面试</small></span>
+            <span class="mode-arrow">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg>
+            </span>
+          </button>
+          <div class="home-mode-grid">
+            <button class="home-mode-tile">
+              <div class="mode-tile-top">
+                <span class="mode-icon small"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6.5h16v11H8.5L4 21z"/><circle cx="9.5" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".8" fill="currentColor" stroke="none"/><path d="M11 14.4c.6.5 1.4.5 2 0"/></svg></span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent-text)" stroke-width="1.8" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg>
+              </div>
+              <b>英语学习</b>
+              <small>按对话分组练商务英语</small>
+            </button>
+            <button class="home-mode-tile">
+              <div class="mode-tile-top">
+                <span class="mode-icon small"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9.5v5h3.8L13 18.8V5.2L7.8 9.5z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19.2 6.8a8 8 0 0 1 0 10.4"/></svg></span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent-text)" stroke-width="1.8" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg>
+              </div>
+              <b>播客</b>
+              <small>数字人主播，像听广播</small>
+            </button>
           </div>
 
-          <div class="section-label"><span class="zh">我的场景</span></div>
-          <div class="scn">
-            <div class="glyph"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/></svg></div>
-            <div class="body">
-              <div class="t">行为面 · STAR 深挖 <span class="pill accent">我的</span></div>
-              <div class="d">陈磊 · 技术总监 · 会追问「你具体做了什么」</div>
-              <div class="meta"><span class="pill">中文</span><span class="pill">challenge</span><span class="pill">10 轮</span></div>
+          <div class="home-section-head"><h3>场景库</h3><span class="rule"></span></div>
+
+          <div class="home-category-head" style="margin-top:0"><span>日常与协作</span><i></i></div>
+          <div class="home-group">
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5.5h16v10H8.5L4 19z"/><path d="M8 9.5h8M8 12h5"/></svg></span>
+              <div class="row-body">
+                <div class="row-title">每日站会 · 进度同步 <span class="pill accent">推荐</span></div>
+                <div class="row-desc">向同事汇报进展、阻塞和下一步</div>
+                <div class="row-meta">en-US · 10 轮</div>
+              </div>
+              <button class="row-action" aria-label="复制并改编场景">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="9" width="10.5" height="10.5" rx="2.2"/><path d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7"/></svg>
+              </button>
             </div>
-            <div class="chev">›</div>
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 4.5h10v15H7z"/><path d="M9.5 8h5M9.5 11h5M9.5 14h3"/></svg></span>
+              <div class="row-body"><div class="row-title">Code Review 讨论</div><div class="row-desc">回应评审意见，解释技术理由，该坚持时坚持</div><div class="row-meta">en-US · 12 轮</div></div>
+              <button class="row-action" aria-label="复制并改编场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="9" width="10.5" height="10.5" rx="2.2"/><path d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7"/></svg></button>
+            </div>
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-4 3.3-6 6.5-6s5.9 2 6.5 6"/></svg></span>
+              <div class="row-body"><div class="row-title">向资深同事求助</div><div class="row-desc">说清卡点，带着已尝试方案求助</div><div class="row-meta">en-US · 10 轮</div></div>
+              <button class="row-action" aria-label="复制并改编场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="9" width="10.5" height="10.5" rx="2.2"/><path d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7"/></svg></button>
+            </div>
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6.5h16v11H8.5L4 21z"/><path d="M9 10h6M9 13h4"/></svg></span>
+              <div class="row-body"><div class="row-title">远程茶水间</div><div class="row-desc">寒暄、接话，别让话题掉地上</div><div class="row-meta">en-US · 8 轮</div></div>
+              <button class="row-action" aria-label="复制并改编场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="9" width="10.5" height="10.5" rx="2.2"/><path d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7"/></svg></button>
+            </div>
           </div>
 
-          <div class="section-label"><span class="zh">面试</span></div>
-          <div class="scn">
-            <div class="glyph"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/></svg></div>
-            <div class="body">
-              <div class="t">HR 初筛</div>
-              <div class="d">林薇 · HRBP · 语气友好，但会盯跳槽原因</div>
-              <div class="meta"><span class="pill">中文</span><span class="pill">core</span><span class="pill">8 轮</span></div>
+          <div class="home-category-head"><span>高压对话</span><i></i></div>
+          <div class="home-group">
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3.5 21 20H3z"/><path d="M12 9v5M12 17.2v.1"/></svg></span>
+              <div class="row-body"><div class="row-title">线上故障同步</div><div class="row-desc">说清影响面、当前进展和 ETA</div><div class="row-meta">en-US · 12 轮</div></div>
+              <button class="row-action" aria-label="复制并改编场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="9" width="10.5" height="10.5" rx="2.2"/><path d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7"/></svg></button>
             </div>
-            <div class="chev">›</div>
-          </div>
-          <div class="scn">
-            <div class="glyph"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l3.5-4 3 2.5L20 7"/></svg></div>
-            <div class="body">
-              <div class="t">技术深挖</div>
-              <div class="d">Daniel · Staff Engineer · 英音，会质疑你的技术选型</div>
-              <div class="meta"><span class="pill">英文</span><span class="pill">challenge</span><span class="pill">12 轮</span></div>
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v16M5 8h14"/><path d="M5 8 2.5 14h5zM19 8l-2.5 6h5z"/></svg></span>
+              <div class="row-body"><div class="row-title">需求与排期</div><div class="row-desc">拒绝不合理 deadline，谈范围和优先级</div><div class="row-meta">en-US · 12 轮</div></div>
+              <button class="row-action" aria-label="复制并改编场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="9" width="10.5" height="10.5" rx="2.2"/><path d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7"/></svg></button>
             </div>
-            <div class="chev">›</div>
-          </div>
-
-          <div class="section-label"><span class="zh">汇报与答辩</span></div>
-          <div class="scn">
-            <div class="glyph"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg></div>
-            <div class="body">
-              <div class="t">晋升答辩</div>
-              <div class="d">Morgan · 工程经理 · 会问「凭什么是你」</div>
-              <div class="meta"><span class="pill">中文</span><span class="pill">challenge</span><span class="pill">10 轮</span></div>
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M8 20v2M16 20v2"/><circle cx="10" cy="11" r=".8" fill="currentColor" stroke="none"/><circle cx="14" cy="11" r=".8" fill="currentColor" stroke="none"/><path d="M10.4 13.8c.9.7 2.3.7 3.2 0"/></svg></span>
+              <div class="row-body"><div class="row-title">和主管 1:1</div><div class="row-desc">聊工作量、反馈和成长诉求</div><div class="row-meta">en-US · 10 轮</div></div>
+              <button class="row-action" aria-label="复制并改编场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="9" width="10.5" height="10.5" rx="2.2"/><path d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7"/></svg></button>
             </div>
-            <div class="chev">›</div>
           </div>
 
-          <button class="btn ghost" style="margin-top:6px">＋ 新建我的场景</button>
+          <div class="home-category-head"><span>汇报与答辩</span><i></i></div>
+          <div class="home-group">
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/><circle cx="12" cy="12" r="2.6"/></svg></span>
+              <div class="row-body"><div class="row-title">技术方案讨论</div><div class="row-desc">讲清方案取舍，被质疑时稳住节奏</div><div class="row-meta">en-US · 12 轮</div></div>
+              <button class="row-action" aria-label="复制并改编场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="9" width="10.5" height="10.5" rx="2.2"/><path d="M6.5 15H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2v.7"/></svg></button>
+            </div>
+          </div>
+
+          <div class="home-section-head"><h3>我的场景</h3><span class="rule"></span></div>
+          <div class="home-group">
+            <div class="home-row">
+              <span class="row-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/></svg></span>
+              <div class="row-body"><div class="row-title">行为面 · STAR 深挖 <span class="pill accent">我的</span></div><div class="row-desc">陈磊 · 技术总监 · 会追问「你具体做了什么」</div><div class="row-meta">zh-CN · 10 轮</div></div>
+              <div class="row-actions">
+                <button class="row-action" aria-label="编辑场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h8"/><path d="M16.5 3.8a2.1 2.1 0 0 1 3 3L7 19.3 3 20l.7-4z"/></svg></button>
+                <button class="row-action" aria-label="删除场景"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 7h15"/><path d="M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7"/><path d="M6.8 7l.8 11.8c.1.9.8 1.7 1.7 1.7h5.4c.9 0 1.6-.8 1.7-1.7L17.2 7"/></svg></button>
+              </div>
+            </div>
+            <button class="home-add-row"><span class="add-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg></span>新建场景</button>
+          </div>
+
+          <div class="home-section-head">
+            <h3>最近练习</h3><span class="rule"></span>
+            <button class="home-view-all">全部
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg>
+            </button>
+          </div>
+          <div class="home-group">
+            <div class="home-row">
+              <span class="row-icon plain"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 8v4l3 2M5.5 6.5 8 9"/></svg></span>
+              <div class="row-body"><div class="row-title">每日站会 · 进度同步</div><div class="row-desc">8 轮 · 2 纠错</div></div>
+              <span style="color:var(--ink-muted);font-size:18px;flex:0 0 auto">›</span>
+            </div>
+            <div class="home-row">
+              <span class="row-icon plain"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 8v4l3 2M5.5 6.5 8 9"/></svg></span>
+              <div class="row-body"><div class="row-title">技术方案讨论</div><div class="row-desc">10 轮 · 1 纠错</div><div class="row-meta">周二</div></div>
+              <span style="color:var(--ink-muted);font-size:18px;flex:0 0 auto">›</span>
+            </div>
+          </div>
         </div>
-        <div class="tabbar">
-          <div class="tb on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg><span>演练</span></div>
-          <div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg><span>历史</span></div>
-          <div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>设置</span></div>
+
+        <div class="app-tabbar">
+          <div class="tb on">
+            <span class="tab-icon-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg></span>
+            <span>演练</span>
+          </div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M11 10.2a2.2 2.2 0 100 3.6"/><path d="M17 10.2a2.2 2.2 0 100 3.6"/></svg></span><span>同传</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><span>历史</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></span><span>设置</span></div>
         </div>
       </div>
+      <div class="homebar"></div>
     </div>
-    <p class="caption">2 · 场景选择（Tab 根页）<small>顶部是<strong>面试倒计时</strong>而不是每日打卡——用户是「来一阵子」，不是每天来。有档案的用户直接看到「上次练到哪 + 还有几条待改进」，一点就继续</small></p>
+    <p class="caption">2 · 演练首页<small>编辑式首页：顶部报头 + 语音练习舞台 + 1+2 练习方式 + 场景库。未完成草稿优先续练，无草稿时同一位置展示推荐场景；所有入口保留显式复制/编辑/删除操作，底部是四个 Tab：演练 / 同传 / 历史 / 设置</small></p>
   </section>
 
   <!-- 3. 场景详情 -->
@@ -1450,7 +1727,7 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
           <h1>历史</h1>
           <span class="q">共 <b>7</b> 场</span>
         </div>
-        <div class="scroll" style="padding-bottom:90px">
+        <div class="scroll" style="padding-bottom:130px">
           <div class="section-label"><span class="zh">本周</span></div>
           <div class="card" style="margin-bottom:10px">
             <div style="display:flex;align-items:baseline;gap:8px">
@@ -1486,10 +1763,11 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
             <div style="font-size:12px;color:var(--ink-muted);margin-top:7px">6 轮 · 5 处纠错 · 9 分钟</div>
           </div>
         </div>
-        <div class="tabbar">
-          <div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg><span>演练</span></div>
-          <div class="tb on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg><span>历史</span></div>
-          <div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>设置</span></div>
+        <div class="app-tabbar">
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg></span><span>演练</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M11 10.2a2.2 2.2 0 100 3.6"/><path d="M17 10.2a2.2 2.2 0 100 3.6"/></svg></span><span>同传</span></div>
+          <div class="tb on"><span class="tab-icon-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><span>历史</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></span><span>设置</span></div>
         </div>
       </div>
     </div>
@@ -1505,7 +1783,7 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
       </span></div>
       <div class="screen">
         <div class="tabhead"><h1>设置</h1></div>
-        <div class="scroll" style="padding-bottom:90px">
+        <div class="scroll" style="padding-bottom:130px">
           <div class="section-label"><span class="zh">语音</span></div>
           <div class="card" style="padding:4px 16px">
             <div class="row">
@@ -1562,14 +1840,15 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
             </div>
           </div>
         </div>
-        <div class="tabbar">
-          <div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg><span>演练</span></div>
-          <div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg><span>历史</span></div>
-          <div class="tb on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>设置</span></div>
+        <div class="app-tabbar">
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg></span><span>演练</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M11 10.2a2.2 2.2 0 100 3.6"/><path d="M17 10.2a2.2 2.2 0 100 3.6"/></svg></span><span>同传</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><span>历史</span></div>
+          <div class="tb on"><span class="tab-icon-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></span><span>设置</span></div>
         </div>
       </div>
     </div>
-    <p class="caption">14 · 设置<small>只有三个 Tab（演练 / 历史 / 设置）——不是墨言的五个。职演没有「词库」「播客」「统计」这些东西。<strong>「面试日期」是回访机制的开关</strong>（PRD §7.2），放在这里而不是首次启动时强制填写</small></p>
+    <p class="caption">14 · 设置<small>现在是四个 Tab（演练 / 同传 / 历史 / 设置）——不是墨言的五个。职演没有「词库」「播客」「统计」这些独立 Tab。<strong>「面试日期」是回访机制的开关</strong>（PRD §7.2），放在这里而不是首次启动时强制填写</small></p>
   </section>
 
   <!-- ============================================================ -->
@@ -1592,10 +1871,11 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
             <button class="btn">去选一个场景</button>
           </div>
         </div>
-        <div class="tabbar">
-          <div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg><span>演练</span></div>
-          <div class="tb on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg><span>历史</span></div>
-          <div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>设置</span></div>
+        <div class="app-tabbar">
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg></span><span>演练</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M11 10.2a2.2 2.2 0 100 3.6"/><path d="M17 10.2a2.2 2.2 0 100 3.6"/></svg></span><span>同传</span></div>
+          <div class="tb on"><span class="tab-icon-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><span>历史</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></span><span>设置</span></div>
         </div>
       </div>
     </div>
@@ -1738,6 +2018,148 @@ button.tab[aria-pressed="true"]{background:#1A1D21;border-color:#1A1D21;color:#f
       </div>
     </div>
     <p class="caption">18 · 服务不可用<small>失败时<strong>不丢历史、不从头开始</strong>——只重试这一轮。文案要先说「你的话还在」，再解释原因：用户此刻最担心的是刚才白说了</small></p>
+  </section>
+
+  <!-- ============================================================ -->
+  <p class="row-label">组 7 · 同传<br><span>实时双语字幕（Tab 根页 · 麦克风 / 演示模式）</span></p>
+
+  <!-- 19. 同传 -->
+  <section class="slot">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span class="icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="none" stroke="currentColor" stroke-width="1.1"><rect x=".9" y=".9" width="19.2" height="10.2" rx="3"/><rect x="2.6" y="2.6" width="15" height="6.8" rx="1.8" fill="currentColor" stroke="none"/><path d="M22.4 4.2v3.6c1.1-.3 1.6-1 1.6-1.8s-.5-1.5-1.6-1.8z" fill="currentColor" stroke="none"/></svg>
+      </span></div>
+      <div class="screen ix-screen">
+        <div class="ix-head">
+          <h1>同传</h1>
+          <div class="ix-state"><span class="home-pulse"></span>正在听</div>
+        </div>
+
+        <div class="ix-controls">
+          <div class="ix-source-row">
+            <div class="seg ix-source-seg" role="group" aria-label="输入源">
+              <button aria-pressed="false">演示</button>
+              <button aria-pressed="true">麦克风</button>
+            </div>
+          </div>
+          <div class="ix-accent-row">
+            <span class="ix-accent-label">口音</span>
+            <div class="seg" role="group" aria-label="口音">
+              <button aria-pressed="true">en-US</button>
+              <button aria-pressed="false">en-GB</button>
+              <button aria-pressed="false">en-IN</button>
+              <button aria-pressed="false">en-AU</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ix-feed">
+          <div class="ix-line">
+            <div class="ix-src">Just to confirm the <span class="ix-term">MOQ</span> is <span class="ix-num">500</span> units, right?</div>
+            <div class="ix-tgt">确认一下，起订量是 500 件，对吗？</div>
+          </div>
+          <div class="ix-line interim">
+            <div class="ix-src">If we split the order, the unit price will go up by about <span class="ix-num">8%</span><span class="caret"></span></div>
+          </div>
+          <div class="ix-line">
+            <div class="ix-src">Could you send us the updated quotation by Friday?</div>
+            <div class="ix-tgt pending">…</div>
+          </div>
+        </div>
+
+        <div class="ix-footer">
+          <div class="ix-stats">
+            <div class="ix-stat"><span>延迟</span><b>1.2s</b></div>
+            <div class="ix-stat"><span>字数</span><b>86</b></div>
+            <div class="ix-stat"><span>改判</span><b>1</b></div>
+            <div class="ix-stat"><span>断句</span><b>3</b></div>
+          </div>
+          <div class="ix-toggles">
+            <span class="ix-toggle">跟随滚动 <span class="switch on"><i></i></span></span>
+            <span class="ix-toggle">双语 <span class="switch on"><i></i></span></span>
+          </div>
+          <div class="ix-actions">
+            <button class="btn">暂停</button>
+            <button class="btn ghost">停止</button>
+          </div>
+        </div>
+
+        <div class="app-tabbar">
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg></span><span>演练</span></div>
+          <div class="tb on"><span class="tab-icon-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M11 10.2a2.2 2.2 0 100 3.6"/><path d="M17 10.2a2.2 2.2 0 100 3.6"/></svg></span><span>同传</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><span>历史</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></span><span>设置</span></div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <p class="caption">19 · 同传<small>实时双语字幕：麦克风模式展示口音选择、实时/已完成/翻译中的字幕状态，以及底部延迟/字数/改判/断句与双语、跟随开关；演示模式在同一位置切换</small></p>
+  </section>
+
+  <!-- 20. 同传 · 演示模式（无麦克风） -->
+  <section class="slot">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span class="icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="none" stroke="currentColor" stroke-width="1.1"><rect x=".9" y=".9" width="19.2" height="10.2" rx="3"/><rect x="2.6" y="2.6" width="15" height="6.8" rx="1.8" fill="currentColor" stroke="none"/><path d="M22.4 4.2v3.6c1.1-.3 1.6-1 1.6-1.8s-.5-1.5-1.6-1.8z" fill="currentColor" stroke="none"/></svg>
+      </span></div>
+      <div class="screen ix-screen">
+        <div class="ix-head">
+          <h1>同传</h1>
+          <div class="ix-state"><span class="home-pulse"></span>正在听</div>
+        </div>
+
+        <div class="ix-controls">
+          <div class="ix-source-row">
+            <div class="seg ix-source-seg" role="group" aria-label="输入源">
+              <button aria-pressed="true">演示</button>
+              <button aria-pressed="false">麦克风</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ix-feed">
+          <div class="ix-line">
+            <div class="ix-src">Could you offer a better price on <span class="ix-term">FOB</span> Shanghai terms, with an <span class="ix-term">MOQ</span> of <span class="ix-num">5,000</span> pieces?</div>
+            <div class="ix-tgt">能否按 FOB 上海条款给一个更优惠的价格，起订量五千件？</div>
+          </div>
+          <div class="ix-line interim">
+            <div class="ix-src">Sure. If you can double the order quantity, we can give you <span class="ix-num">$3.50/pc</span>. The <span class="ix-term">lead time</span> would be<span class="caret"></span></div>
+          </div>
+          <div class="ix-line">
+            <div class="ix-src">Understood. Could you also quote the same items on <span class="ix-term">EXW</span> and <span class="ix-term">CIF</span>, so we can compare the total landed cost?</div>
+            <div class="ix-tgt pending">…</div>
+          </div>
+        </div>
+
+        <div class="ix-footer">
+          <div class="ix-stats">
+            <div class="ix-stat"><span>延迟</span><b>0.8s</b></div>
+            <div class="ix-stat"><span>字数</span><b>124</b></div>
+            <div class="ix-stat"><span>改判</span><b>1</b></div>
+            <div class="ix-stat"><span>断句</span><b>4</b></div>
+          </div>
+          <div class="ix-toggles">
+            <span class="ix-toggle">跟随滚动 <span class="switch on"><i></i></span></span>
+            <span class="ix-toggle">双语 <span class="switch on"><i></i></span></span>
+          </div>
+          <div class="ix-actions">
+            <button class="btn">暂停</button>
+            <button class="btn ghost">停止</button>
+          </div>
+        </div>
+
+        <div class="app-tabbar">
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9L4 20z"/><path d="M9 10h6M9 13h4"/></svg></span><span>演练</span></div>
+          <div class="tb on"><span class="tab-icon-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M11 10.2a2.2 2.2 0 100 3.6"/><path d="M17 10.2a2.2 2.2 0 100 3.6"/></svg></span><span>同传</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><span>历史</span></div>
+          <div class="tb"><span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></span><span>设置</span></div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <p class="caption">20 · 同传 · 演示模式（无麦克风）<small>不请求麦克风权限：输入源切到「演示」后隐藏口音行，脚本流用来预览断句、改判与增量翻译；底部四 Tab 保持同传激活</small></p>
   </section>
 
 </main>

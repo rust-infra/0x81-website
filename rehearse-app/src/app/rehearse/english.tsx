@@ -1,7 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MotionPressable } from '../../components/MotionPressable';
+import { Reveal } from '../../components/Reveal';
 import Segmented from '../../components/Segmented';
 import { CoachGlyph, CoachHeader } from '../../components/rehearse/CoachUi';
 import { ENGLISH_LESSONS } from '../../lib/english-learning-data';
@@ -9,6 +11,7 @@ import { getCoachQuota } from '../../lib/rehearse-api-runtime';
 import { canStartCoach } from '../../lib/rehearse-selection';
 import type { CoachQuotaStatus, CoachScenario } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
 import { serif } from '../../lib/ui';
@@ -20,6 +23,7 @@ export default function EnglishLearningScreen() {
   const { t } = useI18n();
   const { theme } = useTheme();
   const toast = useToast();
+  const reduceMotion = useReducedMotion();
   const c = theme.colors;
 
   const goBack = () => {
@@ -60,13 +64,17 @@ export default function EnglishLearningScreen() {
     { key: '第二册' as const, label: t('englishDeck2') },
   ];
 
-  const renderLesson = (lesson: (typeof lessons)[number]) => {
+  const renderLesson = (lesson: (typeof lessons)[number], index: number) => {
     const open = !!expanded[lesson.id];
     return (
-      <View key={lesson.id} style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-        <Pressable
+      <Reveal key={lesson.id} delay={index * 45}>
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+        <MotionPressable
           accessibilityRole="button"
-          onPress={() => setExpanded((prev) => ({ ...prev, [lesson.id]: !prev[lesson.id] }))}
+          onPress={() => {
+            animateNextLayout(reduceMotion);
+            setExpanded((prev) => ({ ...prev, [lesson.id]: !prev[lesson.id] }));
+          }}
           style={styles.lessonHead}
         >
           <View style={styles.lessonTitleBlock}>
@@ -82,13 +90,13 @@ export default function EnglishLearningScreen() {
             <Text style={[styles.metaText, { color: c.inkMuted }]}>
               {t('englishDialogueCount', { count: lesson.dialogues.length })}
             </Text>
-            <Text style={[styles.chevron, { color: c.inkMuted }]}>{open ? '⌃' : '⌄'}</Text>
+            <LessonChevron open={open} color={c.inkMuted} />
           </View>
-        </Pressable>
+        </MotionPressable>
         {open ? (
           <View style={[styles.dialogueList, { borderTopColor: c.divider }]}>
             {lesson.dialogues.map((dialogue) => (
-              <Pressable
+              <MotionPressable
                 key={dialogue.id}
                 accessibilityRole="button"
                 onPress={() => start(dialogue.scenario)}
@@ -97,11 +105,12 @@ export default function EnglishLearningScreen() {
                 <CoachGlyph name="chat" color={c.accent} size={16} />
                 <Text style={[styles.dialogueText, { color: c.ink }]}>{dialogue.title}</Text>
                 <CoachGlyph name="arrowRight" color={c.accent} size={15} />
-              </Pressable>
+              </MotionPressable>
             ))}
           </View>
         ) : null}
-      </View>
+        </View>
+      </Reveal>
     );
   };
 
@@ -112,20 +121,53 @@ export default function EnglishLearningScreen() {
         <Segmented
           options={deckOptions}
           value={deck}
-          onChange={setDeck}
+          onChange={(next) => {
+            if (next === deck) return;
+            animateNextLayout(reduceMotion);
+            setDeck(next);
+          }}
           style={styles.deckSegmented}
         />
       </View>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        {main.map(renderLesson)}
+        {main.map((lesson, index) => renderLesson(lesson, index))}
         {tech.length ? (
           <>
             <Text style={[styles.sectionLabel, { color: c.inkMuted }]}>{t('englishTech')}</Text>
-            {tech.map(renderLesson)}
+            {tech.map((lesson, index) => renderLesson(lesson, main.length + index))}
           </>
         ) : null}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function LessonChevron({ open, color }: { open: boolean; color: string }) {
+  const reduceMotion = useReducedMotion();
+  const progress = useRef(new Animated.Value(open ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: open ? 1 : 0,
+      duration: reduceMotion ? 0 : 180,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [open, progress, reduceMotion]);
+  return (
+    <Animated.View
+      style={{
+        transform: [
+          {
+            rotate: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: ['0deg', '180deg'],
+            }),
+          },
+        ],
+      }}
+    >
+      <CoachGlyph name="chevronDown" color={color} size={15} />
+    </Animated.View>
   );
 }
 
@@ -156,7 +198,6 @@ const styles = StyleSheet.create({
   lessonChinese: { fontSize: 11.5 },
   lessonMeta: { alignItems: 'flex-end', gap: 4 },
   metaText: { fontSize: 11 },
-  chevron: { fontSize: 14 },
   dialogueList: { borderTopWidth: StyleSheet.hairlineWidth, padding: 10, gap: 8 },
   dialogueRow: {
     flexDirection: 'row',

@@ -74,6 +74,14 @@ func healthcheck() int {
 }
 
 func run() error {
+	// 本地开发读 `.env`（与 moyan-backend 的 dotenvy 一致）：已存在的真实
+	// 环境变量优先，文件不存在不报错，格式错误带行号失败。容器里没有这个
+	// 文件，注入的 env 不受影响。
+	loadedDotEnv, err := config.LoadDotEnv(".env")
+	if err != nil {
+		return fmt.Errorf("load .env: %w", err)
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -82,6 +90,10 @@ func run() error {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: parseLevel(cfg.LogLevel),
 	})))
+
+	if loadedDotEnv {
+		slog.Info("loaded environment from .env")
+	}
 
 	// DATABASE_URL 没设 → 走内置默认 SQLite。这是「本地不起 PG」的必要条件，
 	// 但默认值的代价见 config.DefaultDatabaseURL：线上漏配会从**启动失败**

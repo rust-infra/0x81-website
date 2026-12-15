@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { Reveal } from '../Reveal';
 import type { CoachQuotaStatus } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme-context';
@@ -40,7 +41,7 @@ export function UnavailableState({
         : t('coachNetworkDesc');
 
   return (
-    <View style={styles.wrap}>
+    <Reveal style={styles.wrap}>
       <View
         style={[
           styles.icon,
@@ -86,7 +87,7 @@ export function UnavailableState({
           <SecondaryButton label={t('coachViewHistory')} onPress={onHistory} />
         ) : null}
       </View>
-    </View>
+    </Reveal>
   );
 }
 

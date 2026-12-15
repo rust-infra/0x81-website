@@ -1,5 +1,16 @@
 import type { CoachHistoryRecord, CoachScenario, CoachSummaryResponse } from './rehearse-types';
 
+/**
+ * 同一场演练（scenarioId + startedAt）使用确定性记录 id：
+ * 复盘页自动落盘、切换界面语言重渲染、或用户删掉又重新保存时都幂等更新同一条，不会重复堆叠。
+ */
+export function deterministicHistoryId(scenarioId: string, startedAt: number): string {
+  const safeId = (scenarioId || 'unknown').trim() || 'unknown';
+  const safeStarted =
+    Number.isFinite(startedAt) && startedAt > 0 ? Math.trunc(startedAt) : Date.now();
+  return `history_${safeId}_${safeStarted}`;
+}
+
 export function summaryRecordFromSession(
   session: {
     scenarioId: string;

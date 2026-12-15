@@ -13,6 +13,7 @@ import { useFocusEffect } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  Easing,
   FlatList,
   Platform,
   Share,
@@ -22,9 +23,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Reveal } from '../../components/Reveal';
 import Segmented from '../../components/Segmented';
 import { CoachHeader, PrimaryButton, SecondaryButton } from '../../components/rehearse/CoachUi';
 import { useI18n } from '../../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { tabBarClearance } from '../../lib/navigation-contract';
 import {
   createTranslationQueue,
@@ -81,6 +84,7 @@ export default function InterpretScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const c = theme.colors;
+  const reduceMotion = useReducedMotion();
 
   const [source, setSource] = useState<Source>('demo');
   const [sttLanguage, setSttLanguage] = useState<SttLanguage>('en-US');
@@ -445,11 +449,12 @@ export default function InterpretScreen() {
       engineRef.current?.stop();
       engineRef.current = null;
       micControllerRef.current?.stop();
+      animateNextLayout(reduceMotion);
       changeSource(next);
       resetSession();
       changeRunState('idle');
     },
-    [changeRunState, changeSource, resetSession, source]
+    [changeRunState, changeSource, reduceMotion, resetSession, source]
   );
 
   // 切走 Tab 必须停：Tab 屏不会卸载，麦克风不停就是后台一直录音；
@@ -523,14 +528,11 @@ export default function InterpretScreen() {
         title={t('tabInterpret')}
         right={
           <View style={styles.statePill}>
-            <View
-              style={[
-                styles.recDot,
-                {
-                  backgroundColor:
-                    runState === 'listening' ? c.accent : runState === 'paused' ? c.inkMuted : c.border,
-                },
-              ]}
+            <RecordingDot
+              active={runState === 'listening'}
+              activeColor={c.accent}
+              idleColor={runState === 'paused' ? c.inkMuted : c.border}
+              reduceMotion={reduceMotion}
             />
             {stateLabel ? (
               <Text style={[styles.stateText, { color: runState === 'listening' ? c.accent : c.inkMuted }]}>
@@ -541,10 +543,13 @@ export default function InterpretScreen() {
         }
       />
 
+      <Reveal>
       <View style={styles.sourceRow}>
         <Segmented options={sourceOptions} value={source} onChange={switchSource} style={styles.sourceSeg} />
       </View>
+      </Reveal>
       {source === 'mic' ? (
+        <Reveal delay={40}>
         <View style={styles.accentRow}>
           <Text style={[styles.accentLabel, { color: c.inkMuted }]}>{t('interpretAccent')}</Text>
           <Segmented
@@ -554,6 +559,7 @@ export default function InterpretScreen() {
             style={styles.accentSeg}
           />
         </View>
+        </Reveal>
       ) : null}
 
       <FlatList
@@ -572,10 +578,10 @@ export default function InterpretScreen() {
         )}
         ItemSeparatorComponent={CaptionSeparator}
         ListEmptyComponent={
-          <View style={styles.empty}>
+          <Reveal style={styles.empty}>
             <Text style={[styles.emptyTitle, { color: c.inkLight }]}>{t('interpretEmpty')}</Text>
             <Text style={[styles.emptyHint, { color: c.inkMuted }]}>{t('interpretEmptyHint')}</Text>
-          </View>
+          </Reveal>
         }
         initialNumToRender={12}
         maxToRenderPerBatch={12}
@@ -583,6 +589,7 @@ export default function InterpretScreen() {
         onContentSizeChange={scrollToLatest}
       />
 
+      <Reveal delay={100}>
       <View style={[styles.footer, { borderTopColor: c.divider, backgroundColor: c.card }]}>
         <View style={styles.stats}>
           <Stat label={t('interpretLatency')} value={avgLatency != null ? `${avgLatency.toFixed(1)}s` : '—'} />
@@ -620,7 +627,77 @@ export default function InterpretScreen() {
           </View>
         </View>
       </View>
+      </Reveal>
     </SafeAreaView>
+  );
+}
+
+function RecordingDot({
+  active,
+  activeColor,
+  idleColor,
+  reduceMotion,
+}: {
+  active: boolean;
+  activeColor: string;
+  idleColor: string;
+  reduceMotion: boolean;
+}) {
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!active || reduceMotion) {
+      pulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 900,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, pulse, reduceMotion]);
+
+  return (
+    <View style={styles.recDotWrap}>
+      <Animated.View
+        style={[
+          styles.recDotHalo,
+          {
+            backgroundColor: activeColor,
+            opacity: pulse.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0.4, 0],
+            }),
+            transform: [
+              {
+                scale: pulse.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [1, 2.6],
+                }),
+              },
+            ],
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.recDot,
+          { backgroundColor: active ? activeColor : idleColor },
+        ]}
+      />
+    </View>
   );
 }
 
@@ -676,8 +753,23 @@ const CaptionLineView = memo(function CaptionLineView({
   const { t } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
+  const reduceMotion = useReducedMotion();
+  const enter = useRef(new Animated.Value(0)).current;
   const isInterim = line.state === 'interim';
   const srcParts = splitByTerms(normalizeInterpretNumbers(line.src), line.terms);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      enter.setValue(1);
+      return;
+    }
+    Animated.timing(enter, {
+      toValue: 1,
+      duration: 240,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [enter, reduceMotion]);
 
   const rollbackBg =
     rollbackAnim &&
@@ -690,6 +782,17 @@ const CaptionLineView = memo(function CaptionLineView({
     <Animated.View
       style={[
         styles.line,
+        {
+          opacity: enter,
+          transform: [
+            {
+              translateY: enter.interpolate({
+                inputRange: [0, 1],
+                outputRange: [8, 0],
+              }),
+            },
+          ],
+        },
         {
           backgroundColor: isInterim ? c.accentLight : c.card,
           borderColor: isInterim ? c.accent : c.border,
@@ -748,6 +851,8 @@ const CaptionLineView = memo(function CaptionLineView({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   statePill: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  recDotWrap: { width: 9, height: 9, alignItems: 'center', justifyContent: 'center' },
+  recDotHalo: { position: 'absolute', width: 9, height: 9, borderRadius: 5 },
   recDot: { width: 9, height: 9, borderRadius: 5 },
   stateText: { fontSize: 12.5, fontWeight: '600' },
   sourceRow: { paddingHorizontal: 20, paddingBottom: 10 },

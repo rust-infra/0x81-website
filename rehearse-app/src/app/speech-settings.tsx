@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Reveal } from '../components/Reveal';
 import { CoachHeader } from '../components/rehearse/CoachUi';
 import { Group, SectionLabel } from '../components/Group';
 import { useI18n } from '../lib/i18n';
@@ -213,8 +214,8 @@ export default function SpeechSettingsScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {showStt ? sttSection : null}
-        {showTts ? ttsSection : null}
+        {showStt ? <Reveal>{sttSection}</Reveal> : null}
+        {showTts ? <Reveal delay={showStt ? 60 : 0}>{ttsSection}</Reveal> : null}
       </ScrollView>
     </SafeAreaView>
   );

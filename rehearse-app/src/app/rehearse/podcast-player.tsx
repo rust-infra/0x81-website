@@ -6,6 +6,7 @@ import {
   Animated,
   Easing,
   Image,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +21,7 @@ import type {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Polygon, Rect } from 'react-native-svg';
+import { MotionPressable } from '../../components/MotionPressable';
 import { CoachHeader } from '../../components/rehearse/CoachUi';
 import { PodcastFoxAvatar } from '../../components/rehearse/PodcastFoxAvatar';
 import { PodcastLearnerAvatar } from '../../components/rehearse/PodcastLearnerAvatar';
@@ -43,6 +45,7 @@ import {
   type PodcastClipSource,
 } from '../../lib/podcast-video';
 import { loadPodcastProgress, savePodcastProgress } from '../../lib/podcast-progress';
+import { nextTransportVisibility } from '../../lib/podcast-transport';
 import {
   episodeSourceLines,
   episodeSpeakers,
@@ -410,13 +413,15 @@ export default function PodcastPlayerScreen() {
 
   useEffect(() => {
     if (playback.playing) startedRef.current = true;
-    if (!playback.playing) {
-      if (startedRef.current) setTransportVisible(true);
-      return;
-    }
-    if (transportPinned) return;
-    if (playback.autoplay && !manualPinned) setTransportVisible(false);
-    else setTransportVisible(true);
+    const visibility = nextTransportVisibility({
+      playing: playback.playing,
+      autoplay: playback.autoplay,
+      manualPinned,
+      userPinned: transportPinned,
+      started: startedRef.current,
+    });
+    if (visibility === 'show') setTransportVisible(true);
+    if (visibility === 'hide') setTransportVisible(false);
   }, [playback.playing, playback.autoplay, manualPinned, transportPinned]);
 
   useEffect(() => {
@@ -732,6 +737,37 @@ export default function PodcastPlayerScreen() {
     setTransportVisible(true);
   };
 
+  // 播放条下拉缩回。只在明显向下拖时接管手势，按钮点击不受影响；
+  // 拖过 24pt 走与点把手相同的「用户手动收起」状态。
+  const transportPan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          gesture.dy > 8 && gesture.dy > Math.abs(gesture.dx),
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dy <= 24) return;
+          setTransportPinned(true);
+          setTransportVisible(false);
+        },
+      }),
+    []
+  );
+
+  // 迷你播放条上滑展开，与下拉收起对称；同样只在明显向上拖时接管。
+  const transportHandlePan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          gesture.dy < -8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dy >= -24) return;
+          setTransportPinned(true);
+          setTransportVisible(true);
+        },
+      }),
+    []
+  );
+
   const maxStageHeight = Math.round(height * 0.32);
   const preferredAvatar = height >= 780 ? 180 : height >= 680 ? 160 : 140;
   const stageAvatarSize = Math.max(
@@ -819,7 +855,7 @@ export default function PodcastPlayerScreen() {
                 { backgroundColor: c.card, borderColor: c.border },
               ]}
             >
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastExpandStage')}
                 onPress={() => setStageOpen(true)}
@@ -848,23 +884,15 @@ export default function PodcastPlayerScreen() {
                     {anchorName}
                   </Text>
                 </View>
-              </Pressable>
-              <Pressable
+              </MotionPressable>
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastSettings')}
                 onPress={() => setSheetOpen(true)}
                 style={styles.stripAction}
               >
                 <SlidersIcon color={c.inkMuted} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('podcastExpandStage')}
-                onPress={() => setStageOpen(true)}
-                style={styles.stripAction}
-              >
-                <StageChevron up={false} color={c.inkMuted} />
-              </Pressable>
+              </MotionPressable>
             </View>
             </Animated.View>
             <Animated.View
@@ -887,18 +915,12 @@ export default function PodcastPlayerScreen() {
             <View
               style={[styles.stage, { backgroundColor: c.card, borderColor: c.border }]}
             >
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastCollapseStage')}
                 onPress={() => setStageOpen(false)}
                 style={styles.stageMain}
               >
-                <View
-                  pointerEvents="none"
-                  style={[styles.stageClose, { backgroundColor: c.inputBg }]}
-                >
-                  <StageChevron up color={c.inkMuted} />
-                </View>
                 <View
                   style={[
                     styles.stageAvatar,
@@ -978,15 +1000,15 @@ export default function PodcastPlayerScreen() {
                     {anchorName}
                   </Text>
                 </View>
-              </Pressable>
-              <Pressable
+              </MotionPressable>
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastSettings')}
                 onPress={() => setSheetOpen(true)}
                 style={[styles.stageSettings, { backgroundColor: c.inputBg }]}
               >
                 <SlidersIcon color={c.inkMuted} />
-              </Pressable>
+              </MotionPressable>
             </View>
             </Animated.View>
           </Animated.View>
@@ -1062,7 +1084,7 @@ export default function PodcastPlayerScreen() {
               contentContainerStyle={styles.studioCaptionContent}
               showsVerticalScrollIndicator={false}
             >
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={`${t('podcastPlay')}: ${activeTurn?.content ?? ''}`}
                 onPress={() => seekToTurn(playback.turnIndex)}
@@ -1086,10 +1108,10 @@ export default function PodcastPlayerScreen() {
                     {activeTranslation}
                   </Text>
                 ) : null}
-              </Pressable>
+              </MotionPressable>
             </ScrollView>
             <View style={styles.studioActions}>
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 onPress={() => seekToTurn(playback.turnIndex)}
                 style={[styles.studioAction, { borderColor: c.border }]}
@@ -1097,8 +1119,8 @@ export default function PodcastPlayerScreen() {
                 <Text style={[styles.studioActionText, { color: c.ink }]}>
                   {t('podcastReplayLine')}
                 </Text>
-              </Pressable>
-              <Pressable
+              </MotionPressable>
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastCollapseStage')}
                 onPress={() => setStageOpen(false)}
@@ -1107,7 +1129,7 @@ export default function PodcastPlayerScreen() {
                 <Text style={[styles.studioActionText, { color: c.ink }]}>
                   {t('podcastFullTranscript')}
                 </Text>
-              </Pressable>
+              </MotionPressable>
             </View>
           </View>
         ) : (
@@ -1151,7 +1173,7 @@ export default function PodcastPlayerScreen() {
           </ScrollView>
 
           {!following && episode ? (
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               onPress={resumeFollowing}
               style={[
@@ -1162,11 +1184,11 @@ export default function PodcastPlayerScreen() {
               <Text style={[styles.followPillText, { color: c.ink }]}>
                 {t('podcastBackToCurrent')}
               </Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
 
           {atEpisodeEnd && following ? (
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               onPress={() => {
                 setFollowing(true);
@@ -1180,7 +1202,7 @@ export default function PodcastPlayerScreen() {
               <Text style={{ color: c.ink, fontWeight: '700' }}>
                 {t('podcastReplay')}
               </Text>
-            </Pressable>
+            </MotionPressable>
           ) : null}
         </View>
         )}
@@ -1199,6 +1221,7 @@ export default function PodcastPlayerScreen() {
           ]}
         >
           <Animated.View
+            {...transportPan.panHandlers}
             pointerEvents={transportVisible ? 'auto' : 'none'}
             style={[
               styles.transportFull,
@@ -1216,7 +1239,7 @@ export default function PodcastPlayerScreen() {
             ]}
           >
             {/* 手动收起：只有用户点这里或向下滑，自动连播才不会把它收回去。 */}
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={t('podcastHideControls')}
               onPress={() => collapseTransport()}
@@ -1225,7 +1248,7 @@ export default function PodcastPlayerScreen() {
               <View
                 style={[styles.transportGrabber, { backgroundColor: c.border }]}
               />
-            </Pressable>
+            </MotionPressable>
             <View style={styles.controls}>
               <Control
                 icon="prevEpisode"
@@ -1245,7 +1268,7 @@ export default function PodcastPlayerScreen() {
                 }}
                 color={c.ink}
               />
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={playback.playing ? t('podcastPause') : t('podcastPlay')}
                 onPress={() => {
@@ -1261,7 +1284,7 @@ export default function PodcastPlayerScreen() {
                   color={c.buttonText}
                   size={26}
                 />
-              </Pressable>
+              </MotionPressable>
               <Control
                 icon="nextLine"
                 hint={t('podcastNextLine')}
@@ -1284,6 +1307,7 @@ export default function PodcastPlayerScreen() {
           </Animated.View>
 
           <Animated.View
+            {...transportHandlePan.panHandlers}
             pointerEvents={transportVisible ? 'none' : 'auto'}
             style={[
               styles.transportHandle,
@@ -1295,7 +1319,7 @@ export default function PodcastPlayerScreen() {
               },
             ]}
           >
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={
                 playback.playing ? t('podcastPause') : t('podcastPlay')
@@ -1312,8 +1336,8 @@ export default function PodcastPlayerScreen() {
                 color={c.buttonText}
                 size={16}
               />
-            </Pressable>
-            <Pressable
+            </MotionPressable>
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={t('podcastShowControls')}
               onPress={expandTransport}
@@ -1338,8 +1362,8 @@ export default function PodcastPlayerScreen() {
                       : ''}
                 </Text>
               </View>
-            </Pressable>
-            <Pressable
+            </MotionPressable>
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={`${t('podcastSpeed')} ${formatPlaybackSpeed(
                 playback.rate
@@ -1352,15 +1376,7 @@ export default function PodcastPlayerScreen() {
               <Text style={[styles.speedPillText, { color: c.inkMuted }]}>
                 {formatPlaybackSpeed(playback.rate)}
               </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('podcastShowControls')}
-              onPress={expandTransport}
-              style={styles.miniExpand}
-            >
-              <StageChevron up color={c.inkMuted} />
-            </Pressable>
+            </MotionPressable>
           </Animated.View>
         </Animated.View>
       </View>
@@ -1525,21 +1541,6 @@ const ChatTurn = memo(function ChatTurn({
   );
 });
 
-function StageChevron({ up, color }: { up: boolean; color: string }) {
-  return (
-    <Svg width={16} height={16} viewBox="0 0 24 24">
-      <Path
-        d={up ? 'M5 15l7-7 7 7' : 'M5 9l7 7 7-7'}
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
 type TransportIconName =
   | 'prevEpisode'
   | 'prevLine'
@@ -1684,14 +1685,15 @@ function Control({
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={hint}
       onPress={onPress}
       style={[styles.control, { backgroundColor: c.card, borderColor: c.border }]}
+      scaleTo={0.92}
     >
       <TransportIcon name={icon} color={color} size={18} />
-    </Pressable>
+    </MotionPressable>
   );
 }
 
@@ -1801,17 +1803,6 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   stageMain: { width: '100%', alignItems: 'center', gap: 2 },
-  stageClose: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
-  },
   stageAvatar: {
     width: 220,
     height: 280,
@@ -1989,12 +1980,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
-  },
-  miniExpand: {
-    width: 24,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   controls: {
     flexDirection: 'row',

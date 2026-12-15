@@ -1,7 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MotionPressable } from '../../components/MotionPressable';
+import { Reveal } from '../../components/Reveal';
 import Segmented from '../../components/Segmented';
 import { CoachGlyph, CoachHeader } from '../../components/rehearse/CoachUi';
 import {
@@ -19,6 +21,7 @@ import {
   type PodcastProgress,
 } from '../../lib/podcast-progress';
 import { useI18n } from '../../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
 import { serif } from '../../lib/ui';
@@ -30,6 +33,7 @@ export default function PodcastScreen() {
   const { t } = useI18n();
   const { theme } = useTheme();
   const toast = useToast();
+  const reduceMotion = useReducedMotion();
   const c = theme.colors;
   const [deck, setDeck] = useState<Deck>('第一册');
   const [cacheEnabled, setCacheEnabled] = useState(true);
@@ -132,11 +136,21 @@ export default function PodcastScreen() {
       <View style={styles.shell}>
       <CoachHeader title={t('podcastTitle')} onBack={goBack} />
       <View style={styles.deckRow}>
-        <Segmented options={deckOptions} value={deck} onChange={setDeck} style={styles.deckSegmented} />
+        <Segmented
+          options={deckOptions}
+          value={deck}
+          onChange={(next) => {
+            if (next === deck) return;
+            animateNextLayout(reduceMotion);
+            setDeck(next);
+          }}
+          style={styles.deckSegmented}
+        />
       </View>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         {resumeEpisode && resume ? (
-          <Pressable
+          <Reveal>
+            <MotionPressable
             accessibilityRole="button"
             onPress={openResume}
             style={[styles.resumeCard, { backgroundColor: c.card, borderColor: c.border }]}
@@ -165,10 +179,12 @@ export default function PodcastScreen() {
               </Text>
             </View>
             <CoachGlyph name="arrowRight" color={c.inkMuted} size={16} />
-          </Pressable>
+            </MotionPressable>
+          </Reveal>
         ) : null}
 
-        <Pressable
+        <Reveal delay={40}>
+          <MotionPressable
           accessibilityRole="button"
           disabled={episodes.length === 0}
           onPress={() => episodes[0] && open(episodes[0])}
@@ -195,17 +211,19 @@ export default function PodcastScreen() {
           >
             {t(resumeEpisode ? 'podcastPlayAllFromStart' : 'podcastPlayAll')}
           </Text>
-        </Pressable>
+          </MotionPressable>
+        </Reveal>
 
-        {groups.map((group) => (
-          <View key={group.key} style={styles.group}>
+        {groups.map((group, index) => (
+          <Reveal key={group.key} delay={80 + index * 40}>
+            <View style={styles.group}>
             <Text style={[styles.lessonLabel, { color: c.inkMuted }]}>
               {group.track === 'tech' ? `${t('englishTech')} · ` : ''}Lesson {group.number} ·{' '}
               {group.title}
             </Text>
             <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
               {group.items.map((episode) => (
-                <Pressable
+                <MotionPressable
                   key={episode.id}
                   accessibilityRole="button"
                   onPress={() => open(episode)}
@@ -222,13 +240,15 @@ export default function PodcastScreen() {
                       {episode.turns.length} {t('podcastTurns')} · ~{episodeMinutes(episode.turns)} min
                     </Text>
                   </View>
-                </Pressable>
+                </MotionPressable>
               ))}
             </View>
-          </View>
+            </View>
+          </Reveal>
         ))}
 
-        <View style={[styles.cacheCard, { backgroundColor: c.card, borderColor: c.border }]}>
+        <Reveal delay={120 + groups.length * 40}>
+          <View style={[styles.cacheCard, { backgroundColor: c.card, borderColor: c.border }]}>
           <View style={styles.cacheHead}>
             <View style={styles.cacheCopy}>
               <Text style={[styles.cacheTitle, { color: c.ink }]}>{t('podcastCacheTitle')}</Text>
@@ -249,7 +269,7 @@ export default function PodcastScreen() {
               {t('podcastCacheNativeHint')}
             </Text>
           ) : null}
-          <Pressable
+          <MotionPressable
             accessibilityRole="button"
             onPress={() => void clearCache()}
             style={[styles.cacheClear, { borderColor: c.border }]}
@@ -257,8 +277,9 @@ export default function PodcastScreen() {
             <Text style={[styles.cacheClearText, { color: c.ink }]}>
               {t('podcastCacheClear')}
             </Text>
-          </Pressable>
-        </View>
+          </MotionPressable>
+          </View>
+        </Reveal>
       </ScrollView>
       </View>
     </SafeAreaView>

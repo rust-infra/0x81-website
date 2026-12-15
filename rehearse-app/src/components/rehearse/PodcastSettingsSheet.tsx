@@ -12,7 +12,9 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { MotionPressable } from '../MotionPressable';
 import { useI18n } from '../../lib/i18n';
+import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
 import { serif } from '../../lib/ui';
 
@@ -68,6 +70,7 @@ export function PodcastSettingsSheet({
 }) {
   const { t } = useI18n();
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion();
   const c = theme.colors;
   const { height } = useWindowDimensions();
   const anim = useRef(new Animated.Value(0)).current;
@@ -235,7 +238,10 @@ export function PodcastSettingsSheet({
                 <Switch
                   disabled={pauseEachLine || loopLine}
                   value={autoplay}
-                  onValueChange={onAutoplay}
+                  onValueChange={(value) => {
+                    animateNextLayout(reduceMotion);
+                    onAutoplay(value);
+                  }}
                   trackColor={{ false: c.border, true: c.accentLight }}
                   thumbColor={autoplay ? c.accent : c.inkMuted}
                 />
@@ -248,7 +254,10 @@ export function PodcastSettingsSheet({
                 <Switch
                   accessibilityLabel={`${t('podcastPauseEachLine')} switch`}
                   value={pauseEachLine}
-                  onValueChange={onPauseEachLine}
+                  onValueChange={(value) => {
+                    animateNextLayout(reduceMotion);
+                    onPauseEachLine(value);
+                  }}
                   trackColor={{ false: c.border, true: c.accentLight }}
                   thumbColor={pauseEachLine ? c.accent : c.inkMuted}
                 />
@@ -261,7 +270,10 @@ export function PodcastSettingsSheet({
                 <Switch
                   accessibilityLabel={`${t('podcastLoopLine')} switch`}
                   value={loopLine}
-                  onValueChange={onLoopLine}
+                  onValueChange={(value) => {
+                    animateNextLayout(reduceMotion);
+                    onLoopLine(value);
+                  }}
                   trackColor={{ false: c.border, true: c.accentLight }}
                   thumbColor={loopLine ? c.accent : c.inkMuted}
                 />
@@ -273,7 +285,10 @@ export function PodcastSettingsSheet({
                 </Text>
                 <Switch
                   value={translation}
-                  onValueChange={onTranslation}
+                  onValueChange={(value) => {
+                    animateNextLayout(reduceMotion);
+                    onTranslation(value);
+                  }}
                   trackColor={{ false: c.border, true: c.accentLight }}
                   thumbColor={translation ? c.accent : c.inkMuted}
                 />
@@ -292,7 +307,7 @@ export function PodcastSettingsSheet({
               {t('podcastDigitalHumanSection')}
             </Text>
             <View style={[styles.group, { backgroundColor: c.inputBg }]}>
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 disabled={generating}
                 onPress={onGenerate}
@@ -301,13 +316,13 @@ export function PodcastSettingsSheet({
                 <Text style={{ color: c.ink, fontWeight: '700' }}>
                   {generating ? t('podcastGenerating') : t('podcastGenerateEpisode')}
                 </Text>
-              </Pressable>
+              </MotionPressable>
               <Text style={[styles.hint, { color: c.inkMuted }]}>
                 {t('podcastForegroundHint')}
               </Text>
             </View>
           </ScrollView>
-          <Pressable
+          <MotionPressable
             accessibilityRole="button"
             onPress={onClose}
             style={[styles.done, { backgroundColor: c.buttonBg }]}
@@ -315,7 +330,7 @@ export function PodcastSettingsSheet({
             <Text style={{ color: c.buttonText, fontWeight: '700' }}>
               {t('podcastDone')}
             </Text>
-          </Pressable>
+          </MotionPressable>
         </Animated.View>
       </View>
     </Modal>
