@@ -1,7 +1,7 @@
 {
   "site": {
     "title": "ai.0x81 — AI product index",
-    "description": "One catalog. Many runtimes. Live now: tact and CrabBridge. Incubating: 职演 (Rehearse)."
+    "description": "One catalog. Many runtimes. Live now: tact, CrabBridge, rust-micro, and auto-memory. Incubating: 职演 (Rehearse)."
   },
   "nav": {
     "products": "Products",
@@ -9,9 +9,9 @@
     "lang_other": "中文"
   },
   "hero": {
-    "badge": "v0.1 · tact / crab live",
+    "badge": "v0.1 · 4 live · 1 incubating",
     "title": "AI products, indexed.",
-    "subtitle": "One catalog. Many runtimes. Live now: tact (coding agent) and crab (Codex ↔ DeepSeek / Kimi). Incubating: 职演 (Rehearse), voice-first interview practice.",
+    "subtitle": "One catalog. Many runtimes. Live now: tact, crab, rust-micro, and auto-memory. Incubating: 职演 (Rehearse), voice-first interview practice.",
     "cta_tact": "Open tact",
     "cta_crab": "Open crab",
     "cta_matrix": "Browse matrix"
@@ -36,6 +36,12 @@
     },
     "crab": {
       "blurb": "CrabBridge — Codex ↔ DeepSeek / Kimi via the Responses API."
+    },
+    "rust-micro": {
+      "blurb": "rust-micro — idiomatic Rust port of go-micro v5 with Go-compatible headers, codecs, registry records, and drivers. Open-source v0.1 alpha."
+    },
+    "auto-memory": {
+      "blurb": "auto-memory — local-first memory for AI agents. Obsidian Markdown as source of truth, SQLite full-text and vector search, exposed over MCP."
     },
     "rehearse": {
       "blurb": "职演 (Rehearse) — voice-first AI interview and workplace rehearsal app. Hold to talk, per-turn feedback. Go backend, Expo app."
