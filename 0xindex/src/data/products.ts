@@ -41,6 +41,36 @@ export const products: Product[] = [
     ],
   },
   {
+    id: "rust-micro",
+    status: "live",
+    stack: "rust · go-micro · rpc",
+    fileName: "rust-micro.rs",
+    url: "https://github.com/rust-infra/rust-micro",
+    codeLines: [
+      "export const product = {",
+      "  id: 'rust-micro',",
+      "  status: 'live',",
+      "  stack: 'rust · go-micro · rpc',",
+      "  url: 'https://github.com/rust-infra/rust-micro',",
+      "}",
+    ],
+  },
+  {
+    id: "auto-memory",
+    status: "live",
+    stack: "rust · sqlite · mcp",
+    fileName: "auto-memory.rs",
+    url: "https://github.com/rust-infra/auto-memory-rs",
+    codeLines: [
+      "export const product = {",
+      "  id: 'auto-memory',",
+      "  status: 'live',",
+      "  stack: 'rust · sqlite · mcp',",
+      "  url: 'https://github.com/rust-infra/auto-memory-rs',",
+      "}",
+    ],
+  },
+  {
     // 只做 App、没有 Web 前端（设计稿 §3.3），所以这里没有 url：
     // 公开入口要等 App 上架。翻成 live 时再补 url（商店页或落地页）。
     id: "rehearse",

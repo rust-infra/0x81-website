@@ -1,7 +1,7 @@
 {
   "site": {
     "title": "ai.0x81 — AI 产品索引",
-    "description": "一个目录，多个 runtime。已上线：tact 与 CrabBridge。孵化中：职演。"
+    "description": "一个目录，多个 runtime。已上线：tact、CrabBridge、rust-micro 与 auto-memory。孵化中：职演。"
   },
   "nav": {
     "products": "产品",
@@ -9,9 +9,9 @@
     "lang_other": "English"
   },
   "hero": {
-    "badge": "v0.1 · tact / crab 已上线",
+    "badge": "v0.1 · 4 款已上线 · 1 款孵化中",
     "title": "AI 产品，集中索引。",
-    "subtitle": "一个目录，多个 runtime。已上线：tact（coding agent）与 crab（Codex ↔ DeepSeek / Kimi）。孵化中：职演，按住说话的 AI 面试演练。",
+    "subtitle": "一个目录，多个 runtime。已上线：tact、crab、rust-micro 与 auto-memory。孵化中：职演，按住说话的 AI 面试演练。",
     "cta_tact": "打开 tact",
     "cta_crab": "打开 crab",
     "cta_matrix": "浏览矩阵"
@@ -36,6 +36,12 @@
     },
     "crab": {
       "blurb": "CrabBridge — 经 Responses API 连接 Codex ↔ DeepSeek / Kimi。"
+    },
+    "rust-micro": {
+      "blurb": "rust-micro — go-micro v5 的惯用 Rust 移植，兼容 Go 的 headers、codec、registry 记录与外部驱动。开源 v0.1 Alpha。"
+    },
+    "auto-memory": {
+      "blurb": "auto-memory — 本地优先的 AI Agent 记忆库。以 Obsidian Markdown 为事实来源，SQLite 全文与向量检索，经 MCP 提供给 Agent。"
     },
     "rehearse": {
       "blurb": "职演 — 语音优先的 AI 面试与职场演练 App。按住说话，逐轮反馈。Go 后端，Expo App。"
