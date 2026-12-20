@@ -1,11 +1,11 @@
 import type { ThemeName } from './theme';
 
 /**
- * Cozy Diorama 首页专用的暖色主题。
+ * Cozy Diorama 暖色主题 token。
  *
- * 只作用于「演练」首页（以及首页激活时的底部 Tab 栏），不改动
- * 历史 / 设置 / 会话等其余页面的 Editorial 主题。深色主题沿用同一套
- * 结构，只替换为暖暗色，避免夜间首页变成刺眼的亮面。
+ * 首页（演练 Tab）、底部 Tab 栏以及全部更新后的页面共用这一套 token；
+ * `theme.ts` 的 THEMES 与之对齐，保证尚未单独改版的共享组件也拿到同一套暖色。
+ * 深色主题沿用同一套结构，只替换为暖暗色。
  */
 export interface CozyPalette {
   isDark: boolean;

@@ -16,7 +16,6 @@ import { MotionPressable } from '../MotionPressable';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
-import { serif } from '../../lib/ui';
 
 const SPEEDS = [0.5, 0.6, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0] as const;
 
@@ -171,7 +170,7 @@ export function PodcastSettingsSheet({
           >
             <View style={[styles.handle, { backgroundColor: c.divider }]} />
           </View>
-          <Text style={[styles.title, { color: c.ink, fontFamily: serif }]}>
+          <Text style={[styles.title, { color: c.ink }]}>
             {t('podcastSettings')}
           </Text>
           <ScrollView
@@ -242,8 +241,8 @@ export function PodcastSettingsSheet({
                     animateNextLayout(reduceMotion);
                     onAutoplay(value);
                   }}
-                  trackColor={{ false: c.border, true: c.accentLight }}
-                  thumbColor={autoplay ? c.accent : c.inkMuted}
+                  trackColor={{ false: c.border, true: c.accent }}
+                  thumbColor={autoplay ? '#FFFFFF' : c.inkMuted}
                 />
               </View>
               <View style={[styles.divider, { backgroundColor: c.border }]} />
@@ -258,8 +257,8 @@ export function PodcastSettingsSheet({
                     animateNextLayout(reduceMotion);
                     onPauseEachLine(value);
                   }}
-                  trackColor={{ false: c.border, true: c.accentLight }}
-                  thumbColor={pauseEachLine ? c.accent : c.inkMuted}
+                  trackColor={{ false: c.border, true: c.accent }}
+                  thumbColor={pauseEachLine ? '#FFFFFF' : c.inkMuted}
                 />
               </View>
               <View style={[styles.divider, { backgroundColor: c.border }]} />
@@ -274,8 +273,8 @@ export function PodcastSettingsSheet({
                     animateNextLayout(reduceMotion);
                     onLoopLine(value);
                   }}
-                  trackColor={{ false: c.border, true: c.accentLight }}
-                  thumbColor={loopLine ? c.accent : c.inkMuted}
+                  trackColor={{ false: c.border, true: c.accent }}
+                  thumbColor={loopLine ? '#FFFFFF' : c.inkMuted}
                 />
               </View>
               <View style={[styles.divider, { backgroundColor: c.border }]} />
@@ -289,8 +288,8 @@ export function PodcastSettingsSheet({
                     animateNextLayout(reduceMotion);
                     onTranslation(value);
                   }}
-                  trackColor={{ false: c.border, true: c.accentLight }}
-                  thumbColor={translation ? c.accent : c.inkMuted}
+                  trackColor={{ false: c.border, true: c.accent }}
+                  thumbColor={translation ? '#FFFFFF' : c.inkMuted}
                 />
               </View>
             </View>
@@ -327,7 +326,7 @@ export function PodcastSettingsSheet({
             onPress={onClose}
             style={[styles.done, { backgroundColor: c.buttonBg }]}
           >
-            <Text style={{ color: c.buttonText, fontWeight: '700' }}>
+            <Text style={{ color: c.buttonText, fontWeight: '900', fontSize: 14 }}>
               {t('podcastDone')}
             </Text>
           </MotionPressable>
@@ -362,9 +361,9 @@ const styles = StyleSheet.create({
     userSelect: 'none',
   },
   handle: { width: 44, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 2 },
-  title: { fontSize: 17, fontWeight: '700' },
-  sectionLabel: { fontSize: 10.5, fontWeight: '600', letterSpacing: 0.4, marginTop: 2 },
-  group: { borderRadius: 14, paddingHorizontal: 12 },
+  title: { fontSize: 17, fontWeight: '900' },
+  sectionLabel: { fontSize: 10.5, fontWeight: '900', marginTop: 2 },
+  group: { borderRadius: 16, paddingHorizontal: 12 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -374,7 +373,7 @@ const styles = StyleSheet.create({
   },
   rowDisabled: { opacity: 0.45 },
   divider: { height: StyleSheet.hairlineWidth },
-  label: { fontSize: 13 },
+  label: { fontSize: 13, fontWeight: '700' },
   speedControl: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   speedButton: {
     width: 32,
@@ -406,7 +405,7 @@ const styles = StyleSheet.create({
   },
   done: {
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: 999,
     paddingVertical: 12,
     marginTop: 4,
   },

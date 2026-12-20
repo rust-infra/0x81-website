@@ -48,6 +48,7 @@ export default function SpeechSettingsScreen() {
     styles.input,
     { backgroundColor: c.inputBg, color: c.ink, borderColor: c.border },
   ];
+  const labelStyle = [styles.fieldLabel, { color: c.inkMuted }];
   const placeholderColor = c.inkMuted;
 
   const ttsKey = {
@@ -73,6 +74,7 @@ export default function SpeechSettingsScreen() {
         {sttProvider === 'google-cloud' ? (
           <>
             <View style={styles.field}>
+              <Text style={labelStyle}>{t('googleCloudServiceAccount')}</Text>
               <TextInput
                 style={[...inputStyle, styles.multiline]}
                 placeholder={t('googleCloudServiceAccount')}
@@ -85,6 +87,7 @@ export default function SpeechSettingsScreen() {
               />
             </View>
             <View style={styles.field}>
+              <Text style={labelStyle}>{t('googleCloudProject')}</Text>
               <TextInput
                 style={inputStyle}
                 placeholder={t('googleCloudProject')}
@@ -96,6 +99,7 @@ export default function SpeechSettingsScreen() {
               />
             </View>
             <View style={styles.field}>
+              <Text style={labelStyle}>{t('googleCloudLocation')}</Text>
               <TextInput
                 style={inputStyle}
                 placeholder={t('googleCloudLocation')}
@@ -107,6 +111,7 @@ export default function SpeechSettingsScreen() {
               />
             </View>
             <View style={styles.field}>
+              <Text style={labelStyle}>{t('googleCloudModel')}</Text>
               <TextInput
                 style={inputStyle}
                 placeholder={t('googleCloudModel')}
@@ -131,6 +136,7 @@ export default function SpeechSettingsScreen() {
         ) : sttProvider === 'gemini' ? (
           <>
             <View style={styles.field}>
+              <Text style={labelStyle}>{t('geminiApiKey')}</Text>
               <TextInput
                 style={inputStyle}
                 placeholder={t('geminiApiKey')}
@@ -143,6 +149,7 @@ export default function SpeechSettingsScreen() {
               />
             </View>
             <View style={styles.field}>
+              <Text style={labelStyle}>{t('geminiModel')}</Text>
               <TextInput
                 style={inputStyle}
                 placeholder={t('geminiModel')}
@@ -182,6 +189,7 @@ export default function SpeechSettingsScreen() {
         ) : (
           <>
             <View style={styles.field}>
+              <Text style={labelStyle}>{t('apiKeyPlaceholder')}</Text>
               <TextInput
                 style={inputStyle}
                 placeholder={t('apiKeyPlaceholder')}
@@ -224,15 +232,16 @@ export default function SpeechSettingsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   body: { paddingHorizontal: 16, paddingBottom: 40 },
-  field: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4 },
+  field: { paddingHorizontal: 13, paddingTop: 10, paddingBottom: 4 },
+  fieldLabel: { fontSize: 11, fontWeight: '800', marginBottom: 5 },
   input: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 13,
+    paddingVertical: 10,
+    fontSize: 13.5,
   },
   multiline: { minHeight: 118, textAlignVertical: 'top' },
-  hint: { paddingHorizontal: 14, paddingBottom: 12, paddingTop: 2 },
-  hintText: { fontSize: 12, lineHeight: 17 },
+  hint: { paddingHorizontal: 13, paddingBottom: 12, paddingTop: 4 },
+  hintText: { fontSize: 11.5, lineHeight: 17 },
 });

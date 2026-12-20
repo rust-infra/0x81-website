@@ -4,6 +4,7 @@ import { MotionPressable } from '../MotionPressable';
 import type { CoachFeedback } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { CoachGlyph } from './CoachUi';
 
@@ -21,6 +22,7 @@ export function FeedbackBody({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const first = feedback.corrections[0];
   const natural = feedback.better_phrasing?.natural;
 
@@ -29,7 +31,7 @@ export function FeedbackBody({
       {first ? (
         <View>
           <Text style={[styles.old, { color: c.studyMuted }]}>{first.original}</Text>
-          <Text style={[styles.new, { color: c.ink }]}>{first.corrected}</Text>
+          <Text style={[styles.new, { color: cozy.sageDeep }]}>{first.corrected}</Text>
           {first.explanation_zh ? (
             <Text style={[styles.note, { color: c.inkLight }]}>
               {first.explanation_zh}
@@ -40,7 +42,7 @@ export function FeedbackBody({
 
       {!first && natural ? (
         <MotionPressable onPress={() => onSpeak(natural)}>
-          <Text style={[styles.new, { color: c.ink }]}>{natural}</Text>
+          <Text style={[styles.new, { color: cozy.sageDeep }]}>{natural}</Text>
           {feedback.better_phrasing?.note_zh ? (
             <Text style={[styles.note, { color: c.inkLight }]}>
               {feedback.better_phrasing.note_zh}
@@ -67,18 +69,18 @@ export function FeedbackBody({
           {natural ? (
             <MotionPressable
               onPress={() => onSpeak(natural)}
-              style={[styles.chip, { backgroundColor: c.inputBg }]}
+              style={[styles.chip, { backgroundColor: cozy.chipBg, borderColor: c.border, borderWidth: 1 }]}
             >
-              <Text style={{ color: c.inkLight, fontSize: 10.5 }}>{natural}</Text>
+              <Text style={{ color: c.inkLight, fontSize: 10, fontWeight: '700' }}>{natural}</Text>
             </MotionPressable>
           ) : null}
           {feedback.expressions.slice(0, 2).map((expression) => (
             <MotionPressable
               key={expression.text}
               onPress={() => onSpeak(expression.text)}
-              style={[styles.chip, { backgroundColor: c.inputBg }]}
+              style={[styles.chip, { backgroundColor: cozy.chipBg, borderColor: c.border, borderWidth: 1 }]}
             >
-              <Text style={{ color: c.inkLight, fontSize: 10.5 }}>{expression.text}</Text>
+              <Text style={{ color: c.inkLight, fontSize: 10, fontWeight: '700' }}>{expression.text}</Text>
             </MotionPressable>
           ))}
         </View>
@@ -91,10 +93,11 @@ export function FeedbackBody({
 function FeedbackHeading() {
   const { t } = useI18n();
   const { theme } = useTheme();
+  const cozy = getHomeColors(theme.name);
   return (
     <>
-      <CoachGlyph name="check" color={theme.colors.accent} size={15} />
-      <Text style={[styles.headerText, { color: theme.colors.accent }]}>
+      <CoachGlyph name="check" color={cozy.sageDeep} size={12} />
+      <Text style={[styles.headerText, { color: cozy.sageDeep }]}>
         {t('coachBetterPhrasing')}
       </Text>
     </>
@@ -195,15 +198,15 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   // 附加在气泡内部的反馈区：靠一条细分隔线区分，而不是再套一层卡片外框。
-  section: { marginTop: 9, paddingTop: 9, borderTopWidth: StyleSheet.hairlineWidth },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  section: { marginTop: 7, paddingTop: 7, borderTopWidth: StyleSheet.hairlineWidth },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   chevronWrap: { marginLeft: 'auto' },
-  headerText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  preview: { fontSize: 12, lineHeight: 18, marginTop: 7, paddingRight: 12 },
-  body: { marginTop: 10, gap: 9 },
-  old: { fontSize: 12.5, lineHeight: 20, textDecorationLine: 'line-through' },
-  new: { fontSize: 13, lineHeight: 21, fontWeight: '600' },
-  note: { fontSize: 11.5, lineHeight: 18, marginTop: 4 },
+  headerText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
+  preview: { fontSize: 11, lineHeight: 16, marginTop: 6, paddingRight: 12 },
+  body: { marginTop: 7, gap: 7 },
+  old: { fontSize: 11, lineHeight: 17, textDecorationLine: 'line-through' },
+  new: { fontSize: 12.5, lineHeight: 19, fontWeight: '800' },
+  note: { fontSize: 10.5, lineHeight: 16, marginTop: 3 },
   moreCorrections: { gap: 3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   chip: { borderRadius: 999, overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 4 },

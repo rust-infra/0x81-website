@@ -1,6 +1,8 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MotionPressable } from '../MotionPressable';
 import { useI18n } from '../../lib/i18n';
+import { getCoachToneColors, type CoachTone } from './CoachUi';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { CoachGlyph, type CoachGlyphName } from './CoachUi';
 
@@ -20,16 +22,18 @@ export function MaterialSourceSheet({
   const { t } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const options: Array<{
     source: MaterialSource;
     icon: CoachGlyphName;
     title: string;
     desc: string;
+    tone: CoachTone;
   }> = [
-    { source: 'camera', icon: 'camera', title: t('coachCamera'), desc: t('coachCameraDesc') },
-    { source: 'library', icon: 'image', title: t('coachGallery'), desc: t('coachGalleryDesc') },
-    { source: 'document', icon: 'file', title: t('coachFile'), desc: t('coachFileDesc') },
-    { source: 'paste', icon: 'text', title: t('coachPasteText'), desc: t('coachPasteDesc') },
+    { source: 'camera', icon: 'camera', title: t('coachCamera'), desc: t('coachCameraDesc'), tone: 'terra' },
+    { source: 'library', icon: 'image', title: t('coachGallery'), desc: t('coachGalleryDesc'), tone: 'sky' },
+    { source: 'document', icon: 'file', title: t('coachFile'), desc: t('coachFileDesc'), tone: 'violet' },
+    { source: 'paste', icon: 'text', title: t('coachPasteText'), desc: t('coachPasteDesc'), tone: 'amber' },
   ];
 
   return (
@@ -50,8 +54,17 @@ export function MaterialSourceSheet({
                 index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.divider },
               ]}
             >
-              <View style={[styles.icon, { backgroundColor: c.tagBg }]}>
-                <CoachGlyph name={option.icon} color={c.ink} size={20} />
+              <View
+                style={[
+                  styles.icon,
+                  { backgroundColor: getCoachToneColors(cozy, option.tone).bg },
+                ]}
+              >
+                <CoachGlyph
+                  name={option.icon}
+                  color={getCoachToneColors(cozy, option.tone).fg}
+                  size={18}
+                />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.rowTitle, { color: c.ink }]}>{option.title}</Text>
@@ -61,9 +74,9 @@ export function MaterialSourceSheet({
           ))}
           <MotionPressable
             onPress={onCancel}
-            style={[styles.cancel, { backgroundColor: c.inputBg, borderColor: c.border }]}
+            style={[styles.cancel, { borderColor: c.border }]}
           >
-            <Text style={{ color: c.ink, fontWeight: '600' }}>{t('cancel')}</Text>
+            <Text style={{ color: c.ink, fontWeight: '800', fontSize: 12.5 }}>{t('cancel')}</Text>
           </MotionPressable>
         </Pressable>
       </Pressable>
@@ -72,25 +85,25 @@ export function MaterialSourceSheet({
 }
 
 const styles = StyleSheet.create({
-  mask: { flex: 1, backgroundColor: 'rgba(0,0,0,0.36)', justifyContent: 'flex-end' },
+  mask: { flex: 1, backgroundColor: 'rgba(31,27,23,0.42)', justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 34,
   },
-  handle: { width: 48, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
-  title: { fontSize: 18, fontWeight: '700', marginBottom: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
-  icon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  rowTitle: { fontSize: 14, fontWeight: '600' },
-  rowDesc: { fontSize: 11.5, marginTop: 3 },
+  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 14 },
+  title: { fontSize: 16, fontWeight: '900', marginBottom: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
+  icon: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontSize: 13.5, fontWeight: '800' },
+  rowDesc: { fontSize: 11, marginTop: 2 },
   cancel: {
-    marginTop: 12,
+    marginTop: 10,
     borderWidth: 1,
     borderRadius: 14,
-    paddingVertical: 13,
+    paddingVertical: 11,
     alignItems: 'center',
   },
 });

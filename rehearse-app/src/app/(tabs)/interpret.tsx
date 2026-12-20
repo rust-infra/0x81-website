@@ -25,7 +25,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Reveal } from '../../components/Reveal';
 import Segmented from '../../components/Segmented';
-import { CoachHeader, PrimaryButton, SecondaryButton } from '../../components/rehearse/CoachUi';
+import { CoachGlyph, CoachHeader, PrimaryButton, SecondaryButton } from '../../components/rehearse/CoachUi';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { tabBarClearance } from '../../lib/navigation-contract';
@@ -43,6 +43,7 @@ import {
 import { translateInterpretText } from '../../lib/rehearse-api-runtime';
 import { createMicSessionController, type MicSessionController } from '../../lib/rehearse-mic-session';
 import { startListening, sttLocaleFor } from '../../lib/rehearse-stt';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
 
@@ -84,6 +85,7 @@ export default function InterpretScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const reduceMotion = useReducedMotion();
 
   const [source, setSource] = useState<Source>('demo');
@@ -527,19 +529,36 @@ export default function InterpretScreen() {
       <CoachHeader
         title={t('tabInterpret')}
         right={
-          <View style={styles.statePill}>
-            <RecordingDot
-              active={runState === 'listening'}
-              activeColor={c.accent}
-              idleColor={runState === 'paused' ? c.inkMuted : c.border}
-              reduceMotion={reduceMotion}
-            />
-            {stateLabel ? (
-              <Text style={[styles.stateText, { color: runState === 'listening' ? c.accent : c.inkMuted }]}>
+          stateLabel ? (
+            <View
+              style={[
+                styles.statePill,
+                {
+                  backgroundColor:
+                    runState === 'listening' ? cozy.accentSoft : c.tagBg,
+                },
+              ]}
+            >
+              {runState === 'listening' ? (
+                <CoachIconMic color={cozy.accentDeep} />
+              ) : (
+                <RecordingDot
+                  active={false}
+                  activeColor={c.accent}
+                  idleColor={c.inkMuted}
+                  reduceMotion={reduceMotion}
+                />
+              )}
+              <Text
+                style={[
+                  styles.stateText,
+                  { color: runState === 'listening' ? cozy.accentDeep : c.inkLight },
+                ]}
+              >
                 {stateLabel}
               </Text>
-            ) : null}
-          </View>
+            </View>
+          ) : null
         }
       />
 
@@ -590,45 +609,52 @@ export default function InterpretScreen() {
       />
 
       <Reveal delay={100}>
-      <View style={[styles.footer, { borderTopColor: c.divider, backgroundColor: c.card }]}>
+      <View style={styles.footer}>
         <View style={styles.stats}>
           <Stat label={t('interpretLatency')} value={avgLatency != null ? `${avgLatency.toFixed(1)}s` : '—'} />
           <Stat label={t('interpretChars')} value={String(committedChars)} />
           <Stat label={t('interpretRollbacks')} value={String(rollbackCount)} />
           <Stat label={t('interpretSegments')} value={String(committedSegs)} />
         </View>
-        <View style={styles.toggles}>
-          <Toggle label={t('interpretFollowScroll')} value={follow} onChange={setFollow} />
-          <Toggle label={t('interpretDual')} value={dual} onChange={setDual} />
-        </View>
-        <View style={styles.actions}>
-          {runState === 'idle' || runState === 'done' ? (
-            <View style={styles.actionItem}>
-              <PrimaryButton
-                label={runState === 'done' ? t('interpretRestart') : t('interpretStart')}
-                onPress={start}
-                variant="accent"
-              />
-            </View>
-          ) : (
-            <View style={styles.actionItem}>
-              <PrimaryButton
-                label={runState === 'paused' ? t('interpretResume') : t('interpretPause')}
-                onPress={runState === 'paused' ? resume : pause}
-              />
-            </View>
-          )}
-          <View style={styles.actionItem}>
-            {runState === 'listening' || runState === 'paused' ? (
-              <SecondaryButton label={t('interpretStop')} onPress={stop} />
+        <View style={[styles.footerCard, { backgroundColor: c.card, borderColor: c.border }]}>
+          <View style={styles.toggles}>
+            <Toggle label={t('interpretFollowScroll')} value={follow} onChange={setFollow} />
+            <Toggle label={t('interpretDual')} value={dual} onChange={setDual} />
+          </View>
+          <View style={styles.actions}>
+            {runState === 'idle' || runState === 'done' ? (
+              <View style={styles.actionItem}>
+                <PrimaryButton
+                  label={runState === 'done' ? t('interpretRestart') : t('interpretStart')}
+                  onPress={start}
+                />
+              </View>
             ) : (
-              <SecondaryButton label={t('interpretCopy')} onPress={() => void share()} />
+              <View style={styles.actionItem}>
+                <PrimaryButton
+                  label={runState === 'paused' ? t('interpretResume') : t('interpretPause')}
+                  onPress={runState === 'paused' ? resume : pause}
+                />
+              </View>
             )}
+            <View style={styles.actionItem}>
+              {runState === 'listening' || runState === 'paused' ? (
+                <SecondaryButton label={t('interpretStop')} onPress={stop} />
+              ) : (
+                <SecondaryButton label={t('interpretCopy')} onPress={() => void share()} />
+              )}
+            </View>
           </View>
         </View>
       </View>
       </Reveal>
     </SafeAreaView>
+  );
+}
+
+function CoachIconMic({ color }: { color: string }) {
+  return (
+    <CoachGlyph name="mic" color={color} size={11} />
   );
 }
 
@@ -705,9 +731,11 @@ function Stat({ label, value }: { label: string; value: string }) {
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <View style={styles.stat}>
-      <Text style={[styles.statLabel, { color: c.inkMuted }]}>{label}</Text>
+    <View style={[styles.stat, { backgroundColor: c.card, borderColor: c.border }]}>
       <Text style={[styles.statValue, { color: c.ink }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: c.inkMuted }]} numberOfLines={2}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -733,8 +761,8 @@ function Toggle({
       <Switch
         value={value}
         onValueChange={onChange}
-        trackColor={{ false: c.border, true: c.accentLight }}
-        thumbColor={value ? c.accent : c.inkMuted}
+        trackColor={{ false: c.border, true: c.accent }}
+        thumbColor={value ? '#FFFFFF' : c.inkMuted}
       />
     </View>
   );
@@ -753,6 +781,7 @@ const CaptionLineView = memo(function CaptionLineView({
   const { t } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const reduceMotion = useReducedMotion();
   const enter = useRef(new Animated.Value(0)).current;
   const isInterim = line.state === 'interim';
@@ -794,21 +823,23 @@ const CaptionLineView = memo(function CaptionLineView({
           ],
         },
         {
-          backgroundColor: isInterim ? c.accentLight : c.card,
-          borderColor: isInterim ? c.accent : c.border,
-          borderLeftWidth: isInterim ? 1 : 3,
-          borderLeftColor: isInterim ? c.accent : c.progressBar,
+          backgroundColor: isInterim ? cozy.accentSoft : c.card,
+          borderColor: isInterim ? cozy.accent : c.border,
+          borderLeftWidth: 1,
+          borderLeftColor: isInterim ? cozy.accent : c.border,
         },
         rollbackBg ? { backgroundColor: rollbackBg as unknown as string } : null,
       ]}
     >
-      <Text style={[styles.src, { color: isInterim ? c.inkMuted : c.studyText }]}>
+      <Text style={[styles.src, { color: isInterim ? c.inkMuted : c.ink }]}>
         {isInterim ? <Text style={[styles.caret, { color: c.accent }]}>▍</Text> : null}{srcParts.map((part, index) =>
           part.term ? (
             <Text key={index}>
-              <Text style={[styles.term, { color: c.accent, borderColor: c.accent }]}>{part.text}</Text>
+              <Text style={[styles.term, { color: cozy.skyDeep, backgroundColor: cozy.skySoft }]}>
+                {part.text}
+              </Text>
               {part.gloss ? (
-                <Text style={[styles.gloss, { color: c.inkMuted, backgroundColor: c.tagBg }]}>
+                <Text style={[styles.gloss, { color: c.inkMuted }]}>
                   {' '}
                   {part.gloss}
                 </Text>
@@ -819,7 +850,7 @@ const CaptionLineView = memo(function CaptionLineView({
               chunk.num ? (
                 <Text
                   key={`${index}-${chunkIndex}`}
-                  style={[styles.num, { color: c.ink, backgroundColor: c.tagBg }]}
+                  style={[styles.num, { color: cozy.amberDeep, backgroundColor: cozy.amberSoft }]}
                 >
                   {chunk.text}
                 </Text>
@@ -831,7 +862,7 @@ const CaptionLineView = memo(function CaptionLineView({
         )}
       </Text>
       {dual ? (
-        <Text style={[styles.tgt, { color: c.accent }]}>
+        <Text style={[styles.tgt, { color: c.inkLight }]}>
           {line.tgt}
           {line.state === 'final' && !line.tgt && !line.translateFailed && !line.translateSkipped ? (
             <Text style={{ color: c.inkMuted, fontSize: 12 }}> …</Text>
@@ -850,53 +881,77 @@ const CaptionLineView = memo(function CaptionLineView({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  statePill: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  statePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
   recDotWrap: { width: 9, height: 9, alignItems: 'center', justifyContent: 'center' },
   recDotHalo: { position: 'absolute', width: 9, height: 9, borderRadius: 5 },
   recDot: { width: 9, height: 9, borderRadius: 5 },
-  stateText: { fontSize: 12.5, fontWeight: '600' },
-  sourceRow: { paddingHorizontal: 20, paddingBottom: 10 },
-  sourceSeg: { alignSelf: 'flex-start', minWidth: 180 },
+  stateText: { fontSize: 10.5, fontWeight: '800' },
+  sourceRow: { paddingHorizontal: 16, paddingBottom: 9 },
+  sourceSeg: {},
   accentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingBottom: 10,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 9,
   },
-  accentLabel: { fontSize: 12 },
+  accentLabel: { fontSize: 11, fontWeight: '700' },
   accentSeg: { flex: 1 },
   feed: { flex: 1 },
-  feedContent: { padding: 16, paddingBottom: 24 },
-  separator: { height: 12 },
+  feedContent: { paddingHorizontal: 13, paddingBottom: 16, paddingTop: 2 },
+  separator: { height: 8 },
   empty: { paddingTop: 72, alignItems: 'center', gap: 8, paddingHorizontal: 24 },
-  emptyTitle: { fontSize: 15, textAlign: 'center', lineHeight: 22 },
-  emptyHint: { fontSize: 12.5, textAlign: 'center', lineHeight: 18 },
+  emptyTitle: { fontSize: 14, fontWeight: '800', textAlign: 'center', lineHeight: 21 },
+  emptyHint: { fontSize: 11.5, textAlign: 'center', lineHeight: 17 },
   line: {
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
   },
-  src: { fontSize: 17, fontWeight: '600', lineHeight: 26, letterSpacing: 0.2 },
-  caret: { fontSize: 15, marginRight: 2 },
-  tgt: { marginTop: 6, fontSize: 15, lineHeight: 22, fontWeight: '500' },
-  term: { fontWeight: '700', borderBottomWidth: 1, borderStyle: 'dashed' },
-  gloss: { fontSize: 11.5, borderRadius: 4, overflow: 'hidden' },
+  src: { fontSize: 14, fontWeight: '700', lineHeight: 21, letterSpacing: 0.1 },
+  caret: { fontSize: 13, marginRight: 2 },
+  tgt: { marginTop: 4, fontSize: 12.5, lineHeight: 18, fontWeight: '600' },
+  term: { fontWeight: '800', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 4 },
+  gloss: { fontSize: 10.5, fontWeight: '700' },
   num: {
     fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
-    fontWeight: '700',
-    borderRadius: 4,
+    fontWeight: '800',
+    fontSize: 12.5,
+    paddingHorizontal: 4,
+    borderRadius: 999,
     overflow: 'hidden',
   },
-  footer: { borderTopWidth: 1, paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
-  stats: { flexDirection: 'row', justifyContent: 'space-between' },
-  stat: { alignItems: 'center', gap: 1 },
-  statLabel: { fontSize: 10.5 },
-  statValue: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  toggles: { flexDirection: 'row', gap: 20 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  toggleLabel: { fontSize: 12 },
-  actions: { flexDirection: 'row', gap: 10 },
+  footer: { paddingHorizontal: 13, paddingTop: 6, paddingBottom: 8, gap: 6 },
+  stats: { flexDirection: 'row', gap: 4 },
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 0,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+  },
+  statLabel: { fontSize: 8, lineHeight: 10, fontWeight: '800', textAlign: 'center' },
+  statValue: { fontSize: 12.5, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  footerCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+    gap: 7,
+  },
+  toggles: { flexDirection: 'row', gap: 16, alignItems: 'center' },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  toggleLabel: { fontSize: 10.5, fontWeight: '800' },
+  actions: { flexDirection: 'row', gap: 6 },
   actionItem: { flex: 1 },
 });

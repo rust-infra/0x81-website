@@ -92,9 +92,9 @@ import {
   shouldAutoLockHold,
   type HoldGestureZone,
 } from '../../lib/rehearse-voice-gesture';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
-import { serif } from '../../lib/ui';
 
 function hapticTick(kind: 'light' | 'warn', reduceMotion: boolean) {
   if (reduceMotion) return;
@@ -253,6 +253,7 @@ const Messages = memo(function Messages({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const { t } = useI18n();
   const previousLengthRef = useRef(history.length);
   const firstNewIndex = previousLengthRef.current;
@@ -294,8 +295,8 @@ const Messages = memo(function Messages({
                   ]}
                 >
                   {showAvatar ? (
-                    <View style={[styles.messageAvatar, { backgroundColor: c.accentLight }]}>
-                      <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12 }}>
+                    <View style={[styles.messageAvatar, { backgroundColor: cozy.skySoft }]}>
+                      <Text style={{ color: cozy.skyDeep, fontWeight: '900', fontSize: 11 }}>
                         {personaInitial}
                       </Text>
                     </View>
@@ -305,8 +306,8 @@ const Messages = memo(function Messages({
                       styles.messageBubble,
                       isUser ? styles.userBubble : styles.coachBubble,
                       {
-                        backgroundColor: isUser ? c.accentLight : c.studyCard,
-                        borderColor: isUser ? c.accentLight : c.border,
+                        backgroundColor: isUser ? cozy.accentSoft : c.studyCard,
+                        borderColor: isUser ? `${cozy.accent}2E` : c.border,
                       },
                     ]}
                   >
@@ -351,7 +352,7 @@ const Messages = memo(function Messages({
                         onPress={() => void onSpeakText(turn.content)}
                         style={[
                           styles.bubbleReplay,
-                          { borderColor: c.border },
+                          { borderColor: c.border, backgroundColor: cozy.chipBg },
                         ]}
                       >
                         <CoachGlyph name="speaker" color={c.inkLight} size={13} />
@@ -481,6 +482,7 @@ export default function CoachSessionScreen() {
   const { theme } = useTheme();
   const toast = useToast();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const [scenario, setScenario] = useState<CoachScenario | null>(null);
   const [session, dispatch] = useReducer(sessionReducer, initialSession);
   const [history, setHistory] = useState<SessionTurn[]>([]);
@@ -1599,7 +1601,7 @@ export default function CoachSessionScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: c.studyBg }]} edges={['top', 'bottom']}>
         <View style={styles.topBar}>
           <BackButton onPress={() => router.back()} color={c.studyText} />
-          <Text style={[styles.scenarioTitle, { color: c.studyText, fontFamily: serif }]}>
+          <Text style={[styles.scenarioTitle, { color: c.studyText }]}>
             {t('coachLoadFailed')}
           </Text>
         </View>
@@ -1739,12 +1741,12 @@ export default function CoachSessionScreen() {
         <View style={styles.topBar}>
           <Text
             numberOfLines={1}
-            style={[styles.scenarioTitle, { color: c.studyText, fontFamily: serif }]}
+            style={[styles.scenarioTitle, { color: c.studyText }]}
           >
             {scenario.title}
           </Text>
           <View style={styles.topPills}>
-            <Text style={[styles.headPill, styles.tabularText, { backgroundColor: c.tagBg, color: c.studyMuted }]}>
+            <Text style={[styles.headPill, styles.tabularText, { backgroundColor: c.tagBg, color: c.inkLight }]}>
               {turnIndex} / {scenario.max_turns}
             </Text>
           </View>
@@ -1755,7 +1757,9 @@ export default function CoachSessionScreen() {
             onPress={requestExit}
             style={[styles.endChip, { borderColor: c.border }]}
           >
-            <Text style={{ color: c.studyText, fontSize: 12 }}>{t('coachEnd')}</Text>
+            <Text style={{ color: c.studyText, fontSize: 11.5, fontWeight: '800' }}>
+              {t('coachEnd')}
+            </Text>
           </MotionPressable>
         </View>
 
@@ -1781,7 +1785,7 @@ export default function CoachSessionScreen() {
             <CoachAvatar
               state={avatarState}
               mood="friendly"
-              size={54}
+              size={44}
               volume={Math.max(0, Math.min(1, (volume + 2) / 12))}
               reduceMotion={reduceMotion}
             />
@@ -1796,12 +1800,12 @@ export default function CoachSessionScreen() {
             <View style={styles.coachMeta}>
               <View style={styles.statusRow}>
                 <View style={[styles.liveDot, { backgroundColor: c.accent }]} />
-                <Text numberOfLines={1} style={{ color: c.studyMuted, fontSize: 10.5 }}>
+                <Text numberOfLines={1} style={{ color: cozy.accentDeep, fontSize: 9, fontWeight: '800' }}>
                   {statusText}
                 </Text>
               </View>
               {quotaRemaining !== undefined && quotaRemaining !== null ? (
-                <Text numberOfLines={1} style={[styles.tabularText, { color: c.studyMuted, fontSize: 10.5 }]}>
+                <Text numberOfLines={1} style={[styles.tabularText, { color: c.studyMuted, fontSize: 9, fontWeight: '800' }]}>
                   {t('coachToday')} {quotaRemaining}
                 </Text>
               ) : null}
@@ -1825,7 +1829,7 @@ export default function CoachSessionScreen() {
                   style={[
                     styles.messageBubble,
                     styles.userBubble,
-                    { backgroundColor: c.accentLight, borderColor: c.accentLight },
+                    { backgroundColor: cozy.accentSoft, borderColor: `${cozy.accent}2E` },
                   ]}
                 >
                   <Text style={[styles.messageText, { color: c.studyText }]}>{liveText}</Text>
@@ -1838,8 +1842,8 @@ export default function CoachSessionScreen() {
 
             {session.state === 'thinking' || transcribing ? (
               <View style={[styles.messageRow, styles.messageRowCoach, styles.turnGap]}>
-                <View style={[styles.messageAvatar, { backgroundColor: c.accentLight }]}>
-                  <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12 }}>
+                <View style={[styles.messageAvatar, { backgroundColor: cozy.skySoft }]}>
+                  <Text style={{ color: cozy.skyDeep, fontWeight: '900', fontSize: 11 }}>
                     {scenario.persona.name.slice(0, 1).toUpperCase()}
                   </Text>
               </View>
@@ -1854,15 +1858,15 @@ export default function CoachSessionScreen() {
           </View>
 
           {turnError ? (
-            <View style={[styles.errorCard, { backgroundColor: c.accentLight, borderLeftColor: c.accent }]}>
-              <Text style={{ color: c.ink, fontWeight: '700' }}>
+            <View style={[styles.errorCard, { backgroundColor: cozy.accentSoft, borderLeftColor: c.accent }]}>
+              <Text style={{ color: c.ink, fontWeight: '900', fontSize: 12.5 }}>
                 {turnError.status === 429
                   ? t('coachQuotaReachedTitle')
                   : turnError.status === 400
                     ? t('coachRequestInvalidTitle')
                     : t('coachTurnFailedTitle')}
               </Text>
-              <Text style={{ color: c.inkLight, lineHeight: 20, marginTop: 5 }}>
+              <Text style={{ color: c.inkLight, lineHeight: 18, marginTop: 4, fontSize: 11.5 }}>
                 {turnError.status === 429
                   ? t('coachQuotaReachedDesc')
                   : turnError.status === 400
@@ -1872,9 +1876,9 @@ export default function CoachSessionScreen() {
               {turnError.status !== 429 && turnError.status !== 400 ? (
                 <MotionPressable
                   onPress={() => void submit(pendingRetryText || input)}
-                  style={[styles.retryButton, { backgroundColor: c.accentLight }]}
+                  style={[styles.retryButton, { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}
                 >
-                  <Text style={{ color: c.accent, fontWeight: '700' }}>{t('coachRetry')}</Text>
+                  <Text style={{ color: cozy.accentDeep, fontWeight: '900', fontSize: 11.5 }}>{t('coachRetry')}</Text>
                 </MotionPressable>
               ) : null}
             </View>
@@ -1882,8 +1886,8 @@ export default function CoachSessionScreen() {
 
           {pendingRetryText && !turnError ? (
             <View style={[styles.errorCard, { backgroundColor: c.tagBg, borderLeftColor: c.accent }]}>
-              <Text style={{ color: c.ink, fontWeight: '700' }}>{t('coachInterruptedTitle')}</Text>
-              <Text style={{ color: c.inkLight, lineHeight: 20, marginTop: 5 }}>
+              <Text style={{ color: c.ink, fontWeight: '900', fontSize: 12.5 }}>{t('coachInterruptedTitle')}</Text>
+              <Text style={{ color: c.inkLight, lineHeight: 18, marginTop: 4, fontSize: 11.5 }}>
                 {t('coachInterruptedDesc')}
               </Text>
               <View style={[styles.recoveryBubble, { backgroundColor: c.studyCard, borderColor: c.border }]}>
@@ -1894,9 +1898,9 @@ export default function CoachSessionScreen() {
               <View style={styles.recoveryActions}>
                 <MotionPressable
                   onPress={() => void submit(pendingRetryText)}
-                  style={[styles.retryButton, { backgroundColor: c.accentLight }]}
+                  style={[styles.retryButton, { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}
                 >
-                  <Text style={{ color: c.accent, fontWeight: '700' }}>{t('coachRetry')}</Text>
+                  <Text style={{ color: cozy.accentDeep, fontWeight: '900', fontSize: 11.5 }}>{t('coachRetry')}</Text>
                 </MotionPressable>
                 <MotionPressable
                   onPress={() => {
@@ -1921,9 +1925,9 @@ export default function CoachSessionScreen() {
               </Text>
               <MotionPressable
                 onPress={() => setShowEnd(true)}
-                style={[styles.retryButton, { backgroundColor: c.accentLight }]}
+                style={[styles.retryButton, { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}
               >
-                <Text style={{ color: c.accent, fontWeight: '700' }}>{t('coachFinishNow')}</Text>
+                <Text style={{ color: cozy.accentDeep, fontWeight: '900', fontSize: 11.5 }}>{t('coachFinishNow')}</Text>
               </MotionPressable>
             </View>
           ) : null}
@@ -1938,7 +1942,7 @@ export default function CoachSessionScreen() {
 
         </ScrollView>
 
-        <View style={[styles.controls, { borderTopColor: c.divider, backgroundColor: c.studyBg }]}>
+        <View style={[styles.controls, { backgroundColor: c.studyBg }]}>
           {isRecordingActive ? (
             <View style={styles.dockTopRow}>
               <View
@@ -1995,7 +1999,7 @@ export default function CoachSessionScreen() {
                     style={{
                       color: mode === 'feedback' ? c.studyText : c.studyMuted,
                       fontSize: 11.5,
-                      fontWeight: mode === 'feedback' ? '600' : '500',
+                      fontWeight: '800',
                     }}
                   >
                     {t('coachFeedbackMode')}
@@ -2017,7 +2021,7 @@ export default function CoachSessionScreen() {
                     style={{
                       color: mode === 'immersion' ? c.studyText : c.studyMuted,
                       fontSize: 11.5,
-                      fontWeight: mode === 'immersion' ? '600' : '500',
+                      fontWeight: '800',
                     }}
                   >
                     {t('coachImmersion')}
@@ -2290,9 +2294,7 @@ export default function CoachSessionScreen() {
                         {
                           backgroundColor: micDisabled
                             ? c.tagBg
-                            : isHoldingMic
-                              ? c.accent
-                              : c.buttonBg,
+                            : c.accent,
                           opacity: startingMic || transcribing ? 0.65 : 1,
                         },
                       ]}
@@ -2305,8 +2307,8 @@ export default function CoachSessionScreen() {
                               ? 'lock'
                               : 'mic'
                         }
-                        color={micDisabled ? c.studyMuted : c.buttonText}
-                        size={26}
+                        color={micDisabled ? c.studyMuted : cozy.brandFg}
+                        size={24}
                       />
                     </View>
                   </View>
@@ -2394,7 +2396,7 @@ function PermissionState({
     <SafeAreaView style={[styles.container, { backgroundColor: c.paper }]} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
         <BackButton onPress={onBack} color={c.ink} />
-        <Text style={[styles.scenarioTitle, { color: c.ink, fontFamily: serif }]}>
+        <Text style={[styles.scenarioTitle, { color: c.ink }]}>
           {t('coachPageTitle')}
         </Text>
       </View>
@@ -2412,7 +2414,7 @@ function PermissionState({
           {t('coachPermissionMicFootnote')}
         </Text>
         <View style={styles.permissionActions}>
-          <PrimaryButton label={t('coachOpenSettings')} onPress={onSettings} variant="accent" />
+          <PrimaryButton label={t('coachOpenSettings')} onPress={onSettings} />
           <SecondaryButton label={t('coachUseKeyboard')} onPress={onKeyboard} />
         </View>
       </View>
@@ -2426,28 +2428,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 20,
-    paddingTop: 6,
-    paddingBottom: 12,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 8,
   },
-  scenarioTitle: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: '700' },
+  scenarioTitle: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: '900' },
   topPills: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
-  headPill: { fontSize: 10.5, borderRadius: 999, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 4 },
-  endChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, flexShrink: 0 },
-  content: { paddingHorizontal: 16, paddingBottom: 16 },
+  headPill: { fontSize: 10, fontWeight: '800', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 4 },
+  endChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 0 },
+  content: { paddingHorizontal: 13, paddingBottom: 16 },
   coachStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 8,
     borderWidth: 1,
     borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
   },
   coachStripBody: { flex: 1, minWidth: 0 },
-  coachName: { fontSize: 13.5, fontWeight: '700' },
-  coachRole: { fontSize: 10.5, marginTop: 2 },
-  coachMeta: { maxWidth: 96, alignItems: 'flex-end', gap: 3 },
+  coachName: { fontSize: 12.5, fontWeight: '900' },
+  coachRole: { fontSize: 9.5, fontWeight: '600', marginTop: 1 },
+  coachMeta: { maxWidth: 96, alignItems: 'flex-end', gap: 2 },
   // 行间距由每一行自己的 marginTop 控制（同组贴紧 / 换组留白），所以这里不用 gap。
   messages: { marginTop: 12 },
   messageRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 7 },
@@ -2467,15 +2469,15 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   messageBubble: {
-    maxWidth: '82%',
-    borderRadius: 16,
+    maxWidth: '86%',
+    borderRadius: 18,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
   },
   userBubble: { borderBottomRightRadius: 5 },
   coachBubble: { borderBottomLeftRadius: 5 },
-  messageText: { fontSize: 14, lineHeight: 21 },
+  messageText: { fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
   matchedSuggestion: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -2487,7 +2489,7 @@ const styles = StyleSheet.create({
   matchedSuggestionText: { flex: 1, minWidth: 0 },
   matchedSuggestionLabel: { fontSize: 10.5, fontWeight: '700', marginBottom: 3 },
   // 教练回复下方的中文翻译：比正文小一号、用弱化色，不抢英文原文。
-  messageZh: { fontSize: 12, lineHeight: 18, marginTop: 4 },
+  messageZh: { fontSize: 11, lineHeight: 16, marginTop: 4 },
   bubbleReplay: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -2513,17 +2515,16 @@ const styles = StyleSheet.create({
   thinkingDot: { width: 5, height: 5, borderRadius: 3 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   liveDot: { width: 6, height: 6, borderRadius: 3 },
-  errorCard: { marginTop: 10, borderLeftWidth: 3, borderRadius: 14, padding: 13 },
-  retryButton: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, marginTop: 10 },
+  errorCard: { marginTop: 9, borderLeftWidth: 3, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 10 },
+  retryButton: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 5, marginTop: 8 },
   recoveryBubble: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 9, marginTop: 10 },
   recoveryActions: { flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' },
   secondaryTextAction: { alignSelf: 'flex-start', paddingVertical: 6, marginTop: 10 },
   modeNote: { marginTop: 10, borderRadius: 12, padding: 11 },
   controls: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 18,
-    paddingTop: 10,
-    paddingBottom: 14,
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 10,
   },
   dockTopRow: {
     minHeight: 32,
@@ -2581,15 +2582,15 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   sideSlot: {
-    width: 46,
-    height: 46,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
   roundControl: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2604,8 +2605,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   micAnchor: {
-    width: 76,
-    height: 76,
+    width: 68,
+    height: 68,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2633,17 +2634,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   micRing: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   mic: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2686,12 +2687,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  controlHint: { textAlign: 'center', fontSize: 11, marginTop: 10 },
+  controlHint: { textAlign: 'center', fontSize: 10.5, fontWeight: '600', marginTop: 8 },
   tabularText: { fontVariant: ['tabular-nums'] },
   permissionBody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 34, paddingBottom: 70 },
-  permissionIcon: { width: 96, height: 96, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  permissionTitle: { fontSize: 20, fontWeight: '700', marginTop: 24, textAlign: 'center' },
-  permissionText: { fontSize: 13, lineHeight: 21, marginTop: 10, textAlign: 'center' },
-  permissionFoot: { fontSize: 11.5, lineHeight: 18, marginTop: 14, textAlign: 'center' },
-  permissionActions: { alignSelf: 'stretch', gap: 9, marginTop: 24 },
+  permissionIcon: { width: 76, height: 76, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  permissionTitle: { fontSize: 17, fontWeight: '900', marginTop: 16, textAlign: 'center' },
+  permissionText: { fontSize: 11.5, lineHeight: 18, marginTop: 8, textAlign: 'center' },
+  permissionFoot: { fontSize: 10, lineHeight: 16, marginTop: 8, textAlign: 'center' },
+  permissionActions: { alignSelf: 'stretch', gap: 8, marginTop: 20 },
 });

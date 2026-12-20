@@ -12,9 +12,9 @@ import { canStartCoach } from '../../lib/rehearse-selection';
 import type { CoachQuotaStatus, CoachScenario } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
-import { serif } from '../../lib/ui';
 
 type Deck = '第一册' | '第二册';
 
@@ -25,6 +25,7 @@ export default function EnglishLearningScreen() {
   const toast = useToast();
   const reduceMotion = useReducedMotion();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -68,7 +69,15 @@ export default function EnglishLearningScreen() {
     const open = !!expanded[lesson.id];
     return (
       <Reveal key={lesson.id} delay={index * 45}>
-        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: c.card,
+              borderColor: c.border,
+            },
+          ]}
+        >
         <MotionPressable
           accessibilityRole="button"
           onPress={() => {
@@ -79,9 +88,7 @@ export default function EnglishLearningScreen() {
         >
           <View style={styles.lessonTitleBlock}>
             <Text style={[styles.lessonNumber, { color: c.inkMuted }]}>Lesson {lesson.number}</Text>
-            <Text style={[styles.lessonTitle, { color: c.ink, fontFamily: serif }]}>
-              {lesson.title}
-            </Text>
+            <Text style={[styles.lessonTitle, { color: c.ink }]}>{lesson.title}</Text>
             {lesson.chinese ? (
               <Text style={[styles.lessonChinese, { color: c.inkMuted }]}>{lesson.chinese}</Text>
             ) : null}
@@ -102,9 +109,11 @@ export default function EnglishLearningScreen() {
                 onPress={() => start(dialogue.scenario)}
                 style={[styles.dialogueRow, { backgroundColor: c.inputBg }]}
               >
-                <CoachGlyph name="chat" color={c.accent} size={16} />
+                <View style={[styles.dialogueIcon, { backgroundColor: cozy.skySoft }]}>
+                  <CoachGlyph name="chat" color={cozy.skyDeep} size={12} />
+                </View>
                 <Text style={[styles.dialogueText, { color: c.ink }]}>{dialogue.title}</Text>
-                <CoachGlyph name="arrowRight" color={c.accent} size={15} />
+                <CoachGlyph name="arrowRight" color={c.inkMuted} size={14} />
               </MotionPressable>
             ))}
           </View>
@@ -173,39 +182,45 @@ function LessonChevron({ open, color }: { open: boolean; color: string }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  deckRow: { paddingHorizontal: 20, paddingBottom: 12 },
-  deckSegmented: { alignSelf: 'flex-start', minWidth: 200 },
-  body: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
+  deckRow: { paddingHorizontal: 16, paddingBottom: 10 },
+  deckSegmented: {},
+  body: { paddingHorizontal: 16, paddingBottom: 32, gap: 8 },
   sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    marginTop: 14,
+    fontSize: 11.5,
+    fontWeight: '900',
+    marginTop: 12,
     marginBottom: 2,
     paddingHorizontal: 4,
   },
-  card: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
+  card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
   lessonHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
     gap: 10,
   },
   lessonTitleBlock: { flex: 1, gap: 2 },
-  lessonNumber: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  lessonTitle: { fontSize: 15, fontWeight: '600' },
-  lessonChinese: { fontSize: 11.5 },
-  lessonMeta: { alignItems: 'flex-end', gap: 4 },
-  metaText: { fontSize: 11 },
-  dialogueList: { borderTopWidth: StyleSheet.hairlineWidth, padding: 10, gap: 8 },
+  lessonNumber: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
+  lessonTitle: { fontSize: 13.5, fontWeight: '900', lineHeight: 18 },
+  lessonChinese: { fontSize: 10.5 },
+  lessonMeta: { alignItems: 'flex-end', gap: 2 },
+  metaText: { fontSize: 10, fontWeight: '700' },
+  dialogueList: { borderTopWidth: 1, padding: 8, gap: 6 },
   dialogueRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    borderRadius: 11,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
+    gap: 7,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
   },
-  dialogueText: { flex: 1, fontSize: 13, lineHeight: 19, fontWeight: '500' },
+  dialogueIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dialogueText: { flex: 1, fontSize: 11.5, lineHeight: 16, fontWeight: '600' },
 });

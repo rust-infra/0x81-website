@@ -9,8 +9,8 @@ import {
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { MotionPressable } from '../MotionPressable';
 import { BackButton } from '../AppHeader';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
-import { serif } from '../../lib/ui';
 
 export type CoachGlyphName =
   | 'alert'
@@ -27,6 +27,7 @@ export type CoachGlyphName =
   | 'design'
   | 'edit'
   | 'file'
+  | 'fox'
   | 'history'
   | 'image'
   | 'keyboard'
@@ -35,7 +36,14 @@ export type CoachGlyphName =
   | 'mic'
   | 'micOff'
   | 'person'
+  | 'play'
+  | 'pause'
   | 'plus'
+  | 'prev'
+  | 'next'
+  | 'prevEp'
+  | 'nextEp'
+  | 'sliders'
   | 'review'
   | 'search'
   | 'send'
@@ -278,6 +286,53 @@ export function CoachGlyph({
         </>
       );
       break;
+    case 'play':
+      content = <Polygon points="8,5 19,12 8,19" fill={color} stroke="none" />;
+      break;
+    case 'pause':
+      content = <Path {...common} strokeWidth={3} d="M8 5v14M16 5v14" />;
+      break;
+    case 'prevEp':
+      content = (
+        <>
+          <Path {...common} d="M6 5v14" />
+          <Polygon points="18,6 10,12 18,18" fill={color} stroke="none" />
+        </>
+      );
+      break;
+    case 'nextEp':
+      content = (
+        <>
+          <Path {...common} d="M18 5v14" />
+          <Polygon points="6,6 14,12 6,18" fill={color} stroke="none" />
+        </>
+      );
+      break;
+    case 'prev':
+      content = <Path {...common} d="m14.5 6-6 6 6 6" />;
+      break;
+    case 'next':
+      content = <Path {...common} d="m9.5 6 6 6-6 6" />;
+      break;
+    case 'sliders':
+      content = (
+        <>
+          <Path {...common} d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+          <Circle {...common} cx="15" cy="7" r="2" />
+          <Circle {...common} cx="9" cy="17" r="2" />
+        </>
+      );
+      break;
+    case 'fox':
+      content = (
+        <>
+          <Path {...common} d="M4 4l4 3h8l4-3v7c0 5-3.5 9-8 9s-8-4-8-9V4z" />
+          <Circle cx="9" cy="12" r=".9" fill={color} stroke="none" />
+          <Circle cx="15" cy="12" r=".9" fill={color} stroke="none" />
+          <Path {...common} d="M10 16c1.2.8 2.8.8 4 0" />
+        </>
+      );
+      break;
     case 'trash':
       content = (
         <>
@@ -300,12 +355,12 @@ export function CoachHeader({
   title,
   onBack,
   right,
-  serifTitle = true,
   style,
 }: {
   title: string;
   onBack?: () => void;
   right?: ReactNode;
+  /** 兼容旧调用方；Cozy Diorama 统一使用系统粗体圆润字重，不再使用衬线体。 */
   serifTitle?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -314,13 +369,7 @@ export function CoachHeader({
   return (
     <View style={[styles.header, style]}>
       {onBack ? <BackButton onPress={onBack} /> : <View style={styles.back} />}
-      <Text
-        numberOfLines={1}
-        style={[
-          styles.headerTitle,
-          { color: c.ink, fontFamily: serifTitle ? serif : undefined },
-        ]}
-      >
+      <Text numberOfLines={1} style={[styles.headerTitle, { color: c.ink }]}>
         {title}
       </Text>
       <View style={styles.headerRight}>{right}</View>
@@ -333,7 +382,7 @@ export function SectionLabel({ children, action }: { children: ReactNode; action
   const c = theme.colors;
   return (
     <View style={styles.sectionRow}>
-      <Text style={[styles.sectionText, { color: c.inkLight }]}>{children}</Text>
+      <Text style={[styles.sectionText, { color: c.ink }]}>{children}</Text>
       <View style={[styles.sectionLine, { backgroundColor: c.divider }]} />
       {action}
     </View>
@@ -345,21 +394,50 @@ export function CoachGroup({ children }: { children: ReactNode }) {
   const c = theme.colors;
   const items = Children.toArray(children);
   return (
-    <View style={[styles.group, { backgroundColor: c.card, borderColor: c.border }]}>
-      {items.map((child, index) => (
-        <View
-          key={index}
-          style={[
-            index > 0
-              ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.divider }
-              : null,
-          ]}
-        >
-          {child}
-        </View>
-      ))}
+    <View
+      style={[
+        styles.groupShadow,
+        { shadowColor: c.ink, shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+      ]}
+    >
+      <View style={[styles.group, { backgroundColor: c.card, borderColor: c.border }]}>
+        {items.map((child, index) => (
+          <View
+            key={index}
+            style={[
+              index > 0
+                ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.divider }
+                : null,
+            ]}
+          >
+            {child}
+          </View>
+        ))}
+      </View>
     </View>
   );
+}
+
+export type CoachTone = 'neutral' | 'terra' | 'amber' | 'sky' | 'sage' | 'violet';
+
+export function getCoachToneColors(
+  palette: ReturnType<typeof getHomeColors>,
+  tone: CoachTone
+): { bg: string; fg: string } {
+  switch (tone) {
+    case 'terra':
+      return { bg: palette.accentSoft, fg: palette.accentDeep };
+    case 'amber':
+      return { bg: palette.amberSoft, fg: palette.amberDeep };
+    case 'sky':
+      return { bg: palette.skySoft, fg: palette.skyDeep };
+    case 'sage':
+      return { bg: palette.sageSoft, fg: palette.sageDeep };
+    case 'violet':
+      return { bg: palette.violetSoft, fg: palette.violetDeep };
+    default:
+      return { bg: palette.chipBg, fg: palette.inkSoft };
+  }
 }
 
 export function CoachRow({
@@ -373,6 +451,7 @@ export function CoachRow({
   selected,
   dashed,
   plain,
+  tone,
 }: {
   icon?: CoachGlyphName | ReactNode;
   title: string;
@@ -384,12 +463,21 @@ export function CoachRow({
   selected?: boolean;
   dashed?: boolean;
   plain?: boolean;
+  tone?: CoachTone;
 }) {
-  const { theme } = useTheme();
+  const { theme, themeName } = useTheme();
   const c = theme.colors;
+  const palette = getHomeColors(themeName ?? theme.name);
+  const toneColors = tone ? getCoachToneColors(palette, tone) : null;
   const iconNode =
     typeof icon === 'string'
-      ? <CoachGlyph name={icon as CoachGlyphName} color={selected ? c.accent : c.ink} size={19} />
+      ? (
+          <CoachGlyph
+            name={icon as CoachGlyphName}
+            color={toneColors ? toneColors.fg : selected ? c.accent : c.inkLight}
+            size={18}
+          />
+        )
       : icon;
   const hasRight = right !== undefined && right !== null && right !== false;
   const compactSubline = hasRight
@@ -404,7 +492,11 @@ export function CoachRow({
             styles.rowIcon,
             plain && styles.rowIconPlain,
             {
-              backgroundColor: dashed || selected ? c.accentLight : c.tagBg,
+              backgroundColor: toneColors
+                ? toneColors.bg
+                : dashed || selected
+                  ? c.accentLight
+                  : c.tagBg,
             },
           ]}
         >
@@ -417,7 +509,12 @@ export function CoachRow({
             {title}
           </Text>
           {badge ? (
-            <Text style={[styles.badge, { color: c.accent, backgroundColor: c.accentLight }]}>
+            <Text
+              style={[
+                styles.badge,
+                { color: palette.sageDeep, backgroundColor: palette.sageSoft },
+              ]}
+            >
               {badge}
             </Text>
           ) : null}
@@ -526,6 +623,7 @@ export function PrimaryButton({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const accent = variant === 'accent';
   return (
     <MotionPressable
       accessibilityRole="button"
@@ -534,12 +632,13 @@ export function PrimaryButton({
       style={[
         styles.primary,
         {
-          backgroundColor:
-            disabled ? c.inkMuted : variant === 'accent' ? c.accent : c.buttonBg,
+          backgroundColor: disabled ? c.inkMuted : accent ? c.accent : c.buttonBg,
         },
       ]}
     >
-      <Text style={[styles.primaryText, { color: c.buttonText }]}>{label}</Text>
+      <Text style={[styles.primaryText, { color: accent ? '#FFF9EF' : c.buttonText }]}>
+        {label}
+      </Text>
     </MotionPressable>
   );
 }
@@ -560,52 +659,56 @@ export function SecondaryButton({
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={[styles.secondary, { borderColor: c.border }]}
+      style={[styles.secondary, { borderColor: c.border, backgroundColor: c.card }]}
     >
-      <Text style={{ color: disabled ? c.inkMuted : c.ink, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ color: disabled ? c.inkMuted : c.ink, fontWeight: '800', fontSize: 14 }}>
+        {label}
+      </Text>
     </MotionPressable>
   );
 }
 
 const styles = StyleSheet.create({
   header: {
-    minHeight: 44,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 14,
+    minHeight: 46,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
   },
   back: { width: 34, height: 34 },
-  headerTitle: { flex: 1, fontSize: 19, fontWeight: '700', letterSpacing: 0.1 },
+  headerTitle: { flex: 1, fontSize: 17, fontWeight: '900', letterSpacing: -0.1 },
   headerRight: { minWidth: 34, alignItems: 'flex-end' },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, marginBottom: 8 },
-  sectionText: { fontSize: 12, fontWeight: '600', letterSpacing: 0.2 },
-  sectionLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  group: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 15, marginBottom: 7 },
+  sectionText: { fontSize: 12.5, fontWeight: '900', letterSpacing: 0 },
+  sectionLine: { flex: 1, height: 1 },
+  groupShadow: { borderRadius: 20 },
+  group: { borderWidth: 1, borderRadius: 20, overflow: 'hidden' },
   row: {
-    minHeight: 55,
+    minHeight: 56,
     paddingHorizontal: 13,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 10,
   },
   splitRow: {
-    minHeight: 55,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
   },
   splitRowMain: {
     flex: 1,
     minWidth: 0,
-    minHeight: 55,
+    minHeight: 56,
     paddingLeft: 13,
     paddingRight: 6,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 10,
   },
   splitRowRight: {
     flexDirection: 'row',
@@ -621,34 +724,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dashed: { borderWidth: 2, borderStyle: 'dashed', borderRadius: 14, marginTop: 0 },
+  dashed: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 20, marginTop: 0 },
   rowIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  rowIconPlain: { width: 20, backgroundColor: 'transparent' },
+  rowIconPlain: { width: 20, backgroundColor: 'transparent', borderRadius: 0 },
   rowBody: { flex: 1, minWidth: 0 },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  rowTitle: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rowTitle: { fontSize: 14, fontWeight: '800', flexShrink: 1 },
   rowMeta: { marginLeft: 'auto', fontSize: 10.5, flexShrink: 0, fontVariant: ['tabular-nums'] },
   rowSubtitle: { fontSize: 11.5, lineHeight: 16, marginTop: 3, fontVariant: ['tabular-nums'] },
   badge: {
-    fontSize: 9.5,
-    fontWeight: '600',
-    borderRadius: 5,
+    fontSize: 10,
+    fontWeight: '800',
+    borderRadius: 999,
     overflow: 'hidden',
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  primary: { width: '100%', borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
-  primaryText: { fontSize: 14, fontWeight: '700' },
+  primary: { width: '100%', borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
+  primaryText: { fontSize: 15, fontWeight: '900' },
   secondary: {
     width: '100%',
-    borderRadius: 14,
+    borderRadius: 999,
     paddingVertical: 13,
     alignItems: 'center',
     borderWidth: 1,

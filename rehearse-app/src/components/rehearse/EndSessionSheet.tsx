@@ -14,7 +14,6 @@ import { MotionPressable } from '../MotionPressable';
 import { useI18n } from '../../lib/i18n';
 import { useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
-import { serif } from '../../lib/ui';
 
 export function EndSessionSheet({
   visible,
@@ -159,19 +158,19 @@ export function EndSessionSheet({
           >
             <View style={[styles.handle, { backgroundColor: c.divider }]} />
           </View>
-          <Text style={[styles.title, { color: c.studyText, fontFamily: serif }]}>
+          <Text style={[styles.title, { color: c.studyText }]}>
             {t('coachEndConfirm')}
           </Text>
-          <Text style={{ color: c.studyMuted, lineHeight: 20 }}>{t('coachEndMessage')}</Text>
+          <Text style={{ color: c.studyMuted, lineHeight: 18, fontSize: 12 }}>{t('coachEndMessage')}</Text>
           <MotionPressable
             accessibilityRole="button"
             style={[
               styles.primary,
-              { backgroundColor: c.accent },
+              { backgroundColor: c.buttonBg },
             ]}
             onPress={onConfirm}
           >
-            <Text style={{ color: c.buttonText, fontWeight: '700' }}>{t('coachFinishNow')}</Text>
+            <Text style={{ color: c.buttonText, fontWeight: '900', fontSize: 14 }}>{t('coachFinishNow')}</Text>
           </MotionPressable>
 
           {onSaveDraft ? (
@@ -183,7 +182,7 @@ export function EndSessionSheet({
               ]}
               onPress={onSaveDraft}
             >
-              <Text style={{ color: c.studyText, fontWeight: '600', fontSize: 14 }}>
+              <Text style={{ color: c.studyText, fontWeight: '800', fontSize: 13.5 }}>
                 {t('coachPauseSession')}
               </Text>
               <Text style={{ color: c.studyMuted, fontSize: 11, marginTop: 3, textAlign: 'center' }}>
@@ -200,7 +199,7 @@ export function EndSessionSheet({
             ]}
             onPress={onCancel}
           >
-            <Text style={{ color: c.studyText, fontWeight: '600' }}>
+            <Text style={{ color: c.studyText, fontWeight: '800', fontSize: 13.5 }}>
               {cancelLabel ?? t('coachContinuePractice')}
             </Text>
           </MotionPressable>
@@ -237,16 +236,16 @@ const styles = StyleSheet.create({
   },
   dragZone: { height: 26, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 48, height: 4, borderRadius: 2 },
-  title: { fontSize: 18, fontWeight: '700', marginBottom: 8 },
-  primary: { alignItems: 'center', borderRadius: 14, paddingVertical: 14, marginTop: 20 },
+  title: { fontSize: 17, fontWeight: '900', marginBottom: 6 },
+  primary: { alignItems: 'center', borderRadius: 999, paddingVertical: 13, marginTop: 16 },
   pauseDraft: {
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 18,
     paddingHorizontal: 14,
-    paddingVertical: 11,
-    marginTop: 9,
+    paddingVertical: 10,
+    marginTop: 8,
   },
-  cancel: { alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingVertical: 13, marginTop: 9 },
+  cancel: { alignItems: 'center', borderWidth: 1, borderRadius: 999, paddingVertical: 12, marginTop: 8 },
   discard: { alignItems: 'center', paddingTop: 14, paddingBottom: 4 },
 });

@@ -24,15 +24,26 @@ export function BackButton({
       accessibilityRole="button"
       hitSlop={12}
       onPress={onPress}
-      style={[styles.button, style]}
+      style={[
+        styles.button,
+        { backgroundColor: c.card, borderColor: c.border },
+        style,
+      ]}
       scaleTo={0.92}
     >
-      <Text style={[styles.icon, { color: color ?? c.ink }]}>‹</Text>
+      <Text style={[styles.icon, { color: color ?? c.inkLight }]}>‹</Text>
     </MotionPressable>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  icon: { fontSize: 28, lineHeight: 28, marginTop: -2 },
+  button: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  icon: { fontSize: 24, lineHeight: 26, marginTop: -2, fontWeight: '600' },
 });

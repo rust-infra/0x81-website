@@ -62,8 +62,8 @@ function AppTabBar({ state, descriptors, navigation }: AppTabBarProps) {
   const { t } = useI18n();
   const c = theme.colors;
   const routes = state.routes;
-  const activeRoute = state.routes[state.index];
-  const cozy = activeRoute?.name === 'rehearse' ? getHomeColors(theme.name) : null;
+  // 设计稿 delta ①：四个 Tab 统一使用暖色胶囊底栏，不再只在演练 Tab 生效。
+  const cozy = getHomeColors(theme.name);
 
   return (
     <View
