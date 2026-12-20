@@ -1,0 +1,38 @@
+diff --git a/node_modules/expo-audio/ios/MediaController.swift b/node_modules/expo-audio/ios/MediaController.swift
+index e977f57..dfd2c05 100644
+--- a/node_modules/expo-audio/ios/MediaController.swift
++++ b/node_modules/expo-audio/ios/MediaController.swift
+@@ -72,6 +72,9 @@ class MediaController {
+     }
+ 
+     nowPlayingInfoCenter.nowPlayingInfo = nowPlayingInfo
++    // iOS 26 的锁屏 / 灵动岛媒体条依赖显式 playbackState；不设置时系统会把
++    // 播放中的会话推断成 Paused，卡片就不会出现。
++    nowPlayingInfoCenter.playbackState = player.isPlaying ? .playing : .paused
+   }
+ 
+   private func applyPlaybackInfo(_ info: inout [String: Any], for player: AudioPlayer) {
+@@ -187,6 +190,7 @@ class MediaController {
+ 
+   private func clearNowPlayingInfoOnMain() {
+     nowPlayingInfoCenter.nowPlayingInfo = nil
++    nowPlayingInfoCenter.playbackState = .stopped
+     activePlayer = nil
+     isLiveStream = false
+     resetArtworkState()
+@@ -247,6 +251,7 @@ class MediaController {
+       }
+ 
+       player.ref.pause()
++      self?.updateNowPlayingInfo(for: player)
+       return .success
+     }
+ 
+@@ -260,6 +265,7 @@ class MediaController {
+       } else {
+         player.play(at: Float(player.currentRate > 0 ? player.currentRate : 1.0))
+       }
++      self?.updateNowPlayingInfo(for: player)
+       return .success
+     }
+ 

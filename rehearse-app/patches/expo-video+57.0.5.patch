@@ -1,0 +1,57 @@
+diff --git a/node_modules/expo-video/ios/NowPlayingManager.swift b/node_modules/expo-video/ios/NowPlayingManager.swift
+index c276c5c..602cf7b 100644
+--- a/node_modules/expo-video/ios/NowPlayingManager.swift
++++ b/node_modules/expo-video/ios/NowPlayingManager.swift
+@@ -54,6 +54,7 @@ class NowPlayingManager: VideoPlayerObserverDelegate {
+       let commandCenter = MPRemoteCommandCenter.shared()
+ 
+       removeNowPlayingTargets(commandCenter: commandCenter)
++      MPNowPlayingInfoCenter.default().playbackState = .stopped
+       MPNowPlayingInfoCenter.default().nowPlayingInfo = [:]
+     }
+   }
+@@ -125,7 +126,9 @@ class NowPlayingManager: VideoPlayerObserverDelegate {
+       nowPlayingInfo[MPMediaItemPropertyPlaybackDuration] = currentItem.duration.seconds
+       nowPlayingInfo[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentItem.currentTime().seconds
+       nowPlayingInfo[MPNowPlayingInfoPropertyIsLiveStream] = currentItem.duration.isIndefinite
+-      nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackRate] = await player.rate
++      let playbackRate = await player.rate
++      nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackRate] = playbackRate
++      MPNowPlayingInfoCenter.default().playbackState = playbackRate != 0 ? .playing : .paused
+       nowPlayingInfo[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.video.rawValue // Using MPNowPlayingInfoMediaType.video causes a crash
+       if let artworkUrl = userMetadata?.artwork, artworkDataTask?.originalRequest?.url != artworkUrl {
+         artworkDataTask?.cancel()
+@@ -162,6 +165,7 @@ class NowPlayingManager: VideoPlayerObserverDelegate {
+     nowPlayingInfo[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentItem.currentTime().seconds.rounded()
+     nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackRate] = player.rate
+     MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlayingInfo
++    MPNowPlayingInfoCenter.default().playbackState = player.rate != 0 ? .playing : .paused
+   }
+ 
+   private func addNowPlayingTargets(commandCenter: MPRemoteCommandCenter) {
+@@ -181,6 +185,7 @@ class NowPlayingManager: VideoPlayerObserverDelegate {
+         if player.rate == 0.0 {
+           player.play()
+         }
++        MPNowPlayingInfoCenter.default().playbackState = .playing
+         return .success
+       }
+ 
+@@ -192,6 +197,7 @@ class NowPlayingManager: VideoPlayerObserverDelegate {
+         for player in players.allObjects {
+           player.ref.pause()
+         }
++        MPNowPlayingInfoCenter.default().playbackState = .paused
+         return .success
+       }
+ 
+@@ -253,6 +259,9 @@ class NowPlayingManager: VideoPlayerObserverDelegate {
+   }
+ 
+   func onRateChanged(player: AVPlayer, oldRate: Float?, newRate: Float) {
++    if player == mostRecentInteractionPlayer {
++      MPNowPlayingInfoCenter.default().playbackState = newRate != 0 ? .playing : .paused
++    }
+     if newRate == 0 && mostRecentInteractionPlayer == player {
+       if let newPlayer = players.allObjects.first(where: { $0.ref.rate != 0 }) {
+         setMostRecentInteractionPlayer(player: newPlayer.ref)

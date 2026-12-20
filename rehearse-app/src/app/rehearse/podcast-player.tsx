@@ -146,6 +146,19 @@ export default function PodcastPlayerScreen() {
     player.staysActiveInBackground = true;
     player.showNowPlayingNotification = true;
   });
+  // expo-video 每次给 showNowPlayingNotification 赋值 false 都会注销播放器并
+  // 清空系统 Now Playing（即使它本来就是 false）。逐轮赋值会把 TTS 兜底路径
+  // 注册的媒体卡片反复清掉，所以只在真正需要切换时改它。
+  const videoNowPlayingRef = useRef(true);
+  const setVideoNowPlaying = (enabled: boolean) => {
+    if (videoNowPlayingRef.current === enabled) return;
+    videoNowPlayingRef.current = enabled;
+    try {
+      videoPlayer.showNowPlayingNotification = enabled;
+    } catch {
+      // 页面卸载时播放器可能已经释放
+    }
+  };
   const [playback, setPlayback] = useState<PodcastState>({
     episodeIndex: initialIndex,
     turnIndex: initialTurn,
@@ -290,7 +303,7 @@ export default function PodcastPlayerScreen() {
       videoDoneRef.current = { resolve, reject };
       setVideoActive(false);
       try {
-        videoPlayer.showNowPlayingNotification = true;
+        setVideoNowPlaying(true);
         pendingStartRef.current = () => {
           if (!videoDoneRef.current) return;
           clearStartTimer();
@@ -367,7 +380,7 @@ export default function PodcastPlayerScreen() {
     setVideoActive(false);
     // 走 TTS 时把锁屏控制权交给 expo-audio / 系统语音，避免和视频播放器
     // 的媒体会话互相抢 MPRemoteCommandCenter。
-    videoPlayer.showNowPlayingNotification = false;
+    setVideoNowPlaying(false);
     const settings = await getSpeechSettings();
     const isZh = /[\u4e00-\u9fff]/.test(text);
     const voiceId = isZh
@@ -539,11 +552,7 @@ export default function PodcastPlayerScreen() {
     if (!playback.finished || playback.playing) return;
     // 一整集自然播完：收起锁屏/通知栏的媒体卡片，避免留下一个无法续播的条目。
     void stopSpeaking();
-    try {
-      videoPlayer.showNowPlayingNotification = false;
-    } catch {
-      // 页面卸载时播放器可能已经释放
-    }
+    setVideoNowPlaying(false);
   }, [playback.finished, playback.playing, videoPlayer]);
 
   useEffect(() => {

@@ -344,12 +344,19 @@ function speakNativeAndWait(
     const finish = () => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearInterval(timer);
       resolve();
     };
-    // 约 90ms/字符 @ rate=1 的宽松估算，再加 2s 余量
-    const estimate = 2_000 + (text.length * 90) / Math.max(rate, 0.1);
-    const timer = setTimeout(finish, estimate);
+    // 约 90ms/字符 @ rate=1 的宽松估算，再加 2s 余量。按小块计时：被锁屏
+    // 暂停的那段时间不扣减余量，恢复后才继续倒计时，避免暂停期间误判超时。
+    let remaining = 2_000 + (text.length * 90) / Math.max(rate, 0.1);
+    let lastTick = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (!anchorPausedByLock) remaining -= now - lastTick;
+      lastTick = now;
+      if (remaining <= 0) finish();
+    }, 250);
     try {
       Speech.speak(text, {
         language,
@@ -457,19 +464,167 @@ async function speakWithNative(
       )}`
     );
   }
-  await speakNativeAndWait(
-    text,
-    rate,
-    language || (detectLanguage(text) === 'zh' ? 'zh-CN' : 'en-US'),
-    resolvedVoice,
-    onBoundary
-  );
+  nativeSpeechRunning = true;
+  try {
+    await speakNativeAndWait(
+      text,
+      rate,
+      language || (detectLanguage(text) === 'zh' ? 'zh-CN' : 'en-US'),
+      resolvedVoice,
+      onBoundary
+    );
+  } finally {
+    nativeSpeechRunning = false;
+  }
 }
 
 let player: import('expo-audio').AudioPlayer | null = null;
 let lockScreenActive = false;
 let currentWebAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
+
+// 原生 TTS（AVSpeechSynthesizer）的 AudioQueue 不会被系统当作 Now Playing，
+// 默认 webspeech 路径在锁屏 / 灵动岛既没有媒体卡片也没法遥控暂停。这里在原生
+// 朗读期间循环播放一段静音 WAV 作为「Now Playing 锚点」：听不到声音，但占住
+// 媒体会话，把标题和远程播放/暂停命令接回来。
+let nowPlayingAnchor: import('expo-audio').AudioPlayer | null = null;
+let anchorWatch: ReturnType<typeof setInterval> | null = null;
+let anchorObservedPlaying = false;
+let anchorPausedByLock = false;
+let nativeSpeechRunning = false;
+let silenceUriPromise: Promise<string | null> | null = null;
+
+// 120 秒 8kHz 16-bit 单声道静音 WAV（44 字节头 + 全零采样）。不做成 1 秒
+// 循环：expo-audio 的 loop 会不断替换 AVPlayerItem，系统 Now Playing 条目的
+// 标识随之每秒变化，锁屏 / 灵动岛媒体卡片会一直重置、显示不出来。
+const SILENCE_SECONDS = 120;
+function buildSilentWav(): Uint8Array {
+  const sampleRate = 8000;
+  const dataSize = sampleRate * 2 * SILENCE_SECONDS;
+  const bytes = new Uint8Array(44 + dataSize);
+  const view = new DataView(bytes.buffer);
+  const writeAscii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i += 1) {
+      view.setUint8(offset + i, text.charCodeAt(i));
+    }
+  };
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, dataSize, true);
+  return bytes;
+}
+
+async function ensureSilenceUri(): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  if (!silenceUriPromise) {
+    silenceUriPromise = (async () => {
+      try {
+        const { File, Paths } = await import('expo-file-system');
+        const file = new File(Paths.cache, 'rehearse-silence-120.wav');
+        if (!file.exists) await file.write(buildSilentWav());
+        return file.uri;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  const uri = await silenceUriPromise;
+  if (!uri) silenceUriPromise = null;
+  return uri;
+}
+
+async function startLockScreenAnchor(
+  metadata: SpeechLockScreenMetadata
+): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const uri = await ensureSilenceUri();
+    if (!uri) return;
+    if (!nowPlayingAnchor) {
+      const { createAudioPlayer } = await import('expo-audio');
+      nowPlayingAnchor = createAudioPlayer(uri, {
+        keepAudioSessionActive: true,
+      });
+      nowPlayingAnchor.loop = false;
+      // 采样本身是全零静音；音量保持 1，避免系统把「音量为 0」当成已静音
+      // 而不在锁屏 / 灵动岛展示媒体卡片。
+      nowPlayingAnchor.volume = 1;
+      nowPlayingAnchor.addListener('playbackStatusUpdate', (status) => {
+        if (status.didJustFinish && nativeSpeechRunning) {
+          void nowPlayingAnchor
+            ?.seekTo(0)
+            .then(() => nowPlayingAnchor?.play())
+            .catch(() => {});
+        }
+      });
+    }
+    if (nowPlayingAnchor.currentTime >= SILENCE_SECONDS - 1) {
+      try {
+        await nowPlayingAnchor.seekTo(0);
+      } catch {
+        // ignore
+      }
+    }
+    nowPlayingAnchor.setActiveForLockScreen(true, metadata, {
+      // 锚点只是一块静音底噪，时长没有意义：按直播流上报，锁屏 / 灵动岛
+      // 就不画进度条和拖动条，只保留标题与播放控制。
+      isLiveStream: true,
+    });
+    anchorObservedPlaying = false;
+    anchorPausedByLock = false;
+    nowPlayingAnchor.play();
+    if (!anchorWatch) {
+      anchorWatch = setInterval(() => {
+        const anchor = nowPlayingAnchor;
+        if (!anchor || !nativeSpeechRunning) return;
+        if (anchor.playing) {
+          anchorObservedPlaying = true;
+          if (anchorPausedByLock) {
+            anchorPausedByLock = false;
+            void Speech.resume().catch(() => {});
+          }
+          return;
+        }
+        if (anchorObservedPlaying && !anchorPausedByLock) {
+          anchorPausedByLock = true;
+          void Speech.pause().catch(() => {});
+        }
+      }, 250);
+    }
+  } catch {
+    // lock screen anchor is best-effort
+  }
+}
+
+function stopLockScreenAnchor(): void {
+  if (anchorWatch) {
+    clearInterval(anchorWatch);
+    anchorWatch = null;
+  }
+  anchorObservedPlaying = false;
+  anchorPausedByLock = false;
+  if (!nowPlayingAnchor) return;
+  try {
+    nowPlayingAnchor.pause();
+  } catch {
+    // ignore
+  }
+  try {
+    nowPlayingAnchor.setActiveForLockScreen(false);
+  } catch {
+    // ignore
+  }
+}
 
 export interface SpeechLockScreenMetadata {
   title?: string;
@@ -523,6 +678,7 @@ async function playFile(
   } catch {
     // best-effort
   }
+  stopLockScreenAnchor();
   if (!player) {
     // keepAudioSessionActive：一条读完/暂停后不要让 expo-audio 把会话关掉，
     // 否则紧接着的原生 TTS 下一段会在后台被切走。
@@ -786,6 +942,10 @@ export async function speak(
           ? settings.speech_zh_voice
           : opts?.voiceId ??
             (settings.provider === 'webspeech' ? settings.speech_voice : undefined);
+      if (opts?.lockScreenMetadata) {
+        await startLockScreenAnchor(opts.lockScreenMetadata);
+      }
+      if (token !== speakToken) return;
       try {
         await speakWithNative(
           seg.text,
@@ -813,6 +973,7 @@ export async function speak(
 
 export async function stopSpeaking(): Promise<void> {
   speakToken += 1;
+  stopLockScreenAnchor();
   if (player) {
     player.pause();
     if (lockScreenActive) {
