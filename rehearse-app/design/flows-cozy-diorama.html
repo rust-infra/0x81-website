@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>职演 Rehearse · 关键流程概念稿 · Cozy Diorama</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F7F3EA;--card:#FFFDF8;--ink:#1F1B17;--ink2:#5F574D;--ink3:#6B6052;--line:#ECE4D7;
+  --terra:#D9573F;--terra-deep:#A93928;--terra-soft:#FBE7DC;--amber:#E29A42;--amber-deep:#8F5716;--amber-soft:#FAEFDB;
+  --sky:#6FA9D6;--sky-deep:#35688F;--sky-soft:#E7F2FB;--sage:#7FA88B;--sage-deep:#45693F;--sage-soft:#E9F1E5;
+  --violet:#9A8BCB;--violet-deep:#5D4D97;--violet-soft:#EFEBFA;--black:#1D1B19;--cream:#FFF9EF;
+  --font:"Nunito","SF Pro Rounded","Arial Rounded MT Bold","Yuanti SC","Hiragino Maru Gothic ProN","Noto Sans SC","PingFang SC",sans-serif;
+  --shadow:0 18px 38px rgba(92,60,28,.12),0 2px 6px rgba(92,60,28,.05);
+}
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{font-family:var(--font);color:var(--ink);background:radial-gradient(980px 460px at 8% -8%,rgba(255,208,158,.58),transparent 64%),radial-gradient(900px 430px at 96% 1%,rgba(186,222,246,.58),transparent 64%),#F2ECE1;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E")}
+.board{position:relative;max-width:1180px;margin:0 auto;padding:28px 18px 60px}
+.kicker,.kicker-kw{font-size:10.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)}
+.kicker{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(255,253,248,.8);border:1px solid rgba(120,90,55,.14);box-shadow:0 4px 14px rgba(94,63,30,.06)}
+.kicker b{width:7px;height:7px;border-radius:50%;background:var(--terra);box-shadow:0 0 0 4px rgba(217,87,63,.15)}
+.kicker-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.board h1{margin:18px 0 10px;max-width:760px;font-size:clamp(29px,4.6vw,42px);line-height:1.18;font-weight:900;letter-spacing:-.01em}
+.board h1 .hl{color:var(--terra-deep);background:linear-gradient(transparent 68%,rgba(246,201,180,.82) 68%);padding:0 .05em;border-radius:4px}
+.lede{max-width:760px;margin:0;font-size:13px;line-height:1.75;color:var(--ink2);font-weight:600}
+.tags{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
+.tags span{padding:6px 11px;border-radius:999px;background:rgba(255,253,248,.72);border:1px solid rgba(120,90,55,.12);font-size:10.5px;font-weight:700;color:var(--ink2)}
+.gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 16px;margin-top:30px;justify-items:center}
+.phone-col{width:100%;max-width:300px}
+.phone-wrap{position:relative;width:100%;aspect-ratio:397/834}
+.phone-frame{position:absolute;inset:0;border-radius:60px;padding:10px;background:linear-gradient(145deg,#302c27,#151412 48%,#24211d);box-shadow:0 30px 60px rgba(73,45,20,.24),0 8px 18px rgba(73,45,20,.16),inset 0 1px 1px rgba(255,255,255,.22)}
+.screen{position:relative;width:100%;height:100%;border-radius:50px;overflow:hidden;background:var(--paper);padding:0 0 12px;isolation:isolate}
+.screen::after{content:"";position:absolute;inset:0;z-index:30;pointer-events:none;border-radius:50px;background:linear-gradient(118deg,rgba(255,255,255,.13),rgba(255,255,255,0) 24%)}
+.status{position:relative;z-index:8;height:40px;padding:12px 20px 0;display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:var(--ink)}
+.island{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:90px;height:24px;border-radius:999px;background:#161513;z-index:12}
+.sig{display:flex;align-items:center;gap:3px}.sig i{display:block;width:3px;height:5px;background:var(--ink);border-radius:2px}.sig i:nth-child(2){height:7px}.sig i:nth-child(3){height:9px}.sig i:nth-child(4){height:11px}
+.battery{width:21px;height:10px;border:1px solid rgba(31,27,23,.55);border-radius:3px;position:relative}.battery::before{content:"";position:absolute;inset:1.5px;width:13px;background:var(--ink);border-radius:1px}.battery::after{content:"";position:absolute;right:-4px;top:3px;width:2px;height:4px;background:var(--ink);border-radius:2px}
+.body-scroll{position:relative;z-index:2;height:calc(100% - 40px);overflow:hidden;padding:0 13px 90px}
+.nav{display:flex;align-items:center;gap:8px;padding:2px 1px 10px;min-height:44px}
+.back,.round{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(255,253,248,.82);border:1px solid rgba(122,91,55,.12);color:var(--ink2);flex:none;font-size:18px;line-height:1}
+.nav-title{font-size:15px;font-weight:900;line-height:1.2;flex:1;min-width:0}
+.nav-right{font-size:11px;font-weight:800;color:var(--ink3);white-space:nowrap}
+.card{background:var(--card);border:1px solid rgba(122,91,55,.10);border-radius:22px;padding:12px;margin-bottom:10px;box-shadow:var(--shadow)}
+.card.tight{padding:10px}
+.eyebrow{font-size:8.5px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3)}
+.title{font-size:16px;line-height:1.25;font-weight:900;color:var(--ink)}
+.subtitle{font-size:11px;line-height:1.55;color:var(--ink2);font-weight:600;margin-top:3px}
+.section{display:flex;align-items:center;gap:7px;margin:12px 1px 7px}
+.section h3{margin:0;font-size:11.5px;font-weight:900;white-space:nowrap}
+.section i{flex:1;height:1px;background:var(--line)}
+.section small{font-size:8.5px;font-weight:800;color:var(--ink3);white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;background:#F6F0E5;color:var(--ink2);font-size:10px;font-weight:800;white-space:nowrap}
+.pill.red{background:var(--terra-soft);color:var(--terra-deep)}.pill.blue{background:var(--sky-soft);color:var(--sky-deep)}.pill.green{background:var(--sage-soft);color:var(--sage-deep)}.pill.amber{background:var(--amber-soft);color:var(--amber-deep)}.pill.violet{background:var(--violet-soft);color:var(--violet-deep)}
+.cta{height:44px;border-radius:999px;background:var(--black);color:var(--cream);display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:900;box-shadow:0 8px 18px rgba(29,27,25,.2)}
+.cta.soft{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.cta small{font-size:9px;opacity:.72}
+.row{display:flex;align-items:center;gap:9px;padding:9px 0}
+.row+.row{border-top:1px solid var(--line)}
+.ico{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:none;font-size:15px}
+.ico.red{background:var(--terra-soft);color:var(--terra-deep)}.ico.blue{background:var(--sky-soft);color:var(--sky-deep)}.ico.green{background:var(--sage-soft);color:var(--sage-deep)}.ico.amber{background:var(--amber-soft);color:var(--amber-deep)}.ico.violet{background:var(--violet-soft);color:var(--violet-deep)}
+.row-body{flex:1;min-width:0}.row-title{font-size:12px;font-weight:900;line-height:1.3;display:flex;align-items:center;gap:5px;flex-wrap:wrap}.row-desc{font-size:10px;line-height:1.45;color:var(--ink2);font-weight:600;margin-top:2px}.row-meta{font-size:9.5px;color:var(--ink3);font-weight:700;margin-top:2px}
+.chevron{color:var(--ink3);font-size:13px;font-weight:800}
+.seg{display:flex;gap:3px;padding:3px;border-radius:11px;background:#F6F0E5}
+.seg span{flex:1;text-align:center;min-height:30px;padding:7px 2px;border-radius:9px;font-size:10px;font-weight:800;color:var(--ink3)}
+.seg span.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.notice{padding:10px 11px;border-radius:14px;background:var(--amber-soft);border:1px solid rgba(226,154,66,.28);display:flex;gap:8px;align-items:flex-start;margin-bottom:10px}
+.notice b{font-size:10.5px;color:var(--amber-deep);line-height:1.4;font-weight:900}.notice p{margin:2px 0 0;font-size:10px;line-height:1.5;color:var(--ink2);font-weight:600}
+.notice .delete{margin-left:auto;border:1px solid var(--amber);color:var(--amber-deep);border-radius:999px;padding:6px 10px;font-size:9.5px;font-weight:900;white-space:nowrap}
+.mini-art{height:92px;border-radius:18px;overflow:hidden;position:relative;background:linear-gradient(160deg,#FFF2DD,#F2D9B5);margin-bottom:10px}
+.mini-art svg{width:100%;height:100%;display:block}.mini-art .tag{position:absolute;left:9px;top:8px;background:rgba(255,253,248,.88);border:1px solid rgba(255,255,255,.7);border-radius:999px;padding:4px 9px;font-size:10px;font-weight:900;box-shadow:0 4px 12px rgba(92,60,28,.14)}
+.stage{height:160px;border-radius:20px;background:linear-gradient(180deg,#FFF5E6,#F2E4CC);border:1px solid rgba(122,91,55,.10);display:grid;place-items:center;position:relative;margin-bottom:10px;overflow:hidden}
+.avatar{width:104px;height:104px;border-radius:50%;background:rgba(255,253,248,.7);border:1px solid rgba(122,91,55,.12);display:grid;place-items:center}
+.avatar svg{width:68px;height:68px}
+.state-label{position:absolute;bottom:10px;font-size:10.5px;color:var(--ink2);font-weight:800;letter-spacing:.05em}
+.micmini{position:absolute;right:11px;bottom:9px;width:32px;height:32px;border-radius:50%;background:rgba(255,253,248,.85);border:1px solid rgba(122,91,55,.12);display:grid;place-items:center;color:var(--terra-deep);font-size:15px}
+.bubble{background:rgba(255,253,248,.92);border:1px solid rgba(122,91,55,.10);border-radius:18px;padding:10px 11px;margin-bottom:8px}
+.bubble .who{font-size:10px;font-weight:900;color:var(--terra-deep);margin-bottom:3px}
+.bubble .text{font-size:11.5px;line-height:1.52;font-weight:600;color:var(--ink)}
+.bubble .trans{font-size:10px;line-height:1.45;color:var(--ink2);font-weight:600;margin-top:4px}
+.feedback{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}
+.feedback .head{font-size:10px;font-weight:900;color:var(--sage-deep);letter-spacing:.06em}
+.strike{font-size:10px;color:var(--ink3);text-decoration:line-through;margin-top:4px}.fix{font-size:11px;font-weight:800;color:var(--sage-deep);margin-top:2px}.why{font-size:10px;color:var(--ink2);line-height:1.45;margin-top:3px}
+.typing{min-height:38px;border-radius:14px;background:rgba(255,253,248,.9);border:1px solid rgba(122,91,55,.12);padding:9px 10px;font-size:11px;color:var(--ink2);font-weight:600;display:flex;align-items:center}
+.caret{display:inline-block;width:1.5px;height:12px;background:var(--terra);margin-left:2px;animation:blink 1s step-end infinite}@keyframes blink{50%{opacity:0}}
+.controls{position:absolute;left:13px;right:13px;bottom:52px;z-index:10;height:56px;border-radius:999px;background:rgba(255,253,248,.96);border:1px solid rgba(122,91,55,.12);box-shadow:0 12px 28px rgba(74,45,20,.18);display:flex;align-items:center;justify-content:space-around;padding:5px}
+.cbtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2);font-size:16px}.cbtn.main{width:46px;height:46px;background:var(--terra);color:var(--cream);border-color:var(--terra);box-shadow:0 8px 18px rgba(190,69,47,.28)}
+.tabbar{position:absolute;left:13px;right:13px;bottom:18px;z-index:11;height:34px;border-radius:999px;background:rgba(255,253,248,.97);border:1px solid rgba(122,91,55,.12);box-shadow:0 8px 22px rgba(74,45,20,.16);display:flex;align-items:center;justify-content:space-around;padding:3px;font-size:9px;font-weight:800;color:var(--ink3)}
+.tabbar .on{background:var(--black);color:var(--cream);border-radius:999px;padding:5px 12px}
+.home-indicator{position:absolute;z-index:12;left:50%;bottom:6px;transform:translateX(-50%);width:100px;height:4px;border-radius:99px;background:rgba(29,27,25,.28)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:10px}
+.stat{background:var(--card);border:1px solid rgba(122,91,55,.10);border-radius:17px;padding:9px 6px;text-align:center;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:19px;font-weight:900;line-height:1.1}.stat span{font-size:9.5px;color:var(--ink3);font-weight:800}
+.note-card{border-radius:18px;padding:11px;margin-bottom:8px;background:var(--card);border:1px solid rgba(122,91,55,.10)}
+.note-card.good{background:var(--sage-soft)}.note-card.improve{background:var(--amber-soft)}.note-card.phrase{background:var(--violet-soft)}
+.note-card h4{margin:0 0 5px;font-size:11px;font-weight:900;display:flex;align-items:center;gap:5px}.note-card li,.note-card p{font-size:10px;line-height:1.5;color:var(--ink2);font-weight:600}.note-card ul{margin:0;padding-left:14px}
+.stamp{position:absolute;right:10px;top:9px;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--terra);color:var(--terra-deep);display:grid;place-items:center;transform:rotate(-9deg);font-size:8px;font-weight:900;line-height:1.1;text-align:center;opacity:.85}
+.journal-card{position:relative;border-radius:18px;padding:10px;margin-bottom:8px;min-height:76px;background:#FFEFE2;border:1px solid rgba(122,91,55,.10)}
+.journal-card.blue{background:#EAF4FC}.journal-card.green{background:#EAF2E6}
+.journal-card .date{font-size:9.5px;font-weight:900;letter-spacing:.07em;color:var(--ink3)}.journal-card .t{font-size:12px;font-weight:900;margin-top:3px;padding-right:42px}.journal-card .m{font-size:10px;color:var(--ink2);font-weight:700;margin-top:3px}
+.source-card{display:flex;align-items:center;gap:9px;border-radius:17px;padding:10px;background:var(--card);border:1px solid rgba(122,91,55,.10);margin-bottom:8px;box-shadow:var(--shadow)}
+.source-card .copy{margin-left:auto;font-size:9.5px;font-weight:900;color:var(--terra-deep);background:var(--terra-soft);padding:6px 9px;border-radius:999px}
+.accordion{border-radius:16px;border:1px solid var(--line);background:var(--card);margin-bottom:7px;overflow:hidden}
+.accordion .ah{display:flex;align-items:center;min-height:34px;padding:9px 10px;font-size:11px;font-weight:900}.accordion .ah small{margin-left:auto;color:var(--ink3);font-size:9.5px}.accordion .ab{padding:0 10px 9px;font-size:10px;line-height:1.6;color:var(--ink2);font-weight:600;border-top:1px solid var(--line);padding-top:8px}.hit{background:var(--amber-soft);color:var(--amber-deep);border-radius:3px;padding:0 2px;font-weight:800}
+.settings-card .row{padding:10px 0}.settings-card .row+.row{border-top:1px solid var(--line)}
+.switch{margin-left:auto;width:34px;height:20px;border-radius:99px;background:#DDD1BF;position:relative}.switch::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18)}.switch.on{background:var(--terra)}.switch.on::after{left:16px}
+.pay-card{background:linear-gradient(160deg,#FFF4E8,#F9E3D7);border:1px solid rgba(190,69,47,.25);border-radius:22px;padding:13px;position:relative;overflow:hidden}
+.pay-card .crown{width:32px;height:32px;border-radius:12px;background:var(--terra);color:var(--cream);display:grid;place-items:center;font-size:15px;margin-bottom:8px}
+.pay-card ul{padding-left:15px;margin:7px 0 11px}.pay-card li{font-size:10.5px;line-height:1.6;color:var(--ink2);font-weight:700}
+.cap{display:flex;gap:9px;padding:10px 3px 0;align-items:flex-start}.cap .key{flex:none;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--cream);display:grid;place-items:center;font-size:9px;font-weight:900;margin-top:2px}.cap b{font-size:12px;font-weight:900;display:block;line-height:1.3}.cap span{display:block;margin-top:3px;font-size:9.6px;line-height:1.55;color:var(--ink3);font-weight:600}
+.principles{margin-top:36px}.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}.pbox{background:rgba(255,253,248,.8);border:1px solid rgba(122,91,55,.12);border-radius:22px;padding:15px}.pbox b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:9px;background:var(--terra-soft);color:var(--terra-deep);font-size:9px}.pbox h4{font-size:12px;margin:9px 0 5px;font-weight:900}.pbox p{font-size:10px;line-height:1.65;color:var(--ink2);font-weight:600;margin:0}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.dark-preview{--paper:#171411;--card:#231F1A;--ink:#F2EADD;--ink2:#C4B8A7;--ink3:#9D907E;--line:#3A332A;--cream:#FFF9EF;--terra:#EE7A61;--terra-deep:#F39A84;--terra-soft:rgba(238,122,97,.18);--amber:#EAB05F;--amber-deep:#F0BF7D;--amber-soft:rgba(234,176,95,.16);--sky-deep:#A5D0F0;--sky-soft:rgba(138,188,229,.15);--sage-deep:#A8CEB3;--sage-soft:rgba(147,188,160,.15);--violet-deep:#C5BAEB;--violet-soft:rgba(180,166,224,.16);--black:#F2EADD;--shadow:0 18px 38px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.12)}
+.dark-preview .status,.dark-preview .sig i,.dark-preview .battery::before,.dark-preview .battery::after{color:var(--ink)}
+.dark-preview .nav-title{color:var(--ink)}
+.dark-preview .eyebrow,.dark-preview .section small,.dark-preview .row-meta,.dark-preview .stat span{color:var(--ink3)}
+.dark-preview .note-card.good{background:rgba(147,188,160,.15)}
+.dark-preview .note-card.improve{background:rgba(234,176,95,.16)}
+.dark-preview .note-card.phrase{background:rgba(180,166,224,.16)}
+.dark-preview .note-card li,.dark-preview .note-card p{color:var(--ink2)}
+.dark-preview .cap{color:var(--ink2)}
+.dark-preview .back,.dark-preview .round{background:rgba(35,31,26,.86);border-color:rgba(255,244,230,.1);color:var(--ink2)}
+.dark-preview .bubble{background:rgba(35,31,26,.92);border-color:rgba(255,244,230,.08)}
+.dark-preview .stage,.dark-preview .typing,.dark-preview .controls,.dark-preview .tabbar{background:linear-gradient(180deg,#31261B,#241C15);border-color:rgba(255,244,230,.08)}
+.dark-preview .controls{background:rgba(35,31,26,.96)}
+.dark-preview .tabbar{background:rgba(35,31,26,.97)}
+.dark-preview .source-card,.dark-preview .card,.dark-preview .stat,.dark-preview .note-card{background:var(--card);border-color:rgba(255,244,230,.08)}
+.dark-preview .pill{background:rgba(255,244,230,.08);color:var(--ink2)}
+.dark-preview .cta{background:var(--black);color:#1B1713}
+.dark-preview .seg{background:rgba(255,244,230,.07)}
+.dark-preview .home-indicator{background:rgba(242,234,221,.3)}
+@media(max-width:980px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.gallery{grid-template-columns:1fr}.phone-col{max-width:340px}.pgrid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="kicker-row"><div class="kicker"><b></b>职演 REHEARSE · FLOW CONCEPT 02</div><div class="kicker-kw">COZY DIORAMA · 8 SCREENS</div></div>
+  <h1>关键流程，也放进同一间<br><span class="hl">温暖的小排练室</span>。</h1>
+  <p class="lede">延续首页的暖色微缩 3D、圆润纸感卡片、票根/印章与柔和动效，把场景详情、实时演练、复盘、材料、历史、设置和额度页串成同一套体验。信息骨架和操作顺序保持不变，只重做视觉与情绪表达。</p>
+  <div class="tags"><span>微缩排练室场景</span><span>票根 / 印章 / 手账</span><span>浅色 + 深色同源</span><span>不制造愧疚感</span><span>保留全部原操作</span></div>
+
+  <section class="gallery">
+    <!-- 0A 深色会话 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen dark-preview">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll" style="padding-bottom:105px">
+        <div class="nav"><span class="nav-title">技术方案讨论 · English (US)</span><span class="nav-right">结束</span></div>
+        <div class="stage"><div class="avatar"><svg viewBox="0 0 100 100"><circle cx="50" cy="40" r="23" fill="none" stroke="#E9E1D6" stroke-width="2.4"/><path d="M27 91c3-22 40-22 46 0" fill="none" stroke="#E9E1D6" stroke-width="2.4" stroke-linecap="round"/><path d="M40 38h4M56 38h4" stroke="#EE7A61" stroke-width="2.4" stroke-linecap="round"/><path d="M44 50c4 3 8 3 12 0" stroke="#E9E1D6" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="50" cy="40" r="31" fill="none" stroke="#EE7A61" stroke-width="2" opacity=".55"/></svg></div><span class="state-label" style="color:#C4B8A7">正在听</span><span class="micmini">🎙</span></div>
+        <div style="font-size:10px;font-weight:800;color:#F39A84">Daniel · Staff Engineer · 第 1 / 12 轮</div>
+        <div class="bubble"><div class="who">教练 · 刚才的话</div><div class="text">So you said you led the migration. What was the hardest call you had to make, and what did you give up?</div><div class="trans">你说你主导了迁移。最难的决定是什么？放弃了什么？</div></div>
+        <div class="bubble"><div class="who">你的这句 · 逐轮反馈</div><div class="text">We had two options, um, we could e|</div><div class="feedback"><div class="head">更自然的说法 · 2 处</div><div class="strike">we could either do a big bang release</div><div class="fix">we could roll back quickly with a staged release</div><div class="why">先说可回滚，再解释策略；更贴合对方追问的重点。</div></div></div>
+        <div class="typing">We had two options, um<span class="caret"></span></div>
+      </div>
+      <div class="controls"><span class="cbtn">⌨</span><span class="cbtn main">🎙</span><span class="cbtn">☰</span></div><div class="tabbar"><span class="on">演练</span><span>同传</span><span>历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">D1</span><div><b>深色 · 会话</b><span>暖暗色不是冷灰；朱砂、琥珀、鼠尾草都降低亮度但保留语义，反馈贴在用户消息内部的结构不变。</span></div></div>
+
+    <!-- 0B 深色复盘 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen dark-preview">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll">
+        <div class="nav"><span class="back">‹</span><span class="nav-title">这次的复盘卡</span><span class="nav-right">已存进手账</span></div>
+        <div class="stats"><div class="stat"><b>8</b><span>轮次</span></div><div class="stat"><b>6</b><span>纠错</span></div><div class="stat"><b>11</b><span>分钟</span></div></div>
+        <div class="note-card good"><h4>● 做得好的</h4><ul><li>信息完整——影响面、当前进展、ETA 都交代了</li><li>能主动说出下一步，不用对方追问</li></ul></div>
+        <div class="note-card improve"><h4>● 待改进</h4><ul><li>过去式不稳定：finished 说成 finish，出现 4 次</li><li>被质疑时先解释再给结论，绕了两句才回到重点</li></ul></div>
+        <div class="note-card phrase"><h4>● 推荐句型</h4><p>The trade-off was downtime versus risk. We took the slower path.</p></div>
+      </div>
+      <div class="tabbar"><span class="on">演练</span><span>同传</span><span>历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">D2</span><div><b>深色 · 复盘</b><span>纸色卡改为深暖纸与低饱和语义色，统计仍像票根，改进内容仍具体可数。</span></div></div>
+
+    <!-- 1 场景详情 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll">
+        <div class="nav"><span class="back">‹</span><span class="nav-title">技术方案讨论</span><span class="nav-right">场景详情</span></div>
+        <div class="mini-art">
+          <svg viewBox="0 0 300 100" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="a1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE8C8"/><stop offset="1" stop-color="#F5D5AC"/></linearGradient></defs><rect width="300" height="100" fill="url(#a1)"/><rect x="120" y="18" width="110" height="62" rx="12" fill="#FFF9EC"/><path d="M150 32h54M150 43h42M150 54h48" stroke="#DF8A6B" stroke-width="3" stroke-linecap="round"/><circle cx="84" cy="61" r="25" fill="#F2BD94"/><path d="M73 76c2-9 20-9 22 0" stroke="#9C6544" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M76 55c4-5 12-5 16 0" stroke="#9C6544" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="80" cy="61" r="1.5" fill="#5B3B29"/><circle cx="88" cy="61" r="1.5" fill="#5B3B29"/><path d="M247 76v-22M237 76h20M248 54c-8 2-8 12 0 14" stroke="#A66B43" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+          <span class="tag">汇报与答辩</span>
+        </div>
+        <div class="card tight"><div class="row"><span class="ico blue">◉</span><div class="row-body"><div class="row-title">Daniel <span class="pill blue">Staff Engineer</span></div><div class="row-desc">英语 · 说话直接，会质疑技术选型</div></div></div></div>
+        <div class="section"><h3>演练语言</h3><i></i><small>决定对方说什么</small></div>
+        <div class="seg"><span class="on">中文</span><span>English (US)</span><span>English (UK)</span><span>中文口音</span></div>
+        <p class="subtitle" style="margin-top:8px">语言决定 AI 说什么、识别你什么话，以及纠错维度。中文纠表达策略，英文纠语言正确性。</p>
+        <div class="section"><h3>练习重点</h3><i></i><small>3 项</small></div>
+        <div class="card"><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill blue">讲清 trade-off</span><span class="pill amber">被质疑时回应</span><span class="pill green">用数据支撑结论</span></div></div>
+        <div class="section"><h3>上下文材料</h3><i></i></div>
+        <div class="card tight"><div class="row"><span class="ico violet">▤</span><div class="row-body"><div class="row-title">简历 + 目标职位</div><div class="row-desc">字节跳动 · 后端开发（已生成档案）</div></div><span class="pill green">已就绪</span></div></div>
+        <div class="notice"><b>ⓘ</b><div><b>约 12 轮 · 10–15 分钟</b><p>戴耳机体验更好。对话只保存在这台设备上。</p></div></div>
+      </div>
+      <div class="tabbar"><span class="on">演练</span><span>同传</span><span>历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">1</span><div><b>场景详情 · 准备登台</b><span>原页面的语言、重点、材料、时长全部保留；把抽象表单换成一张小小的排练桌，主行动仍是一颗黑胶囊。</span></div></div>
+
+    <!-- 2 会话 倾听 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll" style="padding-bottom:105px">
+        <div class="nav"><span class="nav-title">技术方案讨论 · English (US)</span><span class="nav-right">结束</span></div>
+        <div class="stage"><div class="avatar"><svg viewBox="0 0 100 100"><circle cx="50" cy="40" r="23" fill="none" stroke="#5F574D" stroke-width="2.4"/><path d="M27 91c3-22 40-22 46 0" fill="none" stroke="#5F574D" stroke-width="2.4" stroke-linecap="round"/><path d="M40 38h4M56 38h4" stroke="#D9573F" stroke-width="2.4" stroke-linecap="round"/><path d="M44 50c4 3 8 3 12 0" stroke="#5F574D" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="50" cy="40" r="31" fill="none" stroke="#D9573F" stroke-width="2" opacity=".55"/></svg></div><span class="state-label">正在听</span><span class="micmini">🎙</span></div>
+        <div style="font-size:8.5px;font-weight:800;color:var(--terra-deep)">Daniel · Staff Engineer · 第 1 / 12 轮</div>
+        <div class="bubble"><div class="who">教练 · 刚才的话</div><div class="text">So you said you led the migration. What was the hardest call you had to make, and what did you give up?</div><div class="trans">你说你主导了迁移。最难的决定是什么？放弃了什么？</div></div>
+        <div class="bubble"><div class="who">你的这句 · 逐轮反馈</div><div class="text">We had two options, um, we could e|</div><div class="feedback"><div class="head">更自然的说法 · 2 处</div><div class="strike">we could either do a big bang release</div><div class="fix">we could roll back quickly with a staged release</div><div class="why">先说可回滚，再解释策略；更贴合对方追问的重点。</div></div></div>
+        <div class="card tight"><div class="eyebrow">接下来可以怎么说 / NEXT LINES</div><div class="row" style="padding:6px 0"><span class="ico green">›</span><div class="row-body"><div class="row-desc" style="font-size:9px;color:var(--ink)">Mainly the ability to roll back quickly. With a staged release we always had a safe exit.</div><div class="row-meta">主要是快速回滚的能力——分阶段上线就有安全退路。</div></div></div></div>
+        <div class="typing">We had two options, um<span class="caret"></span></div>
+      </div>
+      <div class="controls"><span class="cbtn">⌨</span><span class="cbtn main">🎙</span><span class="cbtn">☰</span></div><div class="tabbar"><span class="on">演练</span><span>同传</span><span>历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">2</span><div><b>会话 · 倾听与反馈</b><span>原会话状态机、字幕/对照、贴在用户消息里的反馈和“接下来可以怎么说”都保留了，只是换成暖色舞台与纸片式转录。</span></div></div>
+
+    <!-- 3 复盘 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll">
+        <div class="nav"><span class="back">‹</span><span class="nav-title">这次的复盘卡</span><span class="nav-right">已存进手账</span></div>
+        <div class="stats"><div class="stat"><b>8</b><span>轮次</span></div><div class="stat"><b>6</b><span>纠错</span></div><div class="stat"><b>11</b><span>分钟</span></div></div>
+        <div class="note-card good"><h4>● 做得好的</h4><ul><li>信息完整——影响面、当前进展、ETA 都交代了</li><li>能主动说出下一步，不用对方追问</li></ul></div>
+        <div class="note-card improve"><h4>● 待改进</h4><ul><li>过去式不稳定：finished 说成 finish，出现 4 次</li><li>比较选项时缺 either…or，听起来像在罗列</li><li>被质疑时先解释再先给结论，绕了两句才回到重点</li></ul></div>
+        <div class="note-card phrase"><h4>● 推荐句型 <span style="margin-left:auto;color:var(--ink3);font-weight:700">点一下朗读</span></h4><p>The trade-off was downtime versus risk. We took the slower path.</p><p style="margin-top:5px;color:var(--ink3)">取舍是停机风险 versus 风险。我们选了更慢的那条路。</p><p style="margin-top:7px">You're making sure we're on the same page — you're asking about the rollback plan?</p></div>
+        <div class="notice"><b>ⓘ</b><div><b>下次可以换个场景</b><p>已经在这个场景练了 3 次，换一个更接近真实 deadline 的对手。</p></div></div>
+      </div>
+      <div class="tabbar"><span class="on">演练</span><span>同传</span><span>历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">3</span><div><b>复盘 · 可执行的改进卡</b><span>数字做成票根上的手账统计；优点、待改进、推荐句型用不同纸色区分，内容保持原来的具体、可数、可执行。</span></div></div>
+
+    <!-- 4 材料来源 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll">
+        <div class="nav"><span class="back">‹</span><span class="nav-title">添加材料</span></div>
+        <div class="notice"><b>ⓘ</b><div><b>识别结果可能有误，需要你核对</b><p>姓名、时间、数字最容易错，而这些恰恰是面试官会追问的地方。</p></div></div>
+        <div class="section"><h3>这份材料是</h3><i></i></div>
+        <div class="seg"><span class="on">简历</span><span>职位描述</span></div>
+        <div class="section"><h3>从哪儿来</h3><i></i><small>推荐先贴文本</small></div>
+        <div class="source-card"><span class="ico blue">▢</span><div class="row-body"><div class="row-title">粘贴文本 <span class="pill red">推荐</span></div><div class="row-desc">在电脑上复制简历，用微信发给自己，再来粘贴。最快也最准。</div></div><span class="copy">检测到剪贴板</span></div>
+        <div class="source-card"><span class="ico violet">▤</span><div class="row-body"><div class="row-title">选文件</div><div class="row-desc">PDF 或 Word；文字版可直接提取；扫描件建议改用拍照。</div></div><span class="chevron">›</span></div>
+        <div class="source-card"><span class="ico amber">▣</span><div class="row-body"><div class="row-title">拍照</div><div class="row-desc">纸质简历最多 5 张，会发给你配置的视觉模型识别。</div></div><span class="chevron">›</span></div>
+        <div class="notice"><b>🔒</b><div><b>材料会发送给模型服务</b><p>用于识别与提取，服务端不保存原文；图片识别完立即删除。若含手机号、邮箱，建议在下一步删掉。</p></div></div>
+      </div>
+      <div class="tabbar"><span class="on">演练</span><span>同传</span><span>历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">4</span><div><b>材料来源 · 最省摩擦的路径优先</b><span>“粘贴文本 + 推荐”仍排第一；三个入口变成暖色纸片卡，隐私说明保持原样：上传、识别后删除，不自动处理敏感信息。</span></div></div>
+
+    <!-- 5 材料校对 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll" style="padding-bottom:72px">
+        <div class="nav"><span class="back">‹</span><span class="nav-title">核对这份材料</span><span class="nav-right" style="color:var(--terra-deep)">重新识别</span></div>
+        <div class="notice"><b>ⓘ</b><div><b>检测到 2 处疑似敏感信息</b><p>手机号 138****8866 · 邮箱 z***@qq.com</p></div><span class="delete">一键删除</span></div>
+        <p class="subtitle" style="margin:4px 1px 8px">按段落折叠，只展开要改的那段。识别可能有误，请重点核对姓名、时间、数字。</p>
+        <div class="accordion"><div class="ah">个人信息 <small>3 行 ›</small></div></div>
+        <div class="accordion"><div class="ah">工作经历 <small>6 行 ⌃</small></div><div class="ab">某科技有限公司 · 后端开发工程师<br>2024.03 – 2025.02（识别：<span class="hit">2024.08</span>）<br><br>主导支付链路稳定性改造，将 P99 延迟从 820ms 降到 210ms；设计对账系统，日均处理 1.2 亿笔。<br><br>推动灰度发布流程落地，线上事故下降 60%。</div></div>
+        <div class="accordion"><div class="ah">技能 <small>1 行 ›</small></div></div>
+        <div class="accordion"><div class="ah">教育经历 <small>2 行 ›</small></div></div>
+        <div class="card tight"><div class="eyebrow">或直接编辑全文</div><div class="subtitle" style="margin-top:5px">陈默 · 后端开发工程师 · 5 年经验……<br>2024.03 – 2025.02 某科技有限公司……</div><div style="text-align:right;font-size:8px;color:var(--ink3);margin-top:5px">1,284 字</div></div>
+      </div>
+      <div style="position:absolute;left:13px;right:13px;bottom:50px;z-index:10"><div class="cta">确认无误，生成档案</div></div><div class="tabbar"><span class="on">演练</span><span>同传</span><span>历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">5</span><div><b>材料校对 · 流失风险最高的一屏</b><span>折叠段落、敏感信息一键删除和疑似错误高亮都保留；高亮改成暖琥珀色，操作仍由用户点确认，不自动删、不阻断流程。</span></div></div>
+
+    <!-- 6 历史 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll">
+        <div class="nav"><span class="nav-title" style="font-size:18px">演练手账</span><span class="pill">共 7 场</span></div>
+        <div class="section"><h3>本周</h3><i></i><small>3 场</small></div>
+        <div class="journal-card"><span class="stamp">已演<br>DONE</span><div class="date">今天 21:04 · EN</div><div class="t">技术深挖</div><div class="m">8 轮 · 6 处纠错 · 11 分钟</div><div style="font-size:8.5px;color:var(--terra-deep);font-weight:800;margin-top:5px">待改进：过去式不稳定 · 比较选项缺 either…or</div></div>
+        <div class="journal-card blue"><span class="stamp" style="border-color:var(--sky-deep);color:var(--sky-deep)">已演<br>DONE</span><div class="date">前天 20:15 · 中文</div><div class="t">行为面 · STAR 深挖</div><div class="m">10 轮 · 4 处纠错 · 14 分钟</div><div style="font-size:8.5px;color:var(--sky-deep);font-weight:800;margin-top:5px">待改进：量化成果说成“效果不错” · 被追问时绕</div></div>
+        <div class="section"><h3>更早</h3><i></i></div>
+        <div class="journal-card green"><span class="stamp" style="border-color:var(--sage-deep);color:var(--sage-deep)">已演<br>DONE</span><div class="date">9月28日 · 中文</div><div class="t">HR 初筛</div><div class="m">6 轮 · 5 处纠错 · 9 分钟</div></div>
+      </div>
+      <div class="tabbar"><span>演练</span><span>同传</span><span class="on">历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">6</span><div><b>历史 · 一排可回看的演练明信片</b><span>原历史页直接摊出“待改进”的做法非常好；我把它贴到每张手账卡上，让回看一眼就知道上次哪里没做好。</span></div></div>
+
+    <!-- 7 设置 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll">
+        <div class="nav"><span class="nav-title" style="font-size:18px">设置小桌</span></div>
+        <div class="section"><h3>语音</h3><i></i></div>
+        <div class="card tight settings-card"><div class="row"><span class="ico blue">◖</span><div class="row-body"><div class="row-title">朗读语速</div><div class="row-desc">偏慢</div></div><span class="chevron">›</span></div><div class="row"><span class="ico violet">⌁</span><div class="row-body"><div class="row-title">识别引擎</div><div class="row-desc">系统识别（免费，无网络往返）</div></div><span class="chevron">›</span></div><div class="row"><span class="ico amber">🔒</span><div class="row-body"><div class="row-title">仅设备端识别</div><div class="row-desc">更私密，但识别质量下降</div></div><span class="switch"></span></div></div>
+        <div class="section"><h3>演练</h3><i></i></div>
+        <div class="card tight settings-card"><div class="row"><span class="ico green">≡</span><div class="row-body"><div class="row-title">默认反馈模式</div><div class="row-desc">逐轮纠错</div></div><span class="chevron">›</span></div><div class="row"><span class="ico red">◷</span><div class="row-body"><div class="row-title">面试日期</div><div class="row-desc">2026年10月5日 · 用于首页倒计时</div></div><span class="chevron">›</span></div></div>
+        <div class="section"><h3>材料与隐私</h3><i></i></div>
+        <div class="card tight settings-card"><div class="row"><span class="ico violet">▤</span><div class="row-body"><div class="row-title">我的档案</div><div class="row-desc">2 份 · 简历 / 目标职位</div></div><span class="chevron">›</span></div><div class="row"><span class="ico red">⌫</span><div class="row-body"><div class="row-title" style="color:var(--terra-deep)">清除全部本地记录</div><div class="row-desc">演练历史与档案都在本机，不云端同步</div></div><span class="chevron">›</span></div></div>
+      </div>
+      <div class="tabbar"><span>演练</span><span>同传</span><span>历史</span><span class="on">设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">7</span><div><b>设置 · 桌面上的小工具盘</b><span>设置项结构与原页面一致；不同分组用柔和的图标色与圆角卡片区分，不再是一片冷灰列表。</span></div></div>
+
+    <!-- 8 额度 -->
+    <div class="phone-col"><div class="phone-wrap"><div class="phone-frame"><div class="screen">
+      <div class="status"><span>9:41</span><span class="island"></span><span><span class="sig"><i></i><i></i><i></i><i></i></span> <span class="battery"></span></span></div>
+      <div class="body-scroll">
+        <div class="nav"><span class="back">‹</span><span class="nav-title">今天的场次用完了</span></div>
+        <div class="mini-art" style="height:110px;margin-top:10px">
+          <svg viewBox="0 0 300 110" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="a8" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF0DE"/><stop offset="1" stop-color="#EAD9C1"/></linearGradient></defs><rect width="300" height="110" fill="url(#a8)"/><rect x="90" y="20" width="120" height="72" rx="15" fill="#FFF9EC" stroke="#E6CFAA" stroke-width="2"/><circle cx="150" cy="55" r="22" fill="#FBE7DC"/><path d="M150 42v14l9 6" stroke="#D9573F" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M112 81h76" stroke="#E4B98F" stroke-width="3" stroke-linecap="round"/></svg>
+          <span class="tag">明天 0 点重置</span>
+        </div>
+        <p class="subtitle" style="text-align:center;margin:2px 0 16px;font-size:10px">免费版每天 3 场；今天已经练了 3 场，明天再来。</p>
+        <div class="pay-card"><div class="crown">✦</div><div class="title" style="font-size:13px">职演 Plus <span class="pill red">推荐</span></div><ul><li>不限场次</li><li>上传简历和 JD，针对你的岗位练</li><li>复盘报告导出</li><li>自定义场景不限数量</li></ul><div class="cta">了解详情</div></div>
+        <p class="subtitle" style="text-align:center;margin-top:14px;font-size:8.8px">免费版永远保留：预置场景 · 逐轮纠错 · 复盘</p>
+      </div>
+      <div class="tabbar"><span class="on">演练</span><span>同传</span><span>历史</span><span>设置</span></div><div class="home-indicator"></div>
+    </div></div></div></div>
+    <div class="cap"><span class="key">8</span><div><b>额度 · 温和说明，不施压</b><span>原逻辑“付费墙放在材料导入而不是次数”保留了：这里先说清明天重置与免费版保留什么，再看 Plus 权益，避免被背叛感。</span></div></div>
+  </section>
+
+  <section class="principles">
+    <span class="kicker-kw">DESIGN CONTINUITY</span>
+    <div class="pgrid">
+      <div class="pbox"><b>01</b><h4>小场景替代抽象页面</h4><p>每张关键页都用一张微缩桌面场景做情绪锚点：准备台、倾听舞台、复盘卡、材料桌、额度沙漏。</p></div>
+      <div class="pbox"><b>02</b><h4>纸感卡与印章承载信息</h4><p>票根统计、已演印章、手账明信片、折叠材料纸，让“练过的内容”像能被收藏的物件。</p></div>
+      <div class="pbox"><b>03</b><h4>保留原流程与文案立场</h4><p>语言维度、贴在消息里的反馈、敏感信息不自动删除、历史直接摊出待改进、免费版保留清单全部延续。</p></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>
