@@ -104,6 +104,40 @@ export function splitEpisodeTitle(title: string): {
   return { title: main, subtitle };
 }
 
+export interface PodcastNowPlayingMetadata {
+  title: string;
+  artist: string;
+  albumTitle: string;
+}
+
+/**
+ * 锁屏 / 通知栏展示的播客信息。标题去掉末尾的中文译名（锁屏空间有限，
+ * 中文译名在播放页另起一行），副标题用课程信息而不是把整句长标题塞进去。
+ */
+export function podcastNowPlayingMetadata(
+  episode: PodcastEpisode
+): PodcastNowPlayingMetadata {
+  const parts = splitEpisodeTitle(episode.title);
+  return {
+    title: parts.title || episode.title,
+    artist: episode.coachName || 'Coach',
+    albumTitle: `Lesson ${episode.lessonNumber} · ${episode.lessonTitle}`,
+  };
+}
+
+/** expo-video 的 Now Playing 只接受 title / artist / artwork，把课程信息拼进 artist。 */
+export function podcastVideoMetadata(metadata: PodcastNowPlayingMetadata): {
+  title: string;
+  artist: string;
+} {
+  return {
+    title: metadata.title,
+    artist: metadata.albumTitle
+      ? `${metadata.artist} · ${metadata.albumTitle}`
+      : metadata.artist,
+  };
+}
+
 export function buildPodcastEpisodes(deck?: string): PodcastEpisode[] {
   return ENGLISH_LESSONS.filter((lesson) => !deck || lesson.deck === deck)
     .flatMap((lesson) =>

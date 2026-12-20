@@ -5,6 +5,8 @@ import {
   createPodcastPlayer,
   episodeMinutes,
   estimateWordRange,
+  podcastNowPlayingMetadata,
+  podcastVideoMetadata,
   splitEpisodeTitle,
   type PodcastEpisode,
 } from './podcast';
@@ -359,6 +361,26 @@ test('podcast: 按播放进度估算当前单词', () => {
     length: 9,
   });
   assert.equal(estimateWordRange('   ', 0.5), null);
+});
+
+test('podcast: 锁屏元数据去掉标题里的中文译名并带上课程信息', () => {
+  const ep = {
+    ...episode('e1', ['A']),
+    title: 'Dialogue 1: New Colleague Introduction(新同事入职介绍)',
+    lessonTitle: 'First Day',
+    lessonNumber: 3,
+    coachName: 'Emma',
+  };
+  const metadata = podcastNowPlayingMetadata(ep);
+  assert.deepEqual(metadata, {
+    title: 'Dialogue 1: New Colleague Introduction',
+    artist: 'Emma',
+    albumTitle: 'Lesson 3 · First Day',
+  });
+  assert.deepEqual(podcastVideoMetadata(metadata), {
+    title: 'Dialogue 1: New Colleague Introduction',
+    artist: 'Emma · Lesson 3 · First Day',
+  });
 });
 
 test('podcast: 标题里的中文译名拆成副标题', () => {

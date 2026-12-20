@@ -355,6 +355,9 @@ function speakNativeAndWait(
         language,
         rate,
         voice: voiceId,
+        // 让 AVSpeechSynthesizer 使用应用自己配置好的 playback 会话（见
+        // applyPlaybackAudioMode），否则它会自建会话，锁屏/后台时被系统停掉。
+        useApplicationAudioSession: true,
         onBoundary,
         onDone: finish,
         onStopped: finish,
@@ -464,12 +467,21 @@ async function speakWithNative(
 }
 
 let player: import('expo-audio').AudioPlayer | null = null;
+let lockScreenActive = false;
 let currentWebAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
 
+export interface SpeechLockScreenMetadata {
+  title?: string;
+  artist?: string;
+  albumTitle?: string;
+  artworkUrl?: string;
+}
+
 // iOS 上 expo-speech 不配置 AVAudioSession：app 未设置时默认是 soloAmbient
 // 类别，朗读会跟随实体静音拨片（静音时无声）。这里把 audio session 切到
-// playback 类别（playsInSilentMode: true），与播客播放器行为一致。
+// playback 类别（playsInSilentMode: true），并允许后台播放（播客支持锁屏
+// 继续播放）。
 //
 // 注意：**不能只做一次就缓存**。麦克风（STT）会把会话切成 record，缓存的"已设置"
 // 标志就骗了自己 —— 之后每条回复都在 record → playback 的切换窗口里起播，
@@ -478,24 +490,53 @@ let speakToken = 0;
 async function applyPlaybackAudioMode(): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
-    const { setAudioModeAsync } = await import('expo-audio');
+    const { setIsAudioActiveAsync, setAudioModeAsync } = await import('expo-audio');
     await setAudioModeAsync({
       playsInSilentMode: true,
-      shouldPlayInBackground: false,
+      shouldPlayInBackground: true,
       interruptionMode: 'doNotMix',
     });
+    // setAudioModeAsync 只设置类别，不激活会话；后台继续播放要求会话已激活。
+    try {
+      await setIsAudioActiveAsync(true);
+    } catch {
+      // some platforms may not need an explicit activation
+    }
   } catch {
     // audio mode is best-effort
   }
 }
 
-async function playFile(uri: string): Promise<void> {
-  const { createAudioPlayer, setAudioModeAsync } = await import('expo-audio');
-  await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false });
+async function playFile(
+  uri: string,
+  metadata?: SpeechLockScreenMetadata
+): Promise<void> {
+  const { createAudioPlayer, setIsAudioActiveAsync, setAudioModeAsync } =
+    await import('expo-audio');
+  await setAudioModeAsync({
+    playsInSilentMode: true,
+    shouldPlayInBackground: true,
+    interruptionMode: 'doNotMix',
+  });
+  try {
+    await setIsAudioActiveAsync(true);
+  } catch {
+    // best-effort
+  }
   if (!player) {
-    player = createAudioPlayer(uri);
+    // keepAudioSessionActive：一条读完/暂停后不要让 expo-audio 把会话关掉，
+    // 否则紧接着的原生 TTS 下一段会在后台被切走。
+    player = createAudioPlayer(uri, { keepAudioSessionActive: true });
   } else {
     player.replace(uri);
+  }
+  if (Platform.OS !== 'web' && metadata) {
+    try {
+      player.setActiveForLockScreen(true, metadata, { isLiveStream: false });
+      lockScreenActive = true;
+    } catch {
+      // lock screen controls are optional
+    }
   }
   player.play();
   await new Promise<void>((resolve) => {
@@ -537,7 +578,8 @@ async function playBytes(
   bytes: Uint8Array,
   cacheKey: string,
   cacheEnabled: boolean,
-  token: number
+  token: number,
+  metadata?: SpeechLockScreenMetadata
 ): Promise<boolean> {
   if (token !== speakToken) return false;
   if (Platform.OS === 'web') {
@@ -571,7 +613,7 @@ async function playBytes(
       cacheEnabled
     );
     if (token !== speakToken) return false;
-    await playFile(uri);
+    await playFile(uri, metadata);
     return true;
   } catch {
     return false;
@@ -582,7 +624,8 @@ async function speakWithProvider(
   text: string,
   settings: SpeechSettings,
   lang: 'en' | 'zh',
-  token: number
+  token: number,
+  metadata?: SpeechLockScreenMetadata
 ): Promise<boolean> {
   switch (settings.provider) {
     case 'google': {
@@ -610,7 +653,7 @@ async function speakWithProvider(
         for (let i = 0; i < binary.length; i++) {
           bytes[i] = binary.charCodeAt(i);
         }
-        return await playBytes(bytes, `google-${voice}-${text}`, !!settings.cacheEnabled, token);
+        return await playBytes(bytes, `google-${voice}-${text}`, !!settings.cacheEnabled, token, metadata);
       } catch {
         return false;
       }
@@ -639,7 +682,7 @@ async function speakWithProvider(
         );
         if (!res.ok) return false;
         const bytes = new Uint8Array(await res.arrayBuffer());
-        return await playBytes(bytes, `eleven-${voiceId}-${text}`, !!settings.cacheEnabled, token);
+        return await playBytes(bytes, `eleven-${voiceId}-${text}`, !!settings.cacheEnabled, token, metadata);
       } catch {
         return false;
       }
@@ -664,7 +707,7 @@ async function speakWithProvider(
         );
         if (!res.ok) return false;
         const bytes = new Uint8Array(await res.arrayBuffer());
-        return await playBytes(bytes, `aliyun-${settings.aliyunVoice || 'Cherry'}-${text}`, !!settings.cacheEnabled, token);
+        return await playBytes(bytes, `aliyun-${settings.aliyunVoice || 'Cherry'}-${text}`, !!settings.cacheEnabled, token, metadata);
       } catch {
         return false;
       }
@@ -680,6 +723,7 @@ export async function speak(
     language?: string;
     rate?: number;
     voiceId?: string;
+    lockScreenMetadata?: SpeechLockScreenMetadata;
     onBoundary?: (event: { charIndex: number; charLength: number }) => void;
   }
 ): Promise<void> {
@@ -721,7 +765,13 @@ export async function speak(
     cursor += seg.text.length;
     let played = false;
     try {
-      played = await speakWithProvider(seg.text, settings, segLang, token);
+      played = await speakWithProvider(
+        seg.text,
+        settings,
+        segLang,
+        token,
+        opts?.lockScreenMetadata
+      );
     } catch {
       played = false;
     }
@@ -763,6 +813,17 @@ export async function speak(
 
 export async function stopSpeaking(): Promise<void> {
   speakToken += 1;
+  if (player) {
+    player.pause();
+    if (lockScreenActive) {
+      try {
+        player.setActiveForLockScreen(false);
+      } catch {
+        // lock screen controls may already be gone
+      }
+      lockScreenActive = false;
+    }
+  }
   if (Platform.OS === 'web') {
     const w = window as unknown as { speechSynthesis?: { cancel: () => void } };
     w.speechSynthesis?.cancel();
@@ -772,7 +833,6 @@ export async function stopSpeaking(): Promise<void> {
     // 等原生引擎停稳后再让调用者（例如开麦）继续。
     await cancelNativeSpeech();
   }
-  if (player) player.pause();
 }
 
 export async function clearAudioCache(): Promise<number> {

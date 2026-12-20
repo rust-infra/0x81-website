@@ -51,7 +51,14 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "职演需要使用麦克风录下你说的每一轮，才能给出逐轮反馈。"
+          "microphonePermission": "职演需要使用麦克风录下你说的每一轮，才能给出逐轮反馈。",
+          "enableBackgroundPlayback": true
+        }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true
         }
       ],
       "./plugins/withSwift5Podfile",

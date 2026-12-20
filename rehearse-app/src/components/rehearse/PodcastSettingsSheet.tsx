@@ -318,7 +318,7 @@ export function PodcastSettingsSheet({
                 </Text>
               </MotionPressable>
               <Text style={[styles.hint, { color: c.inkMuted }]}>
-                {t('podcastForegroundHint')}
+                {t('podcastBackground')}
               </Text>
             </View>
           </ScrollView>

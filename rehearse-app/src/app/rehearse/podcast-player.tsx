@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import {
   Animated,
   Easing,
@@ -34,7 +34,10 @@ import {
   createPodcastPlayer,
   episodeMinutes,
   estimateWordRange,
+  podcastNowPlayingMetadata,
+  podcastVideoMetadata,
   splitEpisodeTitle,
+  type PodcastNowPlayingMetadata,
   type WordRange,
   type PodcastPlayer,
   type PodcastState,
@@ -136,6 +139,11 @@ export default function PodcastPlayerScreen() {
   const videoPlayer = useVideoPlayer(null, (player) => {
     player.loop = false;
     player.timeUpdateEventInterval = 0.1;
+    // 后台 / 锁屏继续播放：iOS 需要 audio background mode，Android 需要
+    // expo-video 的 foreground playback service（见 app.json 的插件配置）。
+    player.audioMixingMode = 'doNotMix';
+    player.staysActiveInBackground = true;
+    player.showNowPlayingNotification = true;
   });
   const [playback, setPlayback] = useState<PodcastState>({
     episodeIndex: initialIndex,
@@ -268,7 +276,11 @@ export default function PodcastPlayerScreen() {
     else pending.resolve();
   };
 
-  const playVideo = (source: PodcastClipSource, rate: number) =>
+  const playVideo = (
+    source: PodcastClipSource,
+    rate: number,
+    metadata?: PodcastNowPlayingMetadata
+  ) =>
     new Promise<void>((resolve, reject) => {
       void stopSpeaking();
       clearStartTimer();
@@ -277,6 +289,7 @@ export default function PodcastPlayerScreen() {
       videoDoneRef.current = { resolve, reject };
       setVideoActive(false);
       try {
+        videoPlayer.showNowPlayingNotification = true;
         pendingStartRef.current = () => {
           if (!videoDoneRef.current) return;
           clearStartTimer();
@@ -288,7 +301,12 @@ export default function PodcastPlayerScreen() {
           }
         };
         videoPlayer.pause();
-        void videoPlayer.replaceAsync(source).catch((error) => {
+        const nextSource: VideoSource = {
+          uri: source.uri,
+          headers: source.headers,
+          metadata: metadata ? podcastVideoMetadata(metadata) : undefined,
+        };
+        void videoPlayer.replaceAsync(nextSource).catch((error) => {
           finishVideo(error instanceof Error ? error : new Error('video failed'));
         });
         videoPlayer.playbackRate = rate;
@@ -303,12 +321,14 @@ export default function PodcastPlayerScreen() {
     });
 
   const stopPlayback = async () => {
+    // 先标记「不是外部（锁屏）暂停」，再真正暂停原生播放器；否则
+    // playingChange 监听会把我们自己的暂停当成锁屏暂停再触发一轮 pause。
+    finishVideo();
     try {
       videoPlayer.pause();
     } catch {
       // 页面卸载时原生播放器可能已经释放，不再需要暂停。
     }
-    finishVideo();
     activeTextRef.current = null;
     setWordRange(null);
     await stopSpeaking();
@@ -318,7 +338,12 @@ export default function PodcastPlayerScreen() {
     text: string,
     opts: { rate: number; language?: string; role?: 'coach' | 'user' }
   ) => {
-    const turnIndex = playerRef.current?.state().turnIndex ?? 0;
+    const current = playerRef.current?.state();
+    const turnIndex = current?.turnIndex ?? 0;
+    const currentEpisode = current ? episodes[current.episodeIndex] : undefined;
+    const metadata = currentEpisode
+      ? podcastNowPlayingMetadata(currentEpisode)
+      : undefined;
     activeTextRef.current = { turnIndex, text };
     setWordRange(null);
     if (token) {
@@ -326,7 +351,7 @@ export default function PodcastPlayerScreen() {
         const clip = await requestPodcastClip(text, { enqueue: false });
         const source = resolvePodcastClipSource(clip, token, getApiBase());
         if (source) {
-          await playVideo(source, opts.rate);
+          await playVideo(source, opts.rate, metadata);
           return;
         }
       } catch {
@@ -339,6 +364,9 @@ export default function PodcastPlayerScreen() {
       // 播放器已释放时直接走 TTS。
     }
     setVideoActive(false);
+    // 走 TTS 时把锁屏控制权交给 expo-audio / 系统语音，避免和视频播放器
+    // 的媒体会话互相抢 MPRemoteCommandCenter。
+    videoPlayer.showNowPlayingNotification = false;
     const settings = await getSpeechSettings();
     const isZh = /[\u4e00-\u9fff]/.test(text);
     const voiceId = isZh
@@ -347,6 +375,7 @@ export default function PodcastPlayerScreen() {
     await speak(text, {
       ...opts,
       voiceId,
+      lockScreenMetadata: metadata,
       onBoundary: (event) =>
         setWordRange({
           turnIndex,
@@ -387,6 +416,20 @@ export default function PodcastPlayerScreen() {
       if (status !== 'error') return;
       finishVideo(new Error(error?.message || 'video failed'));
     });
+    const onPlaying = videoPlayer.addListener('playingChange', ({ isPlaying }) => {
+      const player = playerRef.current;
+      if (!player) return;
+      const state = player.state();
+      if (isPlaying) {
+        // 锁屏 / 通知栏点了播放：原生播放器恢复而 JS 侧仍处于暂停状态，
+        // 把整条连播链接回来。
+        if (!state.playing && startedRef.current) player.play();
+        return;
+      }
+      // 锁屏点了暂停：我们自己的暂停会先由 finishVideo 清掉 videoStartedRef，
+      // 这里只处理外部打断，避免自己触发自己。
+      if (state.playing && videoStartedRef.current) player.pause();
+    });
     const onTime = videoPlayer.addListener('timeUpdate', () => {
       if (!videoStartedRef.current) return;
       const active = activeTextRef.current;
@@ -398,6 +441,7 @@ export default function PodcastPlayerScreen() {
     return () => {
       onEnd.remove();
       onStatus.remove();
+      onPlaying.remove();
       onTime.remove();
       clearStartTimer();
     };
@@ -489,6 +533,17 @@ export default function PodcastPlayerScreen() {
     setFollowing(true);
     hasAutoScrolledRef.current = false;
   }, [playback.episodeIndex]);
+
+  useEffect(() => {
+    if (!playback.finished || playback.playing) return;
+    // 一整集自然播完：收起锁屏/通知栏的媒体卡片，避免留下一个无法续播的条目。
+    void stopSpeaking();
+    try {
+      videoPlayer.showNowPlayingNotification = false;
+    } catch {
+      // 页面卸载时播放器可能已经释放
+    }
+  }, [playback.finished, playback.playing, videoPlayer]);
 
   useEffect(() => {
     if (!playback.playing && !startedRef.current) return;
