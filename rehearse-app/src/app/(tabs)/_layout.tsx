@@ -10,6 +10,7 @@ import {
   TAB_SCREENS,
   type TabIconName,
 } from '../../lib/navigation-contract';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useI18n } from '../../lib/i18n';
 import { useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
@@ -61,6 +62,8 @@ function AppTabBar({ state, descriptors, navigation }: AppTabBarProps) {
   const { t } = useI18n();
   const c = theme.colors;
   const routes = state.routes;
+  const activeRoute = state.routes[state.index];
+  const cozy = activeRoute?.name === 'rehearse' ? getHomeColors(theme.name) : null;
 
   return (
     <View
@@ -72,9 +75,18 @@ function AppTabBar({ state, descriptors, navigation }: AppTabBarProps) {
           styles.bar,
           {
             marginBottom: insets.bottom + TAB_BAR_BOTTOM_GAP,
-            backgroundColor: c.navBg,
-            borderColor: c.border,
+            backgroundColor: cozy ? cozy.tabBg : c.navBg,
+            borderColor: cozy ? cozy.tabBorder : c.border,
           },
+          cozy
+            ? {
+                marginHorizontal: 16,
+                paddingHorizontal: 6,
+                paddingVertical: 6,
+                shadowColor: cozy.shadow,
+                shadowOpacity: cozy.tabShadowOpacity,
+              }
+            : null,
         ]}
       >
         {routes.map((route) => {
@@ -102,22 +114,52 @@ function AppTabBar({ state, descriptors, navigation }: AppTabBarProps) {
               accessibilityState={focused ? { selected: true } : {}}
               accessibilityLabel={label}
               onPress={onPress}
-              style={styles.item}
+              style={
+                cozy
+                  ? [
+                      styles.cozyItem,
+                      focused && styles.cozyItemActive,
+                      focused ? { backgroundColor: cozy.tabActiveBg } : null,
+                    ]
+                  : styles.item
+              }
               scaleTo={0.94}
             >
               {iconName ? (
                 <TabIcon
                   name={iconName}
-                  color={focused ? c.ink : c.navText}
+                  color={
+                    cozy
+                      ? focused
+                        ? cozy.tabActiveFg
+                        : cozy.tabInactive
+                      : focused
+                        ? c.ink
+                        : c.navText
+                  }
                   focused={focused}
-                  pillColor={c.accentLight}
+                  pillColor={cozy ? 'transparent' : c.accentLight}
                 />
               ) : null}
               <Text
-                style={[
-                  styles.label,
-                  { color: focused ? c.ink : c.navText, fontWeight: focused ? '600' : '500' },
-                ]}
+                maxFontSizeMultiplier={cozy ? 1.2 : undefined}
+                style={
+                  cozy
+                    ? [
+                        styles.cozyLabel,
+                        {
+                          color: focused ? cozy.tabActiveFg : cozy.tabInactive,
+                          fontWeight: focused ? '800' : '700',
+                        },
+                      ]
+                    : [
+                        styles.label,
+                        {
+                          color: focused ? c.ink : c.navText,
+                          fontWeight: focused ? '600' : '500',
+                        },
+                      ]
+                }
               >
                 {label}
               </Text>
@@ -152,5 +194,15 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  cozyItem: {
+    flex: 1,
+    height: 46,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  cozyItemActive: { flex: 1.18 },
   label: { fontSize: 9 },
+  cozyLabel: { fontSize: 9.5 },
 });
