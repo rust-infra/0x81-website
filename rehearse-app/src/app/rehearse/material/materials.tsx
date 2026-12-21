@@ -235,7 +235,7 @@ export default function InterviewMaterialsScreen() {
           </MotionPressable>
         }
       />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Reveal>
         <View style={styles.sourceLine}>
           <View style={[styles.sourceDot, { backgroundColor: c.accent }]} />
@@ -257,7 +257,7 @@ export default function InterviewMaterialsScreen() {
           maxLength={20_000}
           style={[
             styles.input,
-            { backgroundColor: c.card, color: c.ink, borderColor: c.border },
+            { backgroundColor: c.inputBg, color: c.ink, borderColor: c.border },
           ]}
         />
         <View style={styles.counterRow}>
@@ -280,19 +280,18 @@ export default function InterviewMaterialsScreen() {
           </Text>
         </View>
         {error ? <Text style={{ color: c.accent, marginTop: 10 }}>{error}</Text> : null}
-        <View style={styles.actions}>
-          <PrimaryButton
-            label={busy ? t('saving') : t('coachGenerateProfile')}
-            onPress={() => void generate()}
-            disabled={busy || !text.trim()}
-            variant="accent"
-          />
-          <Text style={{ color: c.inkMuted, fontSize: 11, textAlign: 'center' }}>
-            {t('coachGenerateHint')}
-          </Text>
-        </View>
         </Reveal>
       </ScrollView>
+      <View style={styles.sticky}>
+        <PrimaryButton
+          label={busy ? t('saving') : t('coachGenerateProfile')}
+          onPress={() => void generate()}
+          disabled={busy || !text.trim()}
+        />
+        <Text style={{ color: c.inkMuted, fontSize: 10.5, textAlign: 'center', marginTop: 6 }}>
+          {t('coachGenerateHint')}
+        </Text>
+      </View>
 
       <MaterialSourceSheet
         visible={showSource}
@@ -342,7 +341,7 @@ function ImportState({
           </Text>
         ))}
         <View style={styles.stateActions}>
-          <PrimaryButton label={primary} onPress={onPrimary} variant="accent" />
+          <PrimaryButton label={primary} onPress={onPrimary} />
           {secondary && onSecondary ? (
             <SecondaryButton label={secondary} onPress={onSecondary} />
           ) : null}
@@ -354,21 +353,22 @@ function ImportState({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  body: { paddingHorizontal: 20, paddingBottom: 40 },
-  sourceLine: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 10 },
+  scroll: { flex: 1 },
+  body: { paddingHorizontal: 16, paddingBottom: 24 },
+  sourceLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, paddingHorizontal: 2 },
   sourceDot: { width: 6, height: 6, borderRadius: 3 },
   input: {
-    minHeight: 300,
+    minHeight: 260,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 12,
+    padding: 12,
     textAlignVertical: 'top',
     fontSize: 12.5,
-    lineHeight: 21,
+    lineHeight: 20,
   },
-  counterRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
-  risk: { borderRadius: 13, borderWidth: 1, padding: 13, marginTop: 12 },
-  actions: { gap: 9, marginTop: 18 },
+  counterRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 5, paddingHorizontal: 2 },
+  risk: { borderRadius: 16, borderWidth: 1, padding: 10, marginTop: 10 },
+  sticky: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
   stateBody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 34, paddingBottom: 60 },
   stateIcon: { width: 96, height: 96, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   stateTitle: { fontSize: 20, fontWeight: '700', marginTop: 24, textAlign: 'center' },

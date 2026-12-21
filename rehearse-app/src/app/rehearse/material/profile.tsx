@@ -9,6 +9,7 @@ import { listCoachScenarios } from '../../../lib/rehearse-api-runtime';
 import { saveInterviewProfile } from '../../../lib/rehearse-storage';
 import type { CoachScenario, MaterialKind } from '../../../lib/rehearse-types';
 import { useI18n } from '../../../lib/i18n';
+import { getHomeColors } from '../../../lib/cozy-theme';
 import { useTheme } from '../../../lib/theme-context';
 import { useToast } from '../../../lib/toast';
 
@@ -25,6 +26,7 @@ export default function InterviewProfileScreen() {
   const { theme } = useTheme();
   const toast = useToast();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const [profile, setProfile] = useState(rawProfile ?? '');
   const [interviewer, setInterviewer] = useState<CoachScenario | null>(null);
 
@@ -76,23 +78,30 @@ export default function InterviewProfileScreen() {
             }
             hitSlop={12}
           >
-            <Text style={{ color: c.inkMuted, fontSize: 12 }}>{t('coachRegenerate')}</Text>
+            <Text style={{ color: c.inkMuted, fontSize: 12, fontWeight: '800' }}>
+              {t('coachRegenerate')}
+            </Text>
           </MotionPressable>
         }
       />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {/* 只有真的有内容时才说「已生成」。直接进这一页（或生成失败）时正文是空的，
             却告诉用户「已从你的简历生成档案」，会和下面禁用的「开始面试」自相矛盾。 */}
         {profile.trim() ? (
           <Reveal>
-            <View style={[styles.notice, { backgroundColor: c.card, borderLeftColor: c.accent }]}>
+            <View
+              style={[
+                styles.notice,
+                { backgroundColor: cozy.sageSoft, borderLeftColor: cozy.sageDeep },
+              ]}
+            >
             <View style={styles.noticeTitleRow}>
-              <CoachGlyph name="check" color={c.accent} size={17} />
-              <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12.5 }}>
+              <CoachGlyph name="check" color={cozy.sageDeep} size={14} />
+              <Text style={{ color: cozy.sageDeep, fontWeight: '900', fontSize: 12 }}>
                 {t('coachProfileGenerated')}
               </Text>
             </View>
-            <Text style={{ color: c.ink, fontSize: 14, lineHeight: 22, marginTop: 9 }}>
+            <Text style={{ color: c.ink, fontSize: 11.5, lineHeight: 18, marginTop: 4 }}>
               {t('coachProfileUseOnly')}
             </Text>
             </View>
@@ -105,7 +114,7 @@ export default function InterviewProfileScreen() {
           maxLength={3_000}
           style={[
             styles.input,
-            { backgroundColor: c.card, color: c.ink, borderColor: c.border },
+            { backgroundColor: c.inputBg, color: c.ink, borderColor: c.border },
           ]}
         />
         <View style={styles.counterRow}>
@@ -113,63 +122,69 @@ export default function InterviewProfileScreen() {
             <View
               style={[
                 styles.editedDot,
-                { backgroundColor: edited ? c.accent : c.inkMuted },
+                { backgroundColor: edited ? cozy.amberDeep : cozy.sageDeep },
               ]}
             />
-            <Text style={{ color: c.inkMuted, fontSize: 11 }}>
+            <Text
+              style={{
+                color: edited ? cozy.amberDeep : cozy.sageDeep,
+                fontSize: 10.5,
+                fontWeight: '800',
+              }}
+            >
               {edited ? t('coachEdited') : t('saved')}
             </Text>
           </View>
-          <Text style={{ color: c.inkMuted, fontSize: 11 }}>{profile.length} / 3000</Text>
+          <Text style={{ color: c.inkMuted, fontSize: 10.5, fontWeight: '700' }}>
+            {profile.length} / 3000
+          </Text>
         </View>
         <View style={[styles.risk, { backgroundColor: c.card, borderColor: c.border }]}>
-          <Text style={{ color: c.inkMuted, fontSize: 12, lineHeight: 18 }}>
+          <Text style={{ color: c.inkMuted, fontSize: 11, lineHeight: 17 }}>
             {t('coachProfileRisk')}
           </Text>
         </View>
-        <Reveal delay={80}>
-          <View style={styles.actions}>
-          <PrimaryButton
-            label={t('coachStartInterview')}
-            onPress={() => void start()}
-            disabled={!profile.trim()}
-            variant="accent"
-          />
-          {interviewer ? (
-            <Text style={[styles.footer, { color: c.inkMuted }]}>
-              {t('coachInterviewerFooter', {
-                name: interviewer.persona.name,
-                role: interviewer.persona.role,
-                locale: interviewer.persona.accent ?? interviewer.language,
-              })}
-            </Text>
-          ) : null}
-          </View>
-        </Reveal>
       </ScrollView>
+      <View style={styles.sticky}>
+        <PrimaryButton
+          label={t('coachStartInterview')}
+          onPress={() => void start()}
+          disabled={!profile.trim()}
+        />
+        {interviewer ? (
+          <Text style={[styles.footer, { color: c.inkMuted }]}>
+            {t('coachInterviewerFooter', {
+              name: interviewer.persona.name,
+              role: interviewer.persona.role,
+              locale: interviewer.persona.accent ?? interviewer.language,
+            })}
+          </Text>
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  body: { paddingHorizontal: 20, paddingBottom: 40 },
-  notice: { borderLeftWidth: 3, borderRadius: 16, padding: 14 },
-  noticeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  scroll: { flex: 1 },
+  body: { paddingHorizontal: 16, paddingBottom: 24 },
+  notice: { borderLeftWidth: 3, borderRadius: 14, padding: 10 },
+  noticeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   input: {
-    minHeight: 330,
+    minHeight: 280,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 12,
+    padding: 12,
     textAlignVertical: 'top',
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 22,
+    marginTop: 10,
+    fontSize: 12.5,
+    lineHeight: 20,
   },
-  counterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
-  editedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  editedDot: { width: 7, height: 7, borderRadius: 4 },
-  risk: { borderRadius: 13, borderWidth: 1, padding: 13, marginTop: 12 },
-  actions: { marginTop: 18 },
-  footer: { textAlign: 'center', fontSize: 11, marginTop: 12 },
+  counterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 5, paddingHorizontal: 2 },
+  editedRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  editedDot: { width: 6, height: 6, borderRadius: 3 },
+  risk: { borderRadius: 16, borderWidth: 1, padding: 10, marginTop: 8 },
+  sticky: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
+  footer: { textAlign: 'center', fontSize: 10.5, marginTop: 6 },
 });

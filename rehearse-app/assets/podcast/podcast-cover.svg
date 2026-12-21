@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <pattern id="paper-dots" width="30" height="30" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.4" fill="#7A5B37" opacity="0.08"/>
+    </pattern>
+    <clipPath id="portrait-clip">
+      <circle cx="512" cy="430" r="270"/>
+    </clipPath>
+    <filter id="soft-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#5C3C1C" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" fill="#F7F3EA"/>
+  <rect width="1024" height="1024" fill="url(#paper-dots)"/>
+
+  <rect x="56" y="56" width="912" height="912" rx="230" fill="#FFFDF8" stroke="#E7DDCE" stroke-width="8" filter="url(#soft-shadow)"/>
+
+  <circle cx="214" cy="206" r="122" fill="#D9573F"/>
+  <circle cx="214" cy="206" r="122" fill="none" stroke="#F7F3EA" stroke-width="18" opacity="0.25"/>
+  <path d="M126 168c34-42 92-62 146-48" fill="none" stroke="#FFF9EF" stroke-width="18" stroke-linecap="round" opacity="0.55"/>
+
+  <circle cx="806" cy="192" r="78" fill="#E29A42"/>
+  <circle cx="806" cy="192" r="108" fill="none" stroke="#6FA9D6" stroke-width="14" opacity="0.8"/>
+
+  <path d="M132 790c72 66 162 98 252 98" fill="none" stroke="#7FA88B" stroke-width="24" stroke-linecap="round" opacity="0.65"/>
+  <path d="M892 706c-22 72-74 134-144 168" fill="none" stroke="#9A8BCB" stroke-width="22" stroke-linecap="round" opacity="0.55"/>
+
+  <circle cx="512" cy="430" r="286" fill="#F2E2CB"/>
+  <circle cx="512" cy="430" r="270" fill="#FFFDF8" stroke="#1F1B17" stroke-width="16"/>
+  <image href="fox-head.png" x="297" y="203" width="430" height="454" preserveAspectRatio="xMidYMid meet" clip-path="url(#portrait-clip)"/>
+
+  <rect x="332" y="752" width="360" height="118" rx="59" fill="#1F1B17" filter="url(#soft-shadow)"/>
+  <rect x="381" y="797" width="22" height="28" rx="11" fill="#FFF9EF"/>
+  <rect x="421" y="779" width="22" height="64" rx="11" fill="#E29A42"/>
+  <rect x="461" y="757" width="22" height="108" rx="11" fill="#D9573F"/>
+  <rect x="501" y="767" width="22" height="88" rx="11" fill="#FFF9EF"/>
+  <rect x="541" y="777" width="22" height="68" rx="11" fill="#6FA9D6"/>
+  <rect x="581" y="789" width="22" height="44" rx="11" fill="#7FA88B"/>
+  <rect x="621" y="800" width="22" height="22" rx="11" fill="#FFF9EF" opacity="0.7"/>
+
+  <circle cx="864" cy="850" r="30" fill="#D9573F"/>
+  <circle cx="864" cy="850" r="12" fill="#FFFDF8"/>
+</svg>

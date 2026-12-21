@@ -30,10 +30,10 @@ import type {
 } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { getSpeechSettings, speak } from '../../lib/speech';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
-import { cardStyle } from '../../lib/ui';
 
 function fallbackScenario(scenarioId: string, scenarioTitle?: string): CoachScenario {
   const isPreset =
@@ -70,6 +70,7 @@ export default function CoachSummaryScreen() {
   const toast = useToast();
   const reduceMotion = useReducedMotion();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const sessionStartedAtRef = useRef(() => Number(params.startedAt) || Date.now());
   const startedAtValue = Number(params.startedAt) || sessionStartedAtRef.current();
   const [summary, setSummary] = useState<CoachSummaryResponse | null>(null);
@@ -306,9 +307,9 @@ export default function CoachSummaryScreen() {
         }}
         right={
           saved && !loading && !failed ? (
-            <View style={[styles.savedBadge, { backgroundColor: c.accentLight }]}>
-              <CoachGlyph name="check" color={c.accent} size={12} />
-              <Text style={[styles.savedBadgeText, { color: c.accent }]}>
+            <View style={[styles.savedBadge, { backgroundColor: cozy.sageSoft }]}>
+              <CoachGlyph name="check" color={cozy.sageDeep} size={11} />
+              <Text style={[styles.savedBadgeText, { color: cozy.sageDeep }]}>
                 {t('coachAutoSavedBadge')}
               </Text>
             </View>
@@ -324,7 +325,7 @@ export default function CoachSummaryScreen() {
       ) : failed || !summary ? (
         <Reveal style={styles.errorState}>
           <View style={[styles.errorIcon, { backgroundColor: c.card, borderColor: c.border }]}>
-            <CoachGlyph name="alert" color={c.accent} size={28} />
+            <CoachGlyph name="alert" color={cozy.accentDeep} size={28} />
           </View>
           {scenario?.title ? (
             <Text numberOfLines={1} style={[styles.errorScenario, { color: c.inkMuted }]}>
@@ -341,11 +342,7 @@ export default function CoachSummaryScreen() {
           </Text>
           <View style={styles.errorActions}>
             {errorReason !== 'invalid' ? (
-              <PrimaryButton
-                label={t('coachSummaryRetry')}
-                onPress={retrySummary}
-                variant="accent"
-              />
+              <PrimaryButton label={t('coachSummaryRetry')} onPress={retrySummary} />
             ) : null}
             {scenario?.id ? (
               <SecondaryButton label={t('coachTryAgain')} onPress={restartSession} />
@@ -359,10 +356,10 @@ export default function CoachSummaryScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           <Reveal>
-          <View style={[cardStyle(c.card, c.border), styles.hero]}>
+          <View style={[styles.card, styles.hero, { backgroundColor: c.card, borderColor: c.border }]}>
             <Text style={[styles.scene, { color: c.inkMuted }]}>{sceneLabel}</Text>
             <Text style={[styles.heroTitle, { color: c.ink }]}>{scenario?.title}</Text>
-            <View style={[styles.stats, { borderTopColor: c.divider }]}>
+            <View style={styles.stats}>
               <Stat value={String(summary.stats.turns)} label={t('coachRounds')} />
               <Stat value={String(summary.stats.corrections)} label={t('coachCorrections')} />
               <Stat value={duration} label={t('coachDuration')} />
@@ -382,7 +379,7 @@ export default function CoachSummaryScreen() {
               {summary.strengths.map((item) => (
                 <View key={item} style={styles.listItem}>
                   <View style={styles.markerWrap}>
-                    <CoachGlyph name="check" color={c.accent} size={14} />
+                    <CoachGlyph name="check" color={cozy.sageDeep} size={13} />
                   </View>
                   <Text selectable style={[styles.itemText, { color: c.ink }]}>{item}</Text>
                 </View>
@@ -395,7 +392,7 @@ export default function CoachSummaryScreen() {
               {summary.improvements.map((item) => (
                 <View key={item} style={styles.listItem}>
                   <View style={styles.markerWrap}>
-                    <CoachGlyph name="arrowRight" color={c.accent} size={14} />
+                    <CoachGlyph name="arrowRight" color={cozy.accentDeep} size={12} />
                   </View>
                   <Text selectable style={[styles.itemText, { color: c.ink }]}>{item}</Text>
                 </View>
@@ -414,7 +411,7 @@ export default function CoachSummaryScreen() {
               {summary.interview_feedback.weak_spots.map((item) => (
                 <View key={item} style={styles.listItem}>
                   <View style={styles.markerWrap}>
-                    <CoachGlyph name="arrowRight" color={c.accent} size={14} />
+                    <CoachGlyph name="arrowRight" color={cozy.accentDeep} size={12} />
                   </View>
                   <Text selectable style={[styles.itemText, { color: c.ink }]}>{item}</Text>
                 </View>
@@ -427,16 +424,21 @@ export default function CoachSummaryScreen() {
               title={isInterview ? t('coachPhrasesToAdd') : t('coachExpressions')}
               delay={220}
             >
-              {summary.expressions.map((expression) => (
+              {summary.expressions.map((expression, exprIndex) => (
                 <View
                   key={expression.text}
-                  style={[styles.phrase, { backgroundColor: c.inputBg, borderColor: c.border }]}
+                  style={[
+                    styles.phrase,
+                    exprIndex === 0
+                      ? { borderTopWidth: 0 }
+                      : { borderTopColor: c.divider },
+                  ]}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text selectable style={{ color: c.ink, fontSize: 13, fontWeight: '500' }}>
+                    <Text selectable style={{ color: c.ink, fontSize: 12.5, fontWeight: '700', lineHeight: 18 }}>
                       {expression.text}
                     </Text>
-                    <Text selectable style={{ color: c.inkMuted, fontSize: 11.5, marginTop: 2 }}>
+                    <Text selectable style={{ color: c.inkLight, fontSize: 10.5, marginTop: 1, lineHeight: 15 }}>
                       {expression.translation}
                     </Text>
                   </View>
@@ -445,10 +447,12 @@ export default function CoachSummaryScreen() {
                     accessibilityLabel={`${t('coachReplay')}: ${expression.text}`}
                     hitSlop={8}
                     onPress={() => void play(expression.text)}
-                    style={styles.phraseReplay}
+                    style={[styles.phraseReplay, { borderColor: c.border, backgroundColor: c.card }]}
                   >
-                    <CoachGlyph name="speaker" color={c.inkLight} size={15} />
-                    <Text style={{ color: c.inkLight, fontSize: 11 }}>{t('coachReplay')}</Text>
+                    <CoachGlyph name="speaker" color={c.inkLight} size={11} />
+                    <Text style={{ color: c.inkLight, fontSize: 10, fontWeight: '800' }}>
+                      {t('coachReplay')}
+                    </Text>
                   </MotionPressable>
                 </View>
               ))}
@@ -457,18 +461,24 @@ export default function CoachSummaryScreen() {
 
           <Reveal delay={260}>
           <View style={styles.actions}>
-            <PrimaryButton label={t('coachTryAgain')} onPress={restartSession} />
-            <SecondaryButton
-              label={t('coachChangeScenario')}
-              onPress={() => router.replace('/(tabs)/rehearse')}
-            />
+            <View style={styles.actionRow}>
+              <View style={styles.actionCell}>
+                <PrimaryButton label={t('coachTryAgain')} onPress={restartSession} />
+              </View>
+              <View style={styles.actionCell}>
+                <SecondaryButton
+                  label={t('coachChangeScenario')}
+                  onPress={() => router.replace('/(tabs)/rehearse')}
+                />
+              </View>
+            </View>
             <MotionPressable
               accessibilityRole="button"
               hitSlop={8}
               onPress={() => void toggleHistorySave()}
               style={styles.saveLink}
             >
-              <Text style={{ color: saved ? c.inkMuted : c.accent, fontWeight: '600', fontSize: 13 }}>
+              <Text style={{ color: saved ? c.inkMuted : cozy.accentDeep, fontWeight: '800', fontSize: 10.5 }}>
                 {saved ? t('coachRemoveHistory') : t('coachSaveHistory')}
               </Text>
             </MotionPressable>
@@ -493,7 +503,7 @@ function SummaryPanel({
   const c = theme.colors;
   return (
     <Reveal delay={delay}>
-    <View style={[cardStyle(c.card, c.border), styles.panel]}>
+    <View style={[styles.card, styles.panel, { backgroundColor: c.card, borderColor: c.border }]}>
       <Text style={[styles.panelTitle, { color: c.inkMuted }]}>{title}</Text>
       {children}
     </View>
@@ -505,7 +515,7 @@ function Stat({ value, label }: { value: string; label: string }) {
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <View style={styles.stat}>
+    <View style={[styles.stat, { backgroundColor: c.inputBg, borderColor: c.border }]}>
       <Text style={[styles.statValue, { color: c.ink }]}>{value}</Text>
       <Text style={[styles.statLabel, { color: c.inkMuted }]} numberOfLines={1}>
         {label}
@@ -535,12 +545,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
-  savedBadgeText: { fontSize: 11, fontWeight: '600' },
+  savedBadgeText: { fontSize: 10.5, fontWeight: '800' },
   errorState: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 26,
     paddingBottom: 56,
   },
   errorIcon: {
@@ -551,35 +561,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  errorScenario: { fontSize: 12, fontWeight: '600', marginTop: 18 },
-  errorTitle: { fontSize: 19, fontWeight: '700', marginTop: 6, textAlign: 'center' },
-  errorDesc: { fontSize: 13, lineHeight: 20, marginTop: 9, textAlign: 'center' },
-  errorActions: { alignSelf: 'stretch', gap: 10, marginTop: 24 },
-  body: { paddingHorizontal: 20, paddingBottom: 40 },
-  hero: { alignItems: 'center', padding: 18 },
-  scene: { fontSize: 11, letterSpacing: 1.3, textAlign: 'center' },
-  heroTitle: { fontSize: 19, fontWeight: '700', marginTop: 7, textAlign: 'center' },
-  stats: { flexDirection: 'row', alignSelf: 'stretch', borderTopWidth: 1, marginTop: 16, paddingTop: 14 },
-  stat: { flex: 1, alignItems: 'center' },
-  statValue: { fontSize: 19, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: 10.5, marginTop: 3 },
-  panel: { marginTop: 12, padding: 15 },
-  panelTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, marginBottom: 10 },
-  bodyText: { fontSize: 13, lineHeight: 21 },
-  en: { marginTop: 7 },
-  listItem: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 8 },
-  markerWrap: { width: 16, paddingTop: 3, alignItems: 'center' },
-  itemText: { flex: 1, fontSize: 13, lineHeight: 20 },
+  errorScenario: { fontSize: 10, fontWeight: '700', marginTop: 14 },
+  errorTitle: { fontSize: 16.5, fontWeight: '900', marginTop: 5, textAlign: 'center' },
+  errorDesc: { fontSize: 11.5, lineHeight: 18, marginTop: 8, textAlign: 'center' },
+  errorActions: { alignSelf: 'stretch', gap: 8, marginTop: 20 },
+  body: { paddingHorizontal: 16, paddingBottom: 32 },
+  card: { borderWidth: 1, borderRadius: 18 },
+  hero: { padding: 10, marginBottom: 7 },
+  scene: { fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
+  heroTitle: { fontSize: 16, fontWeight: '900', marginTop: 3 },
+  stats: { flexDirection: 'row', gap: 5, marginTop: 8 },
+  stat: { flex: 1, alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingVertical: 6, paddingHorizontal: 3 },
+  statValue: { fontSize: 16, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 9, fontWeight: '800', marginTop: 1 },
+  panel: { marginTop: 6, paddingVertical: 9, paddingHorizontal: 10 },
+  panelTitle: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 5 },
+  bodyText: { fontSize: 11.5, lineHeight: 18 },
+  en: { marginTop: 5 },
+  listItem: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 6 },
+  markerWrap: { width: 15, paddingTop: 2, alignItems: 'center' },
+  itemText: { flex: 1, fontSize: 11.5, lineHeight: 18 },
   phrase: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 11,
-    marginTop: 8,
+    gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
+    marginTop: 0,
   },
-  phraseReplay: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
-  actions: { gap: 10, marginTop: 18 },
-  saveLink: { alignItems: 'center', paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
+  phraseReplay: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  actions: { gap: 8, marginTop: 12 },
+  actionRow: { flexDirection: 'row', gap: 6 },
+  actionCell: { flex: 1 },
+  saveLink: { alignItems: 'center', paddingVertical: 6, minHeight: 32, justifyContent: 'center' },
 });

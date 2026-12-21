@@ -27,7 +27,7 @@ export function SensitiveHints({
     >
       <View style={styles.titleRow}>
         <CoachGlyph name="alert" color={c.accent} size={17} />
-        <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12.5 }}>
+        <Text style={{ color: c.accent, fontWeight: '900', fontSize: 12 }}>
           {t('coachSensitiveTitle', { count: hits.length })}
         </Text>
       </View>
@@ -35,7 +35,7 @@ export function SensitiveHints({
         {hits.map((hit) => (
           <Text
             key={`${hit.start}-${hit.value}`}
-            style={[styles.hit, { color: c.ink, backgroundColor: c.card }]}
+            style={[styles.hit, { color: c.inkLight, backgroundColor: c.card, borderColor: c.border }]}
           >
             {hit.value}
           </Text>
@@ -49,7 +49,7 @@ export function SensitiveHints({
           onPress={onDelete}
           style={[styles.delete, { backgroundColor: c.accentLight, borderColor: c.accent }]}
         >
-          <Text style={{ color: c.accent, fontWeight: '600', fontSize: 11 }}>
+          <Text style={{ color: c.accent, fontWeight: '900', fontSize: 10.5 }}>
             {t('coachDeleteAll')}
           </Text>
         </MotionPressable>
@@ -60,10 +60,18 @@ export function SensitiveHints({
 }
 
 const styles = StyleSheet.create({
-  card: { borderLeftWidth: 3, borderRadius: 14, padding: 12, marginTop: 10 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  hits: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  hit: { fontSize: 12, borderRadius: 7, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
-  delete: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  card: { borderLeftWidth: 3, borderRadius: 14, padding: 10, marginTop: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hits: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 },
+  hit: {
+    fontSize: 11,
+    fontWeight: '800',
+    borderRadius: 999,
+    borderWidth: 1,
+    overflow: 'hidden',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 9 },
+  delete: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
 });

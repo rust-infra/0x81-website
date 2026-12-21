@@ -1,39 +1,47 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
-  Easing,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MotionPressable } from '../../components/MotionPressable';
 import { Reveal } from '../../components/Reveal';
+import { CoachGlyph, type CoachGlyphName } from '../../components/rehearse/CoachUi';
 import {
-  CoachGlyph,
-  CoachGroup,
-  CoachRow,
-  CoachRowAction,
-  type CoachGlyphName,
-} from '../../components/rehearse/CoachUi';
+  HomeBackdrop,
+  HomeBottomFade,
+  HomeDiorama,
+} from '../../components/rehearse/HomeDiorama';
+import {
+  BrandMark,
+  DashedRule,
+  HeroTitle,
+  JournalCard,
+  MetaChip,
+  ModeTile,
+  PulseDot,
+  QuotaPill,
+  RowIconButton,
+  RouteProgress,
+  ScenarioRow,
+  SectionHeading,
+} from '../../components/rehearse/HomeCozyUi';
 import { UnavailableState } from '../../components/rehearse/UnavailableState';
+import { getHomeColors, type CozyPalette } from '../../lib/cozy-theme';
 import { ENGLISH_SCENARIOS } from '../../lib/english-learning-data';
+import { tabBarClearance } from '../../lib/navigation-contract';
 import { getCoachQuota, listCoachScenarios } from '../../lib/rehearse-api-runtime';
 import { resolveScenarioTitle } from '../../lib/rehearse-history';
 import {
   canStartCoach,
   groupScenarios,
-  quotaLabel,
   shouldShowCoachInitialLoading,
 } from '../../lib/rehearse-selection';
 import { activeSessionDraft } from '../../lib/rehearse-session';
@@ -46,6 +54,7 @@ import {
   saveCustomScenario,
 } from '../../lib/rehearse-storage';
 import type {
+  CoachCategory,
   CoachHistoryRecord,
   CoachQuotaStatus,
   CoachScenario,
@@ -55,7 +64,6 @@ import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
 import { confirmAsync, useToast } from '../../lib/toast';
-import { serif } from '../../lib/ui';
 
 const CATEGORY_LABEL = {
   interview: 'coachCategoryInterview',
@@ -89,22 +97,75 @@ const SCENARIO_ICONS: Record<string, CoachGlyphName> = {
   interview_technical: 'person',
 };
 
+/** 首页场景库的展示顺序：日常协作放第一，面试演练由 AI 面试官入口承担。 */
+const HOME_CATEGORY_ORDER: CoachCategory[] = ['daily', 'hard_talk', 'pitch', 'interview'];
+const MONTHS_EN = [
+  'JAN',
+  'FEB',
+  'MAR',
+  'APR',
+  'MAY',
+  'JUN',
+  'JUL',
+  'AUG',
+  'SEP',
+  'OCT',
+  'NOV',
+  'DEC',
+];
+
+function formatJournalDate(iso: string, lang: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const month = date.getMonth();
+  const day = String(date.getDate()).padStart(2, '0');
+  const year = date.getFullYear();
+  if (lang === 'zh-CN') return `${month + 1}月${date.getDate()}日 · ${year}`;
+  return `${MONTHS_EN[month]} ${day} · ${year}`;
+}
+
+function getCategoryTint(
+  category: CoachCategory,
+  colors: CozyPalette
+): { bg: string; fg: string } {
+  switch (category) {
+    case 'interview':
+      return { bg: colors.accentSoft, fg: colors.accentDeep };
+    case 'pitch':
+      return { bg: colors.violetSoft, fg: colors.violetDeep };
+    case 'hard_talk':
+      return { bg: colors.amberSoft, fg: colors.amberDeep };
+    default:
+      return { bg: colors.skySoft, fg: colors.skyDeep };
+  }
+}
+
 export default function CoachScreen() {
   const router = useRouter();
   const { t, lang } = useI18n();
   const { theme } = useTheme();
   const toast = useToast();
   const reduceMotion = useReducedMotion();
-  const c = theme.colors;
+  const { fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const cozy = getHomeColors(theme.name);
+  const isLargeText = fontScale >= 1.3;
   const [quota, setQuota] = useState<CoachQuotaStatus | null>(null);
   const [presets, setPresets] = useState<CoachScenario[]>([]);
   const [customScenarios, setCustomScenarios] = useState<CoachScenario[]>([]);
   const [history, setHistory] = useState<CoachHistoryRecord[]>([]);
   const [draft, setDraft] = useState<CoachSessionDraft | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<CoachCategory | null>(null);
+  const [compactHeader, setCompactHeader] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const hasLoadedRef = useRef(false);
   const loadRequestRef = useRef(0);
+
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = event.nativeEvent.contentOffset.y > 28;
+    setCompactHeader((prev) => (prev === next ? prev : next));
+  }, []);
 
   const load = useCallback(async () => {
     const requestId = ++loadRequestRef.current;
@@ -236,7 +297,6 @@ export default function CoachScreen() {
   // 现在页面级只保留「加载失败」，其余原因降级成一条横幅 + 点击时的 toast。
   const blockedReason: 'quota' | 'llm' | null =
     quota && startReason && !startReason.ok ? startReason.reason : null;
-  const available = !!quota && !blockedReason;
   const featuredPreset = useMemo(
     () =>
       presets.find((scenario) => scenario.id === 'standup_update') ??
@@ -248,6 +308,23 @@ export default function CoachScreen() {
     (scenario) => !scenario.id.startsWith('interview_')
   );
   const groups = groupScenarios(libraryPresets);
+  const homeGroups = [...groups].sort(
+    (a, b) =>
+      HOME_CATEGORY_ORDER.indexOf(a.category) - HOME_CATEGORY_ORDER.indexOf(b.category)
+  );
+  const activeGroup =
+    homeGroups.find((group) => group.category === selectedCategory) ??
+    homeGroups[0] ??
+    null;
+  const activeScenarios = activeGroup
+    ? activeGroup.items
+        .slice()
+        .sort(
+          (a, b) =>
+            (SCENARIO_ORDER[a.id] ?? Number.MAX_SAFE_INTEGER) -
+            (SCENARIO_ORDER[b.id] ?? Number.MAX_SAFE_INTEGER)
+        )
+    : [];
   const unavailableKind = loadError ? 'network' : null;
 
   const draftTitle = draft
@@ -274,808 +351,998 @@ export default function CoachScreen() {
   const heroDescription = showDraftHero
     ? draftScenario?.description ?? ''
     : featuredPreset?.description ?? '';
+  const featuredCategoryLabel = featuredPreset
+    ? t(CATEGORY_LABEL[featuredPreset.category])
+    : '';
+  const featuredTint = getCategoryTint(featuredPreset?.category ?? 'daily', cozy);
+  const featuredPersona = featuredPreset
+    ? [featuredPreset.persona.name, featuredPreset.persona.role]
+        .filter(Boolean)
+        .join(' · ') ||
+      featuredPreset.persona.accent ||
+      featuredPreset.language
+    : '';
+  const featuredInitial =
+    featuredPreset?.persona.name?.trim().charAt(0).toUpperCase() ?? '';
+  const draftRouteTotal = draftScenario?.max_turns ?? 0;
+  const draftRouteNodes =
+    draftRouteTotal > 0 ? Math.min(Math.max(draftRouteTotal, 1), 10) : 0;
+  const draftRouteFilled =
+    draftRouteNodes > 0
+      ? Math.min(
+          draftRouteNodes,
+          Math.round((Math.max(0, draft?.turnIndex ?? 0) / draftRouteTotal) * draftRouteNodes)
+        )
+      : 0;
 
-  return (
-    <SafeAreaView style={[styles.container, { backgroundColor: c.paper }]} edges={['top']}>
-      <View style={[styles.tabHead, { borderBottomColor: c.divider }]}>
-        <View style={styles.tabHeadCopy}>
-          <Text style={[styles.tabTitle, { color: c.ink, fontFamily: serif }]}>
+  const masthead = (
+    <View style={[styles.homeHead, isLargeText && styles.homeHeadLarge]}>
+      <View style={styles.brand}>
+        <BrandMark colors={cozy} />
+        <View style={styles.brandCopy}>
+          <Text style={[styles.brandName, { color: cozy.ink }]}>
             {t('coachPageTitle')}
           </Text>
-          <Text numberOfLines={2} style={[styles.tabSubtitle, { color: c.inkMuted }]}>
+          <Text style={[styles.brandSub, { color: cozy.inkMuted }]}>
             {t('appDesc')}
           </Text>
         </View>
-        <View
-          style={[
-            styles.quotaPill,
-            { backgroundColor: c.card, borderColor: c.border },
-          ]}
-        >
-          {!quota ? (
-            <Text style={[styles.quotaText, { color: c.inkMuted }]}>—</Text>
-          ) : quotaLabel(quota) === 'unlimited' ? (
-            <Text style={[styles.quotaLabel, { color: c.inkMuted }]}>
-              {t('coachUnlimited')}
-            </Text>
-          ) : (
-            <>
-              <Text style={[styles.quotaLabel, { color: c.inkMuted }]}>
-                {t('coachToday')}
-              </Text>
-              <Text style={[styles.quotaStrong, { color: c.ink }]}>
-                {quota.remaining ?? 0}
-              </Text>
-              <Text style={[styles.quotaLimit, { color: c.inkMuted }]}>
-                / {quota.limit}
-              </Text>
-            </>
-          )}
-        </View>
       </View>
+      <QuotaPill quota={quota} colors={cozy} />
+    </View>
+  );
 
+  const bottomPad = tabBarClearance(insets.bottom) + 34;
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: cozy.paper }]} edges={['top']}>
+      <HomeBackdrop colors={cozy} />
       {loading ? (
-        <ActivityIndicator color={c.accent} style={styles.center} />
+        <View style={styles.stateContent}>
+          {masthead}
+          <ActivityIndicator color={cozy.accent} style={styles.center} />
+        </View>
       ) : unavailableKind ? (
-        <UnavailableState
-          kind={unavailableKind}
-          resetsAt={quota?.resets_at}
-          quota={quota ?? undefined}
-          onRetry={() => void load()}
-          onHistory={() => router.push('/history')}
-        />
+        <View style={styles.stateContent}>
+          {masthead}
+          <UnavailableState
+            kind={unavailableKind}
+            resetsAt={quota?.resets_at}
+            quota={quota ?? undefined}
+            onRetry={() => void load()}
+            onHistory={() => router.push('/history')}
+          />
+        </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={{ paddingBottom: bottomPad }}
+            showsVerticalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+          >
+            <View style={styles.contentInner}>
+              {masthead}
 
-          {/* 不可用的原因只影响「开始」，不影响「看」——所以是一条横幅，不是整页空态。 */}
-          {blockedReason === 'llm' ? (
-            <Reveal>
-              <View style={[styles.notice, { backgroundColor: c.accentLight }]}>
-                <View style={styles.noticeHead}>
-                  <CoachGlyph name="alert" color={c.accent} size={16} />
-                  <Text style={[styles.noticeTitle, { color: c.accent }]}>
-                    {t('coachUnavailableLLM')}
-                  </Text>
-                </View>
-                <Text style={[styles.noticeDesc, { color: c.inkMuted }]}>
-                  {t('coachUnavailableLLMDesc')}
-                </Text>
-              </View>
-            </Reveal>
-          ) : null}
-
-          {showDraftHero || showFeaturedHero ? (
-            <Reveal delay={blockedReason === 'llm' ? 30 : 0}>
-              <View
-                testID={showDraftHero ? 'coach-draft-card' : undefined}
-                style={[styles.heroCard, { backgroundColor: c.card, borderColor: c.border }]}
-              >
-                <View style={styles.heroTop}>
-                  <View style={styles.heroStatus}>
-                    {showDraftHero ? (
-                      <PulseDot color={c.accent} reduceMotion={reduceMotion} />
-                    ) : (
-                      <View style={[styles.statusDot, { backgroundColor: c.accent }]} />
-                    )}
-                    <Text style={[styles.heroStatusText, { color: c.accent }]}>
-                      {showDraftHero ? t('coachResumeDraftLabel') : t('coachRecommended')}
-                    </Text>
-                  </View>
-                  {showDraftHero ? (
-                    <MotionPressable
-                      testID="coach-draft-discard"
-                      accessibilityRole="button"
-                      accessibilityLabel={t('coachDiscardDraft')}
-                      hitSlop={10}
-                      onPress={() => void discardDraft()}
-                      style={[styles.heroDismiss, { backgroundColor: c.inputBg }]}
-                      scaleTo={0.9}
-                    >
-                      <CoachGlyph name="close" color={c.inkMuted} size={16} />
-                    </MotionPressable>
-                  ) : null}
-                </View>
-
-                <View style={styles.heroMain}>
-                  <View style={styles.heroCopy}>
-                    <Text
-                      numberOfLines={2}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.86}
-                      style={[styles.heroTitle, { color: c.ink, fontFamily: serif }]}
-                    >
-                      {heroTitle}
-                    </Text>
-                    {heroDescription ? (
-                      <Text
-                        numberOfLines={2}
-                        style={[styles.heroDesc, { color: c.inkMuted }]}
-                      >
-                        {heroDescription}
+              {blockedReason === 'llm' ? (
+                <Reveal>
+                  <View
+                    style={[
+                      styles.notice,
+                      { backgroundColor: cozy.noticeBg, borderColor: cozy.noticeBorder },
+                    ]}
+                  >
+                    <View style={styles.noticeHead}>
+                      <CoachGlyph name="alert" color={cozy.amberDeep} size={16} />
+                      <Text style={[styles.noticeTitle, { color: cozy.amberDeep }]}>
+                        {t('coachUnavailableLLM')}
                       </Text>
-                    ) : null}
-                    <View style={styles.heroMeta}>
-                      {showDraftHero ? (
-                        <>
-                          <HeroMeta icon="clock" text={draftProgressText} color={c.inkMuted} />
-                          <HeroMeta icon="spark" text={draftModeLabel} color={c.inkMuted} />
-                        </>
-                      ) : featuredPreset ? (
-                        <>
-                          <HeroMeta
-                            icon="speaker"
-                            text={featuredPreset.persona.accent ?? featuredPreset.language}
-                            color={c.inkMuted}
-                          />
-                          <HeroMeta
-                            icon="clock"
-                            text={t('coachTurns', { count: featuredPreset.max_turns })}
-                            color={c.inkMuted}
-                          />
-                        </>
-                      ) : null}
                     </View>
-                    {showDraftHero && draft?.pendingText ? (
-                      <View style={[styles.pendingBadge, { backgroundColor: c.accentLight }]}>
-                        <Text style={[styles.pendingText, { color: c.accent }]}>
-                          {t('coachDraftPendingReply')}
-                        </Text>
+                    <Text style={[styles.noticeDesc, { color: cozy.inkSoft }]}>
+                      {t('coachUnavailableLLMDesc')}
+                    </Text>
+                  </View>
+                </Reveal>
+              ) : null}
+
+              {showDraftHero || showFeaturedHero ? (
+                <Reveal delay={blockedReason === 'llm' ? 30 : 0}>
+                  <View
+                    style={[
+                      styles.heroShadow,
+                      {
+                        backgroundColor: cozy.card,
+                        shadowColor: cozy.shadow,
+                        shadowOpacity: cozy.shadowOpacity,
+                      },
+                    ]}
+                  >
+                    <View
+                      testID={showDraftHero ? 'coach-draft-card' : undefined}
+                      style={[
+                        styles.heroCard,
+                        { backgroundColor: cozy.card, borderColor: cozy.cardBorder },
+                      ]}
+                    >
+                      <View style={[styles.heroArt, { backgroundColor: cozy.artFallback }]}>
+                        <HomeDiorama colors={cozy} dusk={showDraftHero} />
+                        <View
+                          style={[
+                            styles.heroBadge,
+                            {
+                              backgroundColor: cozy.glassBg,
+                              borderColor: cozy.glassBorder,
+                            },
+                          ]}
+                        >
+                          {showDraftHero ? (
+                            <PulseDot color={cozy.accent} reduceMotion={reduceMotion} />
+                          ) : (
+                            <CoachGlyph name="spark" color={cozy.accent} size={11} />
+                          )}
+                          <Text style={[styles.heroBadgeText, { color: cozy.ink }]}>
+                            {showDraftHero
+                              ? t('coachResumeDraftLabel')
+                              : t('coachTodayPick')}
+                          </Text>
+                        </View>
+                        {showDraftHero ? (
+                          <MotionPressable
+                            testID="coach-draft-discard"
+                            accessibilityRole="button"
+                            accessibilityLabel={t('coachDiscardDraft')}
+                            hitSlop={10}
+                            onPress={() => void discardDraft()}
+                            style={[
+                              styles.glassButton,
+                              {
+                                backgroundColor: cozy.glassBg,
+                                borderColor: cozy.glassBorder,
+                              },
+                            ]}
+                            scaleTo={0.9}
+                          >
+                            <CoachGlyph name="close" color={cozy.inkSoft} size={13.5} />
+                          </MotionPressable>
+                        ) : null}
                       </View>
-                    ) : null}
+
+                      <View style={styles.heroBody}>
+                        <HeroTitle title={heroTitle} colors={cozy} />
+                        {heroDescription ? (
+                          <Text style={[styles.heroDesc, { color: cozy.inkSoft }]}>
+                            {heroDescription}
+                          </Text>
+                        ) : null}
+
+                        {showDraftHero && draft ? (
+                          <>
+                            <View style={styles.metaRow}>
+                              <MetaChip
+                                colors={cozy}
+                                icon={
+                                  <CoachGlyph
+                                    name="spark"
+                                    color={cozy.inkMuted}
+                                    size={12}
+                                  />
+                                }
+                                label={draftModeLabel}
+                              />
+                            </View>
+                            <View style={styles.routeBlock}>
+                              <View style={styles.routeLabels}>
+                                <Text style={[styles.routeCount, { color: cozy.inkSoft }]}>
+                                  {draftProgressText}
+                                </Text>
+                                {draft.pendingText ? (
+                                  <View
+                                    style={[
+                                      styles.pendingPill,
+                                      { backgroundColor: cozy.amberSoft },
+                                    ]}
+                                  >
+                                    <View
+                                      style={[
+                                        styles.pendingDot,
+                                        { backgroundColor: cozy.amber },
+                                      ]}
+                                    />
+                                    <Text
+                                      style={[
+                                        styles.pendingText,
+                                        { color: cozy.amberDeep },
+                                      ]}
+                                    >
+                                      {t('coachDraftPendingReply')}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              {draftRouteNodes > 0 ? (
+                                <RouteProgress
+                                  nodes={draftRouteNodes}
+                                  filled={draftRouteFilled}
+                                  colors={cozy}
+                                />
+                              ) : null}
+                            </View>
+                          </>
+                        ) : featuredPreset ? (
+                          <View style={styles.metaRow}>
+                            <MetaChip
+                              colors={cozy}
+                              leading={
+                                <View
+                                  style={[
+                                    styles.avatarMini,
+                                    { backgroundColor: cozy.accentSoft },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.avatarMiniText,
+                                      { color: cozy.accentDeep },
+                                    ]}
+                                  >
+                                    {featuredInitial}
+                                  </Text>
+                                </View>
+                              }
+                              label={featuredPersona}
+                            />
+                            <MetaChip
+                              colors={cozy}
+                              icon={
+                                <CoachGlyph
+                                  name="clock"
+                                  color={cozy.inkMuted}
+                                  size={12}
+                                />
+                              }
+                              label={t('coachTurns', {
+                                count: featuredPreset.max_turns,
+                              })}
+                            />
+                            <MetaChip
+                              colors={cozy}
+                              leading={
+                                <View
+                                  style={[
+                                    styles.categoryDot,
+                                    { backgroundColor: featuredTint.fg },
+                                  ]}
+                                />
+                              }
+                              label={featuredCategoryLabel}
+                            />
+                          </View>
+                        ) : null}
+
+                        <View style={styles.perforation}>
+                          <View
+                            style={[
+                              styles.notch,
+                              styles.notchLeft,
+                              { backgroundColor: cozy.paper },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.notch,
+                              styles.notchRight,
+                              { backgroundColor: cozy.paper },
+                            ]}
+                          />
+                          <DashedRule
+                            color={cozy.perforation}
+                            style={styles.perfLine}
+                          />
+                        </View>
+
+                        <MotionPressable
+                          testID={
+                            showDraftHero ? 'coach-resume-draft' : 'coach-start-featured'
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={`${showDraftHero ? t('coachResumeAction') : t('coachStart')}: ${heroTitle}`}
+                          onPress={() => {
+                            if (showDraftHero) resumeDraft();
+                            else if (featuredPreset) start(featuredPreset);
+                          }}
+                          style={[styles.heroCta, { backgroundColor: cozy.ctaBg }]}
+                          scaleTo={0.985}
+                        >
+                          <Text style={[styles.heroCtaText, { color: cozy.ctaText }]}>
+                            {showDraftHero
+                              ? t('coachResumeContinue')
+                              : t('coachStartAction')}
+                          </Text>
+                          <CoachGlyph
+                            name="arrowRight"
+                            color={cozy.ctaText}
+                            size={16}
+                          />
+                        </MotionPressable>
+                      </View>
+                    </View>
                   </View>
-                  <VoiceStage accent={c.accent} wash={c.accentLight} />
-                </View>
+                </Reveal>
+              ) : null}
 
-                <MotionPressable
-                  testID={showDraftHero ? 'coach-resume-draft' : 'coach-start-featured'}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${showDraftHero ? t('coachResumeAction') : t('coachStart')}: ${heroTitle}`}
-                  onPress={() => {
-                    if (showDraftHero) {
-                      resumeDraft();
-                    } else if (featuredPreset) {
-                      start(featuredPreset);
-                    }
-                  }}
-                  style={[styles.heroCta, { backgroundColor: c.buttonBg }]}
-                >
-                  <Text style={[styles.heroCtaText, { color: c.buttonText }]}>
-                    {showDraftHero ? t('coachResumeAction') : t('coachStart')}
-                  </Text>
-                  <CoachGlyph name="arrowRight" color={c.buttonText} size={17} />
-                </MotionPressable>
-              </View>
-            </Reveal>
-          ) : null}
-
-          <Reveal delay={80}>
-            <HomeHeading title={t('coachWaysToPractice')} />
-            <MotionPressable
-              accessibilityRole="button"
-              onPress={() => router.push('/rehearse/material')}
-              style={[styles.primaryMode, { backgroundColor: c.card, borderColor: c.border }]}
-            >
-              <View style={[styles.primaryModeIcon, { backgroundColor: c.accentLight }]}>
-                <CoachGlyph name="person" color={c.accent} size={22} />
-              </View>
-              <View style={styles.primaryModeBody}>
-                <Text style={[styles.primaryModeTitle, { color: c.ink }]}>
-                  {t('coachInterviewTitle')}
-                </Text>
-                <Text
-                  numberOfLines={2}
-                  style={[styles.primaryModeDesc, { color: c.inkMuted }]}
-                >
-                  {t('coachInterviewIntro')}
-                </Text>
-              </View>
-              <View style={[styles.primaryModeArrow, { borderColor: c.border }]}>
-                <CoachGlyph name="arrowRight" color={c.accent} size={16} />
-              </View>
-            </MotionPressable>
-
-            <View style={styles.modeGrid}>
-              <MotionPressable
-                accessibilityRole="button"
-                onPress={() => router.push('/rehearse/english')}
-                style={[styles.modeTile, { backgroundColor: c.card, borderColor: c.border }]}
-              >
-                <View style={styles.modeTileTop}>
-                  <View style={[styles.modeTileIcon, { backgroundColor: c.accentLight }]}>
-                    <CoachGlyph name="chat" color={c.accent} size={20} />
-                  </View>
-                  <CoachGlyph name="arrowRight" color={c.accent} size={15} />
+              <Reveal delay={60}>
+                <SectionHeading
+                  title={t('coachWaysToPractice')}
+                  meta={t('coachPracticeWaysCount', { count: 3 })}
+                  colors={cozy}
+                  large={isLargeText}
+                />
+                <View style={[styles.modeRow, isLargeText && styles.modeRowLarge]}>
+                  <ModeTile
+                    colors={cozy}
+                    wide={isLargeText}
+                    icon="person"
+                    iconBg={cozy.accentSoft}
+                    iconColor={cozy.accentDeep}
+                    background={cozy.mode1Bg}
+                    title={t('coachInterviewTitle')}
+                    desc={t('coachModeInterviewShort')}
+                    onPress={() => router.push('/rehearse/material')}
+                  />
+                  <ModeTile
+                    colors={cozy}
+                    wide={isLargeText}
+                    icon="chat"
+                    iconBg={cozy.skySoft}
+                    iconColor={cozy.skyDeep}
+                    background={cozy.mode2Bg}
+                    title={t('englishLearningTitle')}
+                    desc={t('coachModeEnglishShort')}
+                    onPress={() => router.push('/rehearse/english')}
+                  />
+                  <ModeTile
+                    colors={cozy}
+                    wide={isLargeText}
+                    icon="speaker"
+                    iconBg={cozy.violetSoft}
+                    iconColor={cozy.violetDeep}
+                    background={cozy.mode3Bg}
+                    title={t('podcastTitle')}
+                    desc={t('coachModePodcastShort')}
+                    onPress={() => router.push('/rehearse/podcast')}
+                  />
                 </View>
-                <View style={styles.modeTileBody}>
-                  <Text numberOfLines={2} style={[styles.modeTileTitle, { color: c.ink }]}>
-                    {t('englishLearningTitle')}
-                  </Text>
-                  <Text numberOfLines={2} style={[styles.modeTileDesc, { color: c.inkMuted }]}>
-                    {t('englishLearningDesc')}
-                  </Text>
-                </View>
-              </MotionPressable>
+              </Reveal>
 
-              <MotionPressable
-                accessibilityRole="button"
-                onPress={() => router.push('/rehearse/podcast')}
-                style={[styles.modeTile, { backgroundColor: c.card, borderColor: c.border }]}
-              >
-                <View style={styles.modeTileTop}>
-                  <View style={[styles.modeTileIcon, { backgroundColor: c.accentLight }]}>
-                    <CoachGlyph name="speaker" color={c.accent} size={20} />
-                  </View>
-                  <CoachGlyph name="arrowRight" color={c.accent} size={15} />
-                </View>
-                <View style={styles.modeTileBody}>
-                  <Text numberOfLines={2} style={[styles.modeTileTitle, { color: c.ink }]}>
-                    {t('podcastTitle')}
-                  </Text>
-                  <Text numberOfLines={2} style={[styles.modeTileDesc, { color: c.inkMuted }]}>
-                    {t('podcastEntryDesc')}
-                  </Text>
-                </View>
-              </MotionPressable>
-            </View>
-          </Reveal>
+              {homeGroups.length > 0 ? (
+                <Reveal delay={100}>
+                  <SectionHeading
+                    title={t('coachScenarioLibrary')}
+                    meta={t('coachScenarioCount', { count: libraryPresets.length })}
+                    colors={cozy}
+                    large={isLargeText}
+                  />
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.chipRow}
+                  >
+                    {homeGroups.map((group) => {
+                      const isActive = group.category === activeGroup?.category;
+                      return (
+                        <MotionPressable
+                          key={group.category}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isActive }}
+                          accessibilityLabel={t(CATEGORY_LABEL[group.category])}
+                          onPress={() => setSelectedCategory(group.category)}
+                          scaleTo={0.95}
+                          style={[
+                            styles.categoryChip,
+                            {
+                              backgroundColor: isActive ? cozy.ink : cozy.glassBg,
+                              borderColor: isActive ? cozy.ink : cozy.line,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.categoryChipText,
+                              { color: isActive ? cozy.ctaText : cozy.inkSoft },
+                            ]}
+                          >
+                            {t(CATEGORY_LABEL[group.category])}
+                          </Text>
+                        </MotionPressable>
+                      );
+                    })}
+                  </ScrollView>
 
-          {groups.length > 0 ? (
-            <Reveal delay={140}>
-              <HomeHeading title={t('coachScenarioLibrary')} />
-              {groups.map((group, groupIndex) => (
-                <View
-                  key={group.category}
-                  style={[
-                    styles.categoryBlock,
-                    groupIndex === 0 ? styles.firstCategoryBlock : null,
-                  ]}
-                >
-                  <HomeCategoryLabel label={t(CATEGORY_LABEL[group.category])} />
-                  <CoachGroup>
-                    {group.items
-                      .slice()
-                      .sort(
-                        (a, b) =>
-                          (SCENARIO_ORDER[a.id] ?? Number.MAX_SAFE_INTEGER) -
-                          (SCENARIO_ORDER[b.id] ?? Number.MAX_SAFE_INTEGER)
-                      )
-                      .map((scenario) => (
-                        <CoachRow
+                  {activeScenarios.length > 0 ? (
+                    <View
+                      style={[
+                        styles.listCard,
+                        { backgroundColor: cozy.card, borderColor: cozy.cardBorder },
+                      ]}
+                    >
+                      {activeScenarios.map((scenario, index) => (
+                        <View
                           key={scenario.id}
-                          icon={SCENARIO_ICONS[scenario.id] ?? 'chat'}
+                          style={
+                            index > 0
+                              ? [styles.listDivider, { borderTopColor: cozy.line }]
+                              : null
+                          }
+                        >
+                          <ScenarioRow
+                            icon={SCENARIO_ICONS[scenario.id] ?? 'chat'}
+                            tint={getCategoryTint(scenario.category, cozy)}
+                            title={scenario.title}
+                            subtitle={scenario.description}
+                            meta={`${scenario.persona.accent ?? scenario.language} · ${t('coachTurns', {
+                              count: scenario.max_turns,
+                            })}`}
+                            badge={
+                              scenario.id === 'standup_update'
+                                ? t('coachRecommended')
+                                : undefined
+                            }
+                            colors={cozy}
+                            onPress={() => start(scenario)}
+                            right={
+                              <RowIconButton
+                                testID={`coach-copy-${scenario.id}`}
+                                icon="copy"
+                                label={`${t('coachCopyCustomize')}: ${scenario.title}`}
+                                colors={cozy}
+                                onPress={() => void copyToMine(scenario)}
+                              />
+                            }
+                          />
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                </Reveal>
+              ) : null}
+
+              <Reveal delay={140}>
+                <SectionHeading
+                  title={t('coachJournalTitle')}
+                  colors={cozy}
+                  action={history.length > 0 ? t('coachViewAll') : undefined}
+                  onAction={() => router.push('/history')}
+                  actionLabel={t('coachViewAll')}
+                  withArrow
+                  large={isLargeText}
+                />
+                {history.length === 0 ? (
+                  <View
+                    style={[
+                      styles.journalEmpty,
+                      { backgroundColor: cozy.card, borderColor: cozy.cardBorder },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.journalEmptyIcon,
+                        { backgroundColor: cozy.chipBg },
+                      ]}
+                    >
+                      <CoachGlyph name="history" color={cozy.inkMuted} size={18} />
+                    </View>
+                    <View style={styles.journalEmptyCopy}>
+                      <Text style={[styles.journalEmptyTitle, { color: cozy.ink }]}>
+                        {t('coachNoHistory')}
+                      </Text>
+                      <Text style={[styles.journalEmptyHint, { color: cozy.inkMuted }]}>
+                        {t('coachStartHint')}
+                      </Text>
+                    </View>
+                  </View>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.journalRow}
+                  >
+                    {history.slice(0, 4).map((record, index) => (
+                      <JournalCard
+                        key={record.id}
+                        colors={cozy}
+                        index={index}
+                        title={resolveScenarioTitle(
+                          record.scenarioId,
+                          record.scenarioTitle,
+                          allScenarios
+                        )}
+                        dateLabel={formatJournalDate(
+                          record.updatedAt || record.createdAt,
+                          lang
+                        )}
+                        meta={`${t('coachTurns', {
+                          count: record.summary.stats.turns,
+                        })} · ${record.summary.stats.corrections} ${t('coachCorrectionsInline')}`}
+                        stamp={t('coachJournalStamp')}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/rehearse/summary',
+                            params: { record: JSON.stringify(record) },
+                          })
+                        }
+                      />
+                    ))}
+                  </ScrollView>
+                )}
+              </Reveal>
+
+              <Reveal delay={180}>
+                <SectionHeading
+                  title={t('coachMyScenarios')}
+                  colors={cozy}
+                  action={
+                    customScenarios.length > 0
+                      ? `＋ ${t('coachNewScenario')}`
+                      : undefined
+                  }
+                  onAction={() => router.push('/rehearse/editor')}
+                  actionLabel={t('coachNewScenario')}
+                  large={isLargeText}
+                />
+                {customScenarios.length > 0 ? (
+                  <View
+                    style={[
+                      styles.listCard,
+                      { backgroundColor: cozy.card, borderColor: cozy.cardBorder },
+                    ]}
+                  >
+                    {customScenarios.map((scenario, index) => (
+                      <View
+                        key={scenario.id}
+                        style={
+                          index > 0
+                            ? [styles.listDivider, { borderTopColor: cozy.line }]
+                            : null
+                        }
+                      >
+                        <ScenarioRow
+                          icon="file"
+                          tint={getCategoryTint('pitch', cozy)}
                           title={scenario.title}
                           subtitle={scenario.description}
                           meta={`${scenario.persona.accent ?? scenario.language} · ${t('coachTurns', {
                             count: scenario.max_turns,
                           })}`}
-                          badge={
-                            scenario.id === 'standup_update'
-                              ? t('coachRecommended')
-                              : undefined
-                          }
+                          badge={t('coachMine')}
+                          colors={cozy}
                           onPress={() => start(scenario)}
                           right={
-                            <CoachRowAction
-                              testID={`coach-copy-${scenario.id}`}
-                              icon="copy"
-                              label={`${t('coachCopyCustomize')}: ${scenario.title}`}
-                              onPress={() => void copyToMine(scenario)}
-                            />
+                            <>
+                              <RowIconButton
+                                testID={`coach-edit-${scenario.id}`}
+                                icon="edit"
+                                label={`${t('coachEditScenario')}: ${scenario.title}`}
+                                colors={cozy}
+                                onPress={() => editScenario(scenario.id)}
+                              />
+                              <RowIconButton
+                                testID={`coach-delete-${scenario.id}`}
+                                icon="trash"
+                                label={`${t('coachDeleteScenario')}: ${scenario.title}`}
+                                colors={cozy}
+                                onPress={() => void removeCustomScenario(scenario)}
+                              />
+                            </>
                           }
                         />
-                      ))}
-                  </CoachGroup>
-                </View>
-              ))}
-            </Reveal>
-          ) : null}
-
-          <Reveal delay={200}>
-            <HomeHeading title={t('coachMyScenarios')} />
-            {customScenarios.length > 0 ? (
-              <CoachGroup>
-                {customScenarios.map((scenario) => (
-                  <CoachRow
-                    key={scenario.id}
-                    icon={SCENARIO_ICONS[scenario.id] ?? 'chat'}
-                    title={scenario.title}
-                    subtitle={scenario.description}
-                    meta={`${scenario.persona.accent ?? scenario.language} · ${t('coachTurns', {
-                      count: scenario.max_turns,
-                    })}`}
-                    onPress={() => (available ? start(scenario) : undefined)}
-                    right={
-                      <>
-                        <CoachRowAction
-                          testID={`coach-edit-${scenario.id}`}
-                          icon="edit"
-                          label={`${t('coachEditScenario')}: ${scenario.title}`}
-                          onPress={() => editScenario(scenario.id)}
-                        />
-                        <CoachRowAction
-                          testID={`coach-delete-${scenario.id}`}
-                          icon="trash"
-                          label={`${t('coachDeleteScenario')}: ${scenario.title}`}
-                          onPress={() => void removeCustomScenario(scenario)}
-                        />
-                      </>
-                    }
-                  />
-                ))}
-                <MotionPressable
-                  accessibilityRole="button"
-                  onPress={() => router.push('/rehearse/editor')}
-                  style={styles.addRow}
-                >
-                  <View style={[styles.addIcon, { backgroundColor: c.accentLight }]}>
-                    <CoachGlyph name="plus" color={c.accent} size={17} />
+                      </View>
+                    ))}
                   </View>
-                  <Text style={[styles.addText, { color: c.accent }]}>
-                    {t('coachNewScenario')}
-                  </Text>
-                </MotionPressable>
-              </CoachGroup>
-            ) : (
-              <MotionPressable
-                accessibilityRole="button"
-                onPress={() => router.push('/rehearse/editor')}
-                style={[
-                  styles.emptyCustomCard,
-                  { backgroundColor: c.card, borderColor: c.border },
-                ]}
-              >
-                <View style={[styles.emptyCustomIcon, { backgroundColor: c.accentLight }]}>
-                  <CoachGlyph name="plus" color={c.accent} size={20} />
-                </View>
-                <View style={styles.emptyCustomBody}>
-                  <Text style={[styles.emptyCustomTitle, { color: c.ink }]}>
-                    {t('coachNewScenario')}
-                  </Text>
-                  <Text
-                    numberOfLines={3}
-                    style={[styles.emptyCustomDesc, { color: c.inkMuted }]}
-                  >
-                    {t('coachNoCustomScenarios')}
-                  </Text>
-                </View>
-                <CoachGlyph name="arrowRight" color={c.accent} size={16} />
-              </MotionPressable>
-            )}
-          </Reveal>
-
-          <Reveal delay={260}>
-            <HomeHeading
-              title={t('coachRecentPractice')}
-              action={
-                history.length > 0 ? (
+                ) : (
                   <MotionPressable
                     accessibilityRole="button"
-                    hitSlop={8}
-                    onPress={() => router.push('/history')}
-                    style={styles.sectionAction}
+                    accessibilityLabel={t('coachNewScenario')}
+                    onPress={() => router.push('/rehearse/editor')}
+                    style={[
+                      styles.emptyCustomCard,
+                      { backgroundColor: cozy.card, borderColor: cozy.cardBorder },
+                    ]}
+                    scaleTo={0.985}
                   >
-                    <Text style={[styles.sectionActionText, { color: c.accent }]}>
-                      {t('coachViewAll')}
-                    </Text>
-                    <CoachGlyph name="arrowRight" color={c.accent} size={13} />
+                    <View
+                      style={[
+                        styles.emptyCustomIcon,
+                        { backgroundColor: cozy.accentSoft },
+                      ]}
+                    >
+                      <CoachGlyph name="plus" color={cozy.accentDeep} size={20} />
+                    </View>
+                    <View style={styles.emptyCustomBody}>
+                      <Text style={[styles.emptyCustomTitle, { color: cozy.ink }]}>
+                        {t('coachNewScenario')}
+                      </Text>
+                      <Text
+                        style={[styles.emptyCustomDesc, { color: cozy.inkMuted }]}
+                      >
+                        {t('coachNoCustomScenarios')}
+                      </Text>
+                    </View>
+                    <CoachGlyph name="arrowRight" color={cozy.accentDeep} size={16} />
                   </MotionPressable>
-                ) : undefined
-              }
-            />
-            {history.length === 0 ? (
-              <View style={[styles.historyEmpty, { borderTopColor: c.divider }]}>
-                <Text style={[styles.historyEmptyTitle, { color: c.inkLight }]}>
-                  {t('coachNoHistory')}
-                </Text>
-                <Text style={[styles.historyEmptyHint, { color: c.inkMuted }]}>
-                  {t('coachStartHint')}
-                </Text>
+                )}
+              </Reveal>
+            </View>
+          </ScrollView>
+
+          <HomeBottomFade color={cozy.paper} />
+
+          {compactHeader ? (
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.compactHeaderOuter}
+            >
+              <View
+                style={[
+                  styles.compactHeader,
+                  {
+                    backgroundColor: cozy.card,
+                    borderColor: cozy.tabBorder,
+                    shadowColor: cozy.shadow,
+                    shadowOpacity: cozy.tabShadowOpacity,
+                  },
+                ]}
+              >
+                <View style={styles.brandMini}>
+                  <BrandMark colors={cozy} size={29} />
+                  <Text style={[styles.brandMiniName, { color: cozy.ink }]}>
+                    {t('coachPageTitle')}
+                  </Text>
+                </View>
+                <QuotaPill quota={quota} colors={cozy} compact />
               </View>
-            ) : (
-              <CoachGroup>
-                {history.slice(0, 4).map((record) => (
-                  <CoachRow
-                    key={record.id}
-                    plain
-                    icon="history"
-                    title={resolveScenarioTitle(
-                      record.scenarioId,
-                      record.scenarioTitle,
-                      allScenarios
-                    )}
-                    meta={`${t('coachTurns', {
-                      count: record.summary.stats.turns,
-                    })} · ${record.summary.stats.corrections} ${t('coachCorrectionsInline')}`}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/rehearse/summary',
-                        params: { record: JSON.stringify(record) },
-                      })
-                    }
-                  />
-                ))}
-              </CoachGroup>
-            )}
-          </Reveal>
-        </ScrollView>
+            </View>
+          ) : null}
+        </>
       )}
     </SafeAreaView>
   );
 }
 
-function HomeHeading({ title, action }: { title: string; action?: ReactNode }) {
-  const { theme } = useTheme();
-  const c = theme.colors;
-  return (
-    <View style={styles.sectionHead}>
-      <Text style={[styles.sectionTitle, { color: c.ink, fontFamily: serif }]}>
-        {title}
-      </Text>
-      <View style={[styles.sectionRule, { backgroundColor: c.divider }]} />
-      {action}
-    </View>
-  );
-}
-
-function HomeCategoryLabel({ label }: { label: string }) {
-  const { theme } = useTheme();
-  const c = theme.colors;
-  return (
-    <View style={styles.categoryHead}>
-      <Text style={[styles.categoryText, { color: c.inkMuted }]}>{label}</Text>
-      <View style={[styles.categoryRule, { backgroundColor: c.divider }]} />
-    </View>
-  );
-}
-
-function HeroMeta({
-  icon,
-  text,
-  color,
-}: {
-  icon: CoachGlyphName;
-  text: string;
-  color: string;
-}) {
-  return (
-    <View style={styles.heroMetaItem}>
-      <CoachGlyph name={icon} color={color} size={13} />
-      <Text style={[styles.heroMetaText, { color }]}>{text}</Text>
-    </View>
-  );
-}
-
-function VoiceStage({ accent, wash }: { accent: string; wash: string }) {
-  return (
-    <View style={styles.voiceStage} pointerEvents="none">
-      <View style={[styles.voiceRingOuter, { borderColor: accent, opacity: 0.16 }]} />
-      <View style={[styles.voiceRingMid, { borderColor: accent, opacity: 0.28 }]} />
-      <View style={[styles.voiceCore, { backgroundColor: wash }]}>
-        <CoachGlyph name="mic" color={accent} size={24} />
-      </View>
-    </View>
-  );
-}
-
-function PulseDot({ color, reduceMotion }: { color: string; reduceMotion: boolean }) {
-  const pulse = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (reduceMotion) {
-      pulse.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 1200,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 0,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse, reduceMotion]);
-
-  return (
-    <View style={styles.statusDotWrap} pointerEvents="none">
-      <Animated.View
-        style={[
-          styles.statusDotHalo,
-          {
-            backgroundColor: color,
-            opacity: pulse.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0.38, 0],
-            }),
-            transform: [
-              {
-                scale: pulse.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [1, 2.4],
-                }),
-              },
-            ],
-          },
-        ]}
-      />
-      <View style={[styles.statusDot, { backgroundColor: color }]} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  tabHead: {
+  stateContent: {
+    flex: 1,
     width: '100%',
-    maxWidth: 760,
+    maxWidth: 520,
     alignSelf: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
   },
-  tabHeadCopy: { flex: 1, minWidth: 0 },
-  tabTitle: { fontSize: 28, fontWeight: '700', lineHeight: 34, letterSpacing: 0.1 },
-  tabSubtitle: { fontSize: 12.5, lineHeight: 18, marginTop: 4 },
-  quotaPill: {
-    marginTop: 4,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    flexShrink: 0,
+  scroll: { flex: 1 },
+  contentInner: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
   },
-  quotaLabel: { fontSize: 10.5, fontWeight: 600, letterSpacing: 0.2 },
-  quotaStrong: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  quotaLimit: { fontSize: 11, fontVariant: ['tabular-nums'] },
-  quotaText: { fontSize: 11, fontVariant: ['tabular-nums'] },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  body: {
-    width: '100%',
-    maxWidth: 760,
-    alignSelf: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 150,
-  },
-  notice: { borderRadius: 16, padding: 14, marginBottom: 14 },
-  noticeHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  noticeTitle: { flex: 1, fontSize: 13, fontWeight: '700', lineHeight: 19 },
-  noticeDesc: { fontSize: 12, lineHeight: 18, marginTop: 6 },
-  heroCard: {
-    borderWidth: 1,
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    padding: 18,
-    gap: 16,
-    overflow: 'hidden',
-  },
-  heroTop: {
+
+  homeHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 32,
+    gap: 10,
+    paddingTop: 6,
+    paddingBottom: 10,
+    paddingHorizontal: 2,
   },
-  heroStatus: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heroStatusText: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.4 },
-  statusDotWrap: {
-    width: 8,
-    height: 8,
+  homeHeadLarge: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  brand: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
   },
-  statusDotHalo: {
-    position: 'absolute',
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+  brandCopy: { flexShrink: 1, minWidth: 0 },
+  brandName: {
+    fontSize: 22,
+    lineHeight: 25,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  heroDismiss: {
-    width: 32,
-    height: 32,
+  brandSub: {
+    marginTop: 2,
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '700',
+  },
+
+  notice: {
+    borderWidth: 1,
     borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  noticeHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  noticeTitle: { flex: 1, fontSize: 13, lineHeight: 19, fontWeight: '700' },
+  noticeDesc: { marginTop: 6, fontSize: 12, lineHeight: 18, fontWeight: '500' },
+
+  heroShadow: {
+    borderRadius: 30,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 5,
+  },
+  heroCard: {
+    borderRadius: 30,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  heroArt: {
+    width: '100%',
+    aspectRatio: 2,
+    overflow: 'hidden',
+  },
+  heroBadge: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 27,
+    paddingVertical: 4,
+    paddingLeft: 9,
+    paddingRight: 11,
+    borderRadius: 999,
+    borderWidth: 1,
+    zIndex: 3,
+    shadowColor: '#5C3C1C',
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  heroBadgeText: {
+    fontSize: 10.5,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  glassButton: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 29,
+    height: 29,
+    borderRadius: 15,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 3,
+    shadowColor: '#5C3C1C',
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
   },
-  heroMain: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  heroCopy: { flex: 1, minWidth: 0 },
-  heroTitle: { fontSize: 23, fontWeight: '700', lineHeight: 29, letterSpacing: 0.1 },
-  heroDesc: { fontSize: 12.5, lineHeight: 19, marginTop: 6 },
-  heroMeta: {
+  heroBody: {
+    paddingTop: 11,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  heroDesc: {
+    marginTop: 5,
+    fontSize: 12,
+    lineHeight: 19,
+    fontWeight: '500',
+  },
+  metaRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
-    marginTop: 12,
+    gap: 6,
+    marginTop: 9,
   },
-  heroMetaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  heroMetaText: { fontSize: 11.5, fontVariant: ['tabular-nums'] },
-  pendingBadge: {
-    alignSelf: 'flex-start',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginTop: 10,
-  },
-  pendingText: { fontSize: 11, fontWeight: '600' },
-  voiceStage: {
-    width: 70,
-    height: 70,
+  avatarMini: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: -4,
     flexShrink: 0,
   },
-  voiceRingOuter: {
-    position: 'absolute',
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    borderWidth: 1,
-  },
-  voiceRingMid: {
-    position: 'absolute',
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 1,
-  },
-  voiceCore: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  avatarMiniText: { fontSize: 8.5, lineHeight: 12, fontWeight: '800' },
+  categoryDot: { width: 7, height: 7, borderRadius: 4 },
+  routeBlock: { marginTop: 9 },
+  routeLabels: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  routeCount: {
+    fontSize: 10.5,
+    lineHeight: 15,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  pendingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 20,
+    paddingVertical: 2,
+    paddingHorizontal: 7,
+    borderRadius: 999,
+  },
+  pendingDot: { width: 5, height: 5, borderRadius: 3 },
+  pendingText: { fontSize: 9, lineHeight: 12, fontWeight: '800' },
+  perforation: {
+    position: 'relative',
+    marginTop: 11,
+    marginBottom: 9,
+    marginHorizontal: -16,
+    height: 14,
     justifyContent: 'center',
   },
+  perfLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 6,
+  },
+  notch: {
+    position: 'absolute',
+    top: -0.5,
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
+    zIndex: 2,
+  },
+  notchLeft: { left: -7.5 },
+  notchRight: { right: -7.5 },
   heroCta: {
+    minHeight: 47,
+    borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    minHeight: 48,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    paddingHorizontal: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    shadowColor: '#111',
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
-  heroCtaText: { fontSize: 14.5, fontWeight: '700' },
-  sectionHead: {
-    marginTop: 26,
-    marginBottom: 12,
-    paddingHorizontal: 2,
+  heroCtaText: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+
+  modeRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  modeRowLarge: { flexDirection: 'column' },
+  chipRow: { gap: 6, paddingRight: 4, paddingBottom: 1 },
+  categoryChip: {
+    minHeight: 28,
+    paddingVertical: 5,
+    paddingHorizontal: 11,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryChipText: {
+    fontSize: 10.5,
+    lineHeight: 14,
+    fontWeight: '700',
+  },
+  listCard: {
+    marginTop: 10,
+    borderRadius: 24,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  listDivider: { borderTopWidth: StyleSheet.hairlineWidth },
+
+  journalEmpty: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  sectionTitle: { fontSize: 18, fontWeight: '700', lineHeight: 24 },
-  sectionRule: { flex: 1, height: StyleSheet.hairlineWidth },
-  sectionAction: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  sectionActionText: { fontSize: 12, fontWeight: '600' },
-  primaryMode: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 13,
+    borderRadius: 23,
     borderWidth: 1,
-    borderRadius: 18,
-    borderCurve: 'continuous',
-    padding: 15,
+    padding: 12,
   },
-  primaryModeIcon: {
-    width: 44,
-    height: 44,
+  journalEmptyIcon: {
+    width: 34,
+    height: 34,
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  primaryModeBody: { flex: 1, minWidth: 0 },
-  primaryModeTitle: { fontSize: 16, fontWeight: '600' },
-  primaryModeDesc: { fontSize: 12, lineHeight: 18, marginTop: 4 },
-  primaryModeArrow: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+  journalEmptyCopy: { flex: 1, minWidth: 0 },
+  journalEmptyTitle: { fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
+  journalEmptyHint: {
+    marginTop: 2,
+    fontSize: 10.5,
+    lineHeight: 15,
+    fontWeight: '500',
   },
-  modeGrid: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 10,
-    marginTop: 10,
-  },
-  modeTile: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 142,
-    borderWidth: 1,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    padding: 14,
-  },
-  modeTileTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  modeTileIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modeTileBody: { marginTop: 14 },
-  modeTileTitle: { fontSize: 14.5, fontWeight: '600', lineHeight: 20 },
-  modeTileDesc: { fontSize: 11.5, lineHeight: 17, marginTop: 4 },
-  categoryBlock: { marginTop: 18 },
-  firstCategoryBlock: { marginTop: 0 },
-  categoryHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-    paddingHorizontal: 2,
-  },
-  categoryText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
-  categoryRule: { flex: 1, height: StyleSheet.hairlineWidth },
-  addRow: {
-    minHeight: 56,
-    paddingHorizontal: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  addIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addText: { fontSize: 13.5, fontWeight: '600' },
+  journalRow: { gap: 9, paddingRight: 4, paddingBottom: 2 },
+
   emptyCustomCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 11,
+    borderRadius: 23,
     borderWidth: 1,
-    borderRadius: 16,
-    borderCurve: 'continuous',
     padding: 14,
   },
   emptyCustomIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   emptyCustomBody: { flex: 1, minWidth: 0 },
-  emptyCustomTitle: { fontSize: 14.5, fontWeight: '600' },
-  emptyCustomDesc: { fontSize: 11.8, lineHeight: 17, marginTop: 3 },
-  historyEmpty: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 16,
-    paddingBottom: 10,
-    marginHorizontal: 2,
-    gap: 4,
+  emptyCustomTitle: { fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  emptyCustomDesc: {
+    marginTop: 3,
+    fontSize: 10.5,
+    lineHeight: 15,
+    fontWeight: '500',
   },
-  historyEmptyTitle: { fontSize: 13.5, fontWeight: '600' },
-  historyEmptyHint: { fontSize: 12, lineHeight: 18 },
+
+  compactHeaderOuter: {
+    position: 'absolute',
+    top: 4,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    zIndex: 10,
+  },
+  compactHeader: {
+    width: '100%',
+    maxWidth: 488,
+    minHeight: 46,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: 9,
+    paddingRight: 8,
+    paddingVertical: 6,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  brandMini: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandMiniName: {
+    fontSize: 15.5,
+    lineHeight: 20,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
 });

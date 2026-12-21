@@ -128,12 +128,18 @@ export default function CoachHistoryScreen() {
               style={[
                 styles.filter,
                 {
-                  backgroundColor: filter === value ? c.accentLight : c.tagBg,
-                  borderColor: filter === value ? c.accent : 'transparent',
+                  backgroundColor: filter === value ? c.buttonBg : c.card,
+                  borderColor: filter === value ? c.buttonBg : c.border,
                 },
               ]}
             >
-              <Text style={{ color: filter === value ? c.accent : c.inkMuted, fontSize: 12 }}>
+              <Text
+                style={{
+                  color: filter === value ? c.buttonText : c.inkLight,
+                  fontSize: 12,
+                  fontWeight: '800',
+                }}
+              >
                 {label}
               </Text>
             </MotionPressable>
@@ -144,8 +150,10 @@ export default function CoachHistoryScreen() {
         {visible.length === 0 ? (
           <Reveal delay={60}>
             <View style={[styles.empty, { borderColor: c.border }]}>
-              <Text style={{ color: c.inkLight }}>{t('coachNoHistory')}</Text>
-              <Text style={{ color: c.inkMuted, fontSize: 12, marginTop: 6 }}>
+              <Text style={{ color: c.inkLight, fontSize: 13.5, fontWeight: '800' }}>
+                {t('coachNoHistory')}
+              </Text>
+              <Text style={{ color: c.inkMuted, fontSize: 11.5, marginTop: 6 }}>
                 {t('coachStartHint')}
               </Text>
             </View>
@@ -154,7 +162,15 @@ export default function CoachHistoryScreen() {
           <>
             {thisWeek.length ? (
               <Reveal delay={60}>
-                <SectionLabel>{t('coachThisWeek')}</SectionLabel>
+                <SectionLabel
+                  action={
+                    <Text style={{ color: c.inkMuted, fontSize: 10.5, fontWeight: '800' }}>
+                      {t('coachCountTimes', { count: thisWeek.length })}
+                    </Text>
+                  }
+                >
+                  {t('coachThisWeek')}
+                </SectionLabel>
                 <CoachGroup>
                   {thisWeek.map((record) => (
                     <HistoryRow
@@ -261,7 +277,7 @@ const styles = StyleSheet.create({
   // 浮动 Tab 栏是绝对定位的（约 58 + safe-area + 14），留白小于它就会盖住最后一行。
   body: { paddingHorizontal: 20, paddingBottom: 150 },
   clearButton: { paddingVertical: 6, paddingHorizontal: 4 },
-  clearText: { fontSize: 12.5, fontWeight: '600' },
+  clearText: { fontSize: 12.5, fontWeight: '800' },
   filters: { flexDirection: 'row', gap: 7, marginTop: 4 },
   filter: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
   empty: {
@@ -269,8 +285,8 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderRadius: 16,
     alignItems: 'center',
-    paddingVertical: 34,
-    marginTop: 24,
+    paddingVertical: 32,
+    marginTop: 16,
   },
-  footer: { textAlign: 'center', fontSize: 11, marginTop: 20, fontVariant: ['tabular-nums'] },
+  footer: { textAlign: 'center', fontSize: 11, marginTop: 18, fontVariant: ['tabular-nums'] },
 });

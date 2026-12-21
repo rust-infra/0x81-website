@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Reveal } from '../Reveal';
 import type { CoachQuotaStatus } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { CoachGlyph, PrimaryButton, SecondaryButton } from './CoachUi';
 
@@ -21,6 +22,7 @@ export function UnavailableState({
   const { t, lang } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const resetTime = resetsAt
     ? new Date(resetsAt).toLocaleTimeString(lang, {
         hour: '2-digit',
@@ -42,15 +44,10 @@ export function UnavailableState({
 
   return (
     <Reveal style={styles.wrap}>
-      <View
-        style={[
-          styles.icon,
-          { backgroundColor: kind === 'network' ? c.tagBg : c.accentLight },
-        ]}
-      >
+      <View style={[styles.icon, { backgroundColor: cozy.accentSoft }]}>
         <CoachGlyph
           name={kind === 'quota' ? 'clock' : 'alert'}
-          color={kind === 'network' ? c.ink : c.accent}
+          color={cozy.accentDeep}
           size={30}
         />
       </View>
@@ -92,19 +89,19 @@ export function UnavailableState({
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 96 },
+  wrap: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 88 },
   icon: {
-    width: 96,
-    height: 96,
+    width: 80,
+    height: 80,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { fontSize: 20, fontWeight: '700', marginTop: 24, textAlign: 'center' },
-  desc: { fontSize: 13, lineHeight: 21, marginTop: 10, textAlign: 'center' },
-  quotaCard: { alignSelf: 'stretch', borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 22 },
+  title: { fontSize: 18, fontWeight: '900', marginTop: 18, textAlign: 'center' },
+  desc: { fontSize: 12, lineHeight: 19, marginTop: 8, textAlign: 'center' },
+  quotaCard: { alignSelf: 'stretch', borderWidth: 1, borderRadius: 16, padding: 12, marginTop: 18 },
   quotaRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  track: { height: 5, borderRadius: 3, overflow: 'hidden', marginTop: 9 },
+  track: { height: 5, borderRadius: 3, overflow: 'hidden', marginTop: 8 },
   fill: { height: '100%', borderRadius: 3 },
-  actions: { alignSelf: 'stretch', gap: 9, marginTop: 22 },
+  actions: { alignSelf: 'stretch', gap: 8, marginTop: 18 },
 });

@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { MotionPressable } from '../components/MotionPressable';
 import { Reveal } from '../components/Reveal';
 import { CoachGlyph } from '../components/rehearse/CoachUi';
@@ -24,6 +25,7 @@ import { useAuth } from '../lib/auth';
 import { getGoogleClientId, getGoogleRedirectUri } from '../lib/config';
 import { useI18n } from '../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../lib/motion';
+import { getHomeColors } from '../lib/cozy-theme';
 import { useTheme } from '../lib/theme-context';
 
 function randomDeviceId(): string {
@@ -46,6 +48,7 @@ export default function LoginScreen() {
   const { theme } = useTheme();
   const { t } = useI18n();
   const reduceMotion = useReducedMotion();
+  const cozy = getHomeColors(theme.name);
   const c = theme.colors;
   const [mode, setMode] = useState<'choose' | 'kimi' | 'token'>('choose');
   const [tokenInput, setTokenInput] = useState('');
@@ -172,10 +175,21 @@ export default function LoginScreen() {
       style={[styles.container, { backgroundColor: c.paper }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.inner}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.inner}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <Reveal style={styles.hero}>
+          <View style={styles.artWrap}>
+            <LoginArt />
+            <View style={[styles.artTag, { backgroundColor: cozy.glassBg, borderColor: cozy.glassBorder, borderWidth: 1 }]}>
+              <Text style={[styles.artTagText, { color: c.ink }]}>{t('loginArtTag')}</Text>
+            </View>
+          </View>
           <View style={[styles.mark, { backgroundColor: c.accentLight }]}>
-            <CoachGlyph name="mic" color={c.accent} size={34} />
+            <CoachGlyph name="mic" color={c.accent} size={28} />
           </View>
           <Text style={[styles.title, { color: c.ink }]}>{t('appName')}</Text>
           <Text style={[styles.tagline, { color: c.inkLight }]}>{t('appDesc')}</Text>
@@ -197,7 +211,7 @@ export default function LoginScreen() {
               </MotionPressable>
               <MotionPressable
                 accessibilityRole="button"
-                style={[styles.ghost, { borderColor: c.border }]}
+                style={[styles.ghost, { borderColor: c.border, backgroundColor: c.card }]}
                 onPress={startKimiLogin}
               >
                 <Text style={[styles.buttonText, { color: c.ink }]}>{t('loginKimi')}</Text>
@@ -224,7 +238,7 @@ export default function LoginScreen() {
               <Text style={[styles.userCode, { color: c.accent }]}>{deviceInfo.user_code}</Text>
               <Text style={[styles.kimiHint, { color: c.inkMuted }]}>{pollStatus}</Text>
               <MotionPressable
-                style={[styles.ghost, { borderColor: c.border }]}
+                style={[styles.ghost, { borderColor: c.border, backgroundColor: c.card }]}
                 onPress={() => WebBrowser.openBrowserAsync(deviceInfo.verification_uri_complete)}
               >
                 <Text style={[styles.buttonText, { color: c.ink }]}>{t('openVerify')}</Text>
@@ -268,8 +282,28 @@ export default function LoginScreen() {
             </Reveal>
           ) : null}
         </Reveal>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/** 登录页顶部的小舞台插画（对应设计稿 20 屏的 mini-art）。 */
+function LoginArt() {
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 300 104" preserveAspectRatio="xMidYMid slice">
+      <Defs>
+        <LinearGradient id="loginBg" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#FFE8C8" />
+          <Stop offset="1" stopColor="#F2D9B5" />
+        </LinearGradient>
+      </Defs>
+      <Rect width="300" height="104" fill="url(#loginBg)" />
+      <Rect x="92" y="18" width="116" height="68" rx="18" fill="#FFF9EC" />
+      <Circle cx="150" cy="46" r="16" fill="#FBE7DC" />
+      <Path d="M141 64c3-8 15-8 18 0" stroke="#BE452F" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <Path d="M144 45h4M153 45h4" stroke="#BE452F" strokeWidth="2.5" strokeLinecap="round" />
+      <Path d="M146 52c3 2 6 2 9 0" stroke="#BE452F" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+    </Svg>
   );
 }
 
@@ -290,26 +324,38 @@ function GoogleGlyph({ color, size = 17 }: { color: string; size?: number }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  scroll: { flex: 1 },
   inner: {
-    flex: 1,
-    paddingHorizontal: 32,
-    paddingTop: 40,
+    flexGrow: 1,
+    paddingHorizontal: 22,
+    paddingTop: 24,
     paddingBottom: 28,
-    justifyContent: 'space-between',
+    justifyContent: 'center',
   },
-  hero: { alignItems: 'center', paddingTop: 96 },
+  hero: { alignItems: 'center' },
+  artWrap: { width: '100%', height: 104, borderRadius: 18, overflow: 'hidden' },
+  artTag: {
+    position: 'absolute',
+    left: 9,
+    top: 8,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  artTagText: { fontSize: 10, fontWeight: '900' },
   mark: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
+    width: 58,
+    height: 58,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 22,
+    marginTop: 12,
+    marginBottom: 10,
   },
-  title: { fontSize: 26, fontWeight: '700', letterSpacing: 0.2 },
-  tagline: { fontSize: 14, marginTop: 8 },
-  scopes: { fontSize: 12, marginTop: 6 },
-  actions: { gap: 12 },
+  title: { fontSize: 22, fontWeight: '900', letterSpacing: 0.2 },
+  tagline: { fontSize: 12.5, fontWeight: '600', marginTop: 5, textAlign: 'center' },
+  scopes: { fontSize: 10.5, fontWeight: '600', marginTop: 6 },
+  actions: { gap: 10, marginTop: 20 },
   button: {
     borderRadius: 999,
     paddingVertical: 14,
@@ -324,9 +370,9 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: 'center',
   },
-  buttonText: { fontSize: 15, fontWeight: '600' },
-  note: { fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 2 },
-  devLink: { fontSize: 11, textAlign: 'center', marginTop: 6 },
+  buttonText: { fontSize: 15, fontWeight: '900' },
+  note: { fontSize: 10.5, lineHeight: 15, textAlign: 'center', marginTop: 2 },
+  devLink: { fontSize: 10.5, textAlign: 'center', marginTop: 6, textDecorationLine: 'underline' },
   input: {
     borderWidth: 1,
     borderRadius: 12,

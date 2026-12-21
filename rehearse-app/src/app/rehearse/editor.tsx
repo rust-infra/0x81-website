@@ -34,9 +34,9 @@ import {
 } from '../../lib/rehearse-validation';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { confirmAsync, useToast } from '../../lib/toast';
-import { serif } from '../../lib/ui';
 
 function newScenario(): CoachScenario {
   return {
@@ -63,6 +63,7 @@ export default function CoachEditorScreen() {
   const toast = useToast();
   const reduceMotion = useReducedMotion();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const [scenario, setScenario] = useState<CoachScenario>(newScenario);
   const [description, setDescription] = useState('');
   const [focusText, setFocusText] = useState('');
@@ -158,24 +159,33 @@ export default function CoachEditorScreen() {
         onBack={() => router.back()}
         right={
           <MotionPressable onPress={() => void save()} hitSlop={12}>
-            <Text style={{ color: c.accent, fontWeight: '700' }}>{t('save')}</Text>
+            <Text style={{ color: cozy.accentDeep, fontWeight: '900', fontSize: 12.5 }}>
+              {t('save')}
+            </Text>
           </MotionPressable>
         }
       />
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Reveal>
-        <View style={[styles.draftCard, { backgroundColor: c.accentLight }]}>
+        <View
+          style={[
+            styles.draftCard,
+            { backgroundColor: cozy.amberSoft, borderColor: cozy.noticeBorder, borderWidth: 1 },
+          ]}
+        >
           <View style={styles.draftTitleRow}>
-            <CoachGlyph name="spark" color={c.accent} size={17} />
-            <Text style={[styles.draftTitle, { color: c.accent }]}>{t('coachAiDraftTitle')}</Text>
+            <CoachGlyph name="spark" color={cozy.amberDeep} size={13} />
+            <Text style={[styles.draftTitle, { color: cozy.amberDeep }]}>
+              {t('coachAiDraftTitle')}
+            </Text>
           </View>
           <Text style={[styles.draftDesc, { color: c.inkLight }]}>{t('coachAiDraftDesc')}</Text>
           <TextInput
             style={[
               styles.input,
               styles.draftInput,
-              { backgroundColor: c.card, color: c.ink, borderColor: 'transparent' },
+              { backgroundColor: c.card, color: c.ink, borderColor: c.border },
             ]}
             value={description}
             onChangeText={setDescription}
@@ -187,9 +197,9 @@ export default function CoachEditorScreen() {
           <MotionPressable
             disabled={busy || !description.trim()}
             onPress={() => void generate()}
-            style={[styles.draftButton, { backgroundColor: busy ? c.inkMuted : c.accent }]}
+            style={[styles.draftButton, { backgroundColor: busy ? c.inkMuted : c.buttonBg }]}
           >
-            <Text style={{ color: c.buttonText, fontWeight: '700' }}>
+            <Text style={{ color: c.buttonText, fontWeight: '900', fontSize: 13 }}>
               {busy ? t('saving') : draftGenerated ? t('coachRegenerate') : t('coachGenerateDraft')}
             </Text>
           </MotionPressable>
@@ -199,7 +209,7 @@ export default function CoachEditorScreen() {
 
         <Reveal delay={50}>
           <SectionLabel>{t('coachFromTemplate')}</SectionLabel>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <View style={styles.chips}>
           {['incident_sync', 'scope_deadline', 'cross_timezone_handoff', 'growth_1on1'].map((id) => {
             const template = scenarioFromTemplate(id, lang);
             if (!template) return null;
@@ -211,13 +221,15 @@ export default function CoachEditorScreen() {
                   animateNextLayout(reduceMotion);
                   setDraftGenerated(true);
                 }}
-                style={[styles.chip, { backgroundColor: c.inputBg, borderColor: c.border }]}
+                style={[styles.chip, { backgroundColor: c.card, borderColor: c.border }]}
               >
-                <Text style={{ color: c.ink, fontSize: 12 }}>{template.title}</Text>
+                <Text style={{ color: c.inkLight, fontSize: 11, fontWeight: '800' }}>
+                  {template.title}
+                </Text>
               </MotionPressable>
             );
           })}
-          </ScrollView>
+          </View>
         </Reveal>
 
         {draftGenerated ? (
@@ -271,7 +283,7 @@ export default function CoachEditorScreen() {
           multiline
           maxLength={220}
         />
-        <Text style={[styles.fieldLabel, { color: c.inkLight }]}>{t('coachPersonaLabel')}</Text>
+        <Text style={[styles.fieldLabel, { color: c.inkMuted }]}>{t('coachPersonaLabel')}</Text>
         <View style={styles.twoColumns}>
           <Field
             style={styles.twoColumnField}
@@ -317,55 +329,63 @@ export default function CoachEditorScreen() {
           multiline
         />
 
-        <Selector
-          label={t('coachCategory')}
-          options={categoryOptions}
-          selected={scenario.category}
-          onSelect={(value) => apply({ ...scenario, category: value as CoachCategory })}
-        />
-        <Selector
-          label={t('coachLanguage')}
-          options={['en-US', 'en-GB', 'en-IN', 'en-AU', 'zh-CN'].map((value) => ({ value, label: value }))}
-          selected={scenario.language}
-          onSelect={(value) => apply({ ...scenario, language: value as CoachLanguage })}
-        />
-        {scenario.language === 'zh-CN' ? (
-          <Text style={[styles.hint, { color: c.inkMuted }]}>{t('coachAccentHint')}</Text>
-        ) : null}
-        <Selector
-          label={t('coachTone')}
-          options={toneOptions}
-          selected={scenario.persona.tone}
-          onSelect={(value) =>
-            apply({ ...scenario, persona: { ...scenario.persona, tone: value as CoachTone } })
-          }
-        />
-        <Selector
-          label={t('coachSetting')}
-          options={settingOptions}
-          selected={scenario.setting}
-          onSelect={(value) => apply({ ...scenario, setting: value as CoachSetting })}
-        />
-        <Selector
-          label={t('coachDifficulty')}
-          options={difficultyOptions}
-          selected={scenario.difficulty}
-          onSelect={(value) => apply({ ...scenario, difficulty: value as CoachDifficulty })}
-        />
-        <Field
-          label={t('coachMaxTurns')}
-          value={String(scenario.max_turns)}
-          onChange={(value) => apply({ ...scenario, max_turns: Number(value) || 3 })}
-          keyboardType="number-pad"
-        />
-
-        <View style={styles.actions}>
-          <PrimaryButton label={t('coachSaveScenario')} onPress={() => void save()} variant="accent" />
-          {scenarioId ? (
-            <SecondaryButton label={t('coachDelete')} onPress={() => void remove()} />
-          ) : null}
+        <View style={[styles.propsCard, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Selector
+            first
+            label={t('coachCategory')}
+            options={categoryOptions}
+            selected={scenario.category}
+            onSelect={(value) => apply({ ...scenario, category: value as CoachCategory })}
+          />
+          <Selector
+            label={t('coachLanguage')}
+            options={['en-US', 'en-GB', 'en-IN', 'en-AU', 'zh-CN'].map((value) => ({ value, label: value }))}
+            selected={scenario.language}
+            onSelect={(value) => apply({ ...scenario, language: value as CoachLanguage })}
+            hint={scenario.language === 'zh-CN' ? t('coachAccentHint') : undefined}
+          />
+          <Selector
+            label={t('coachTone')}
+            options={toneOptions}
+            selected={scenario.persona.tone}
+            onSelect={(value) =>
+              apply({ ...scenario, persona: { ...scenario.persona, tone: value as CoachTone } })
+            }
+          />
+          <Selector
+            label={t('coachSetting')}
+            options={settingOptions}
+            selected={scenario.setting}
+            onSelect={(value) => apply({ ...scenario, setting: value as CoachSetting })}
+          />
+          <Selector
+            label={t('coachDifficulty')}
+            options={difficultyOptions}
+            selected={scenario.difficulty}
+            onSelect={(value) => apply({ ...scenario, difficulty: value as CoachDifficulty })}
+          />
+          <View style={[styles.turnsRow, { borderTopColor: c.divider }]}>
+            <Text style={[styles.selectorLabel, { color: c.ink }]}>{t('coachMaxTurns')}</Text>
+            <TextInput
+              value={String(scenario.max_turns)}
+              onChangeText={(value) => apply({ ...scenario, max_turns: Number(value) || 3 })}
+              keyboardType="number-pad"
+              style={[
+                styles.turnsInput,
+                { backgroundColor: c.inputBg, color: c.ink, borderColor: c.border },
+              ]}
+            />
+          </View>
         </View>
       </ScrollView>
+      <View style={styles.sticky}>
+        <PrimaryButton label={t('coachSaveScenario')} onPress={() => void save()} />
+        {scenarioId ? (
+          <View style={{ marginTop: 8 }}>
+            <SecondaryButton label={t('coachDelete')} onPress={() => void remove()} />
+          </View>
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
@@ -396,7 +416,7 @@ function Field({
   return (
     <View style={[styles.field, style]}>
       {hideLabel ? null : (
-        <Text style={[styles.fieldLabel, { color: c.inkLight }]}>{label}</Text>
+        <Text style={[styles.fieldLabel, { color: c.inkMuted }]}>{label}</Text>
       )}
       <TextInput
         value={value}
@@ -423,73 +443,111 @@ function Selector({
   options,
   selected,
   onSelect,
+  hint,
+  first,
 }: {
   label: string;
   options: Array<{ value: string; label: string }>;
   selected: string;
   onSelect: (value: string) => void;
+  hint?: string;
+  first?: boolean;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <View style={styles.field}>
-      <Text style={[styles.fieldLabel, { color: c.inkLight }]}>{label}</Text>
+    <View
+      style={[
+        styles.selectorRow,
+        first ? null : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.divider },
+      ]}
+    >
+      <Text style={[styles.selectorLabel, { color: c.ink }]}>{label}</Text>
       <View style={styles.chips}>
-        {options.map((option) => (
-          <MotionPressable
-            key={option.value}
-            onPress={() => onSelect(option.value)}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: option.value === selected ? c.accentLight : c.inputBg,
-                borderColor: option.value === selected ? c.accent : c.border,
-              },
-            ]}
-          >
-            <Text
-              style={{
-                color: option.value === selected ? c.accent : c.inkLight,
-                fontSize: 12,
-              }}
+        {options.map((option) => {
+          const active = option.value === selected;
+          return (
+            <MotionPressable
+              key={option.value}
+              onPress={() => onSelect(option.value)}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? c.buttonBg : c.card,
+                  borderColor: active ? c.buttonBg : c.border,
+                },
+              ]}
             >
-              {option.label}
-            </Text>
-          </MotionPressable>
-        ))}
+              <Text
+                style={{
+                  color: active ? c.buttonText : c.inkLight,
+                  fontSize: 11,
+                  fontWeight: '800',
+                }}
+              >
+                {option.label}
+              </Text>
+            </MotionPressable>
+          );
+        })}
       </View>
+      {hint ? (
+        <Text style={[styles.selectorHint, { color: c.inkMuted }]}>{hint}</Text>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  body: { paddingHorizontal: 20, paddingBottom: 40 },
-  draftCard: { borderRadius: 16, padding: 15 },
-  draftTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  draftTitle: { fontSize: 14, fontWeight: '700' },
-  draftDesc: { fontSize: 11.5, lineHeight: 18, marginTop: 5 },
+  scroll: { flex: 1 },
+  body: { paddingHorizontal: 16, paddingBottom: 24 },
+  draftCard: { borderRadius: 18, padding: 11 },
+  draftTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  draftTitle: { fontSize: 12.5, fontWeight: '900' },
+  draftDesc: { fontSize: 10.5, lineHeight: 16, marginTop: 3 },
   input: {
     borderWidth: 1,
     borderRadius: 12,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    fontSize: 13.5,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12.5,
   },
-  draftInput: { minHeight: 74, textAlignVertical: 'top', marginTop: 10, fontSize: 13.5 },
+  draftInput: { minHeight: 56, textAlignVertical: 'top', marginTop: 8, fontSize: 12 },
   draftButton: {
     alignItems: 'center',
-    borderRadius: 14,
-    paddingVertical: 14,
-    marginTop: 10,
+    borderRadius: 999,
+    paddingVertical: 10,
+    marginTop: 8,
   },
-  hint: { fontSize: 11, lineHeight: 17, marginTop: 10 },
-  field: { marginTop: 15 },
-  fieldLabel: { fontSize: 11.5, fontWeight: '600', marginBottom: 6 },
-  multiline: { minHeight: 74, textAlignVertical: 'top' },
+  hint: { fontSize: 10, lineHeight: 15, marginTop: 7 },
+  field: { marginTop: 11 },
+  fieldLabel: { fontSize: 10.5, fontWeight: '800', marginBottom: 4, marginLeft: 1 },
+  multiline: { minHeight: 64, textAlignVertical: 'top' },
   twoColumns: { flexDirection: 'row', gap: 8 },
   twoColumnField: { flex: 1 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 },
-  actions: { gap: 10, marginTop: 24 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  propsCard: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, marginTop: 14 },
+  selectorRow: { paddingVertical: 10 },
+  selectorLabel: { fontSize: 12.5, fontWeight: '800', marginBottom: 6 },
+  selectorHint: { fontSize: 9.5, lineHeight: 14, marginTop: 4 },
+  turnsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  turnsInput: {
+    width: 64,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    textAlign: 'center',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  sticky: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 },
 });

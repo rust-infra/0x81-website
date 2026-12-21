@@ -47,6 +47,10 @@ export default function Segmented<T extends string>({
                 backgroundColor: c.card,
                 borderColor: c.border,
                 borderWidth: StyleSheet.hairlineWidth,
+                shadowColor: c.ink,
+                shadowOpacity: 0.08,
+                shadowRadius: 3,
+                shadowOffset: { width: 0, height: 1 },
               },
             ]}
             scaleTo={0.97}
@@ -55,7 +59,7 @@ export default function Segmented<T extends string>({
               numberOfLines={1}
               style={[
                 styles.label,
-                { color: active ? c.ink : c.inkMuted, fontWeight: active ? '600' : '400' },
+                { color: active ? c.ink : c.inkMuted, fontWeight: active ? '800' : '700' },
               ]}
             >
               {option.label}
@@ -70,14 +74,14 @@ export default function Segmented<T extends string>({
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    borderRadius: 10,
+    borderRadius: 13,
     padding: 3,
     gap: 3,
   },
   segment: {
     flex: 1,
     minWidth: 0,
-    borderRadius: 8,
+    borderRadius: 10,
     paddingVertical: 7,
     paddingHorizontal: 4,
     alignItems: 'center',

@@ -41,16 +41,16 @@ export function SectionLabel({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   group: {
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: 1,
     overflow: 'hidden',
   },
   section: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.4,
-    marginTop: 16,
-    marginBottom: 6,
+    fontSize: 12.5,
+    fontWeight: '900',
+    letterSpacing: 0,
+    marginTop: 15,
+    marginBottom: 7,
     paddingHorizontal: 2,
   },
 });

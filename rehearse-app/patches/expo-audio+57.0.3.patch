@@ -1,0 +1,150 @@
+diff --git a/node_modules/expo-audio/ios/AudioRecords.swift b/node_modules/expo-audio/ios/AudioRecords.swift
+index 33db27c..8a278d2 100644
+--- a/node_modules/expo-audio/ios/AudioRecords.swift
++++ b/node_modules/expo-audio/ios/AudioRecords.swift
+@@ -64,6 +64,8 @@ struct Metadata: Record {
+   @Field var artist: String?
+   @Field var albumTitle: String?
+   @Field var artworkUrl: URL?
++  @Field var elapsedTime: Double?
++  @Field var duration: Double?
+ }
+ 
+ struct LockScreenOptions: Record {
+diff --git a/node_modules/expo-audio/ios/MediaController.swift b/node_modules/expo-audio/ios/MediaController.swift
+index e977f57..a6f5d14 100644
+--- a/node_modules/expo-audio/ios/MediaController.swift
++++ b/node_modules/expo-audio/ios/MediaController.swift
+@@ -14,6 +14,7 @@ class MediaController {
+   private var artworkLoadToken: UUID?
+   private var currentArtworkItemIdentifier: ObjectIdentifier?
+   private var isLiveStream = false
++  private var remoteCommandsRegistered = false
+ 
+   func setActivePlayer(_ player: AudioPlayer?, options: LockScreenOptions? = nil) {
+     performOnMain {
+@@ -72,6 +73,9 @@ class MediaController {
+     }
+ 
+     nowPlayingInfoCenter.nowPlayingInfo = nowPlayingInfo
++    // iOS 26 的锁屏 / 灵动岛媒体条依赖显式 playbackState；不设置时系统会把
++    // 播放中的会话推断成 Paused，卡片就不会出现。
++    nowPlayingInfoCenter.playbackState = player.isPlaying ? .playing : .paused
+   }
+ 
+   private func applyPlaybackInfo(_ info: inout [String: Any], for player: AudioPlayer) {
+@@ -97,6 +101,18 @@ class MediaController {
+     if let album = metadata.albumTitle {
+       info[MPMediaItemPropertyAlbumTitle] = album
+     }
++    // 播客按「集」上报进度：底层锚点是静音 WAV 或逐句 TTS 文件，直接
++    // 使用播放器自身的时长会显示成 120 秒 / 单句时长。自定义 duration +
++    // elapsedTime 让锁屏和灵动岛显示整集进度；isLiveStream 仍保持 true，
++    // 因此远程 seek 仍被禁用，不会去拖动静音锚点。
++    if let duration = metadata.duration {
++      info[MPMediaItemPropertyPlaybackDuration] = duration
++      info[MPNowPlayingInfoPropertyIsLiveStream] = false
++    }
++    if let elapsedTime = metadata.elapsedTime {
++      info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsedTime
++      info[MPNowPlayingInfoPropertyIsLiveStream] = false
++    }
+   }
+ 
+   private func applyAssetMetadata(_ info: inout [String: Any], for player: AudioPlayer) {
+@@ -187,6 +203,7 @@ class MediaController {
+ 
+   private func clearNowPlayingInfoOnMain() {
+     nowPlayingInfoCenter.nowPlayingInfo = nil
++    nowPlayingInfoCenter.playbackState = .stopped
+     activePlayer = nil
+     isLiveStream = false
+     resetArtworkState()
+@@ -208,6 +225,18 @@ class MediaController {
+   }
+ 
+   private func loadArtworkFromURL(url: URL, completion: @escaping (MPMediaItemArtwork?) -> Void) {
++    if url.isFileURL {
++      let artwork = (try? Data(contentsOf: url))
++        .flatMap { UIImage(data: $0) }
++        .map { image in
++          MPMediaItemArtwork(boundsSize: image.size) { _ in image }
++        }
++      self.performOnMain {
++        completion(artwork)
++      }
++      return
++    }
++
+     URLSession.shared.dataTask(with: url) { data, _, error in
+       if error != nil {
+         self.performOnMain {
+@@ -232,6 +261,24 @@ class MediaController {
+   }
+ 
+   private func enableRemoteCommands(options: LockScreenOptions?) {
++    // 命令回调只注册一次：setActivePlayer 每次激活都会调用本方法，而此前
++    // 每次都 addTarget、disable 时又用 removeTarget(self)（对闭包回调无效），
++    // 多次切换后同一命令会挂上十几个 handler，TogglePlayPause 会被连续触发
++    // 偶数次（暂停完立刻又恢复），锁屏暂停因此失效。
++    if !remoteCommandsRegistered {
++      remoteCommandsRegistered = true
++      registerRemoteCommandTargets()
++    }
++
++    remoteCommandCenter.playCommand.isEnabled = true
++    remoteCommandCenter.pauseCommand.isEnabled = true
++    remoteCommandCenter.togglePlayPauseCommand.isEnabled = true
++    remoteCommandCenter.changePlaybackPositionCommand.isEnabled = !isLiveStream
++    remoteCommandCenter.skipForwardCommand.isEnabled = options?.showSeekForward ?? false
++    remoteCommandCenter.skipBackwardCommand.isEnabled = options?.showSeekBackward ?? false
++  }
++
++  private func registerRemoteCommandTargets() {
+     remoteCommandCenter.playCommand.addTarget { [weak self] _ in
+       guard let player = self?.activePlayer else {
+         return .commandFailed
+@@ -247,6 +294,7 @@ class MediaController {
+       }
+ 
+       player.ref.pause()
++      self?.updateNowPlayingInfo(for: player)
+       return .success
+     }
+ 
+@@ -260,6 +308,7 @@ class MediaController {
+       } else {
+         player.play(at: Float(player.currentRate > 0 ? player.currentRate : 1.0))
+       }
++      self?.updateNowPlayingInfo(for: player)
+       return .success
+     }
+ 
+@@ -302,13 +351,6 @@ class MediaController {
+ 
+       return .success
+     }
+-
+-    remoteCommandCenter.playCommand.isEnabled = true
+-    remoteCommandCenter.pauseCommand.isEnabled = true
+-    remoteCommandCenter.togglePlayPauseCommand.isEnabled = true
+-    remoteCommandCenter.changePlaybackPositionCommand.isEnabled = !isLiveStream
+-    remoteCommandCenter.skipForwardCommand.isEnabled = options?.showSeekForward ?? false
+-    remoteCommandCenter.skipBackwardCommand.isEnabled = options?.showSeekBackward ?? false
+   }
+ 
+   private func disableRemoteCommands() {
+@@ -318,13 +360,5 @@ class MediaController {
+     remoteCommandCenter.changePlaybackPositionCommand.isEnabled = false
+     remoteCommandCenter.skipForwardCommand.isEnabled = false
+     remoteCommandCenter.skipBackwardCommand.isEnabled = false
+-
+-    // Remove event targets
+-    remoteCommandCenter.playCommand.removeTarget(self)
+-    remoteCommandCenter.pauseCommand.removeTarget(self)
+-    remoteCommandCenter.togglePlayPauseCommand.removeTarget(self)
+-    remoteCommandCenter.changePlaybackPositionCommand.removeTarget(self)
+-    remoteCommandCenter.skipForwardCommand.removeTarget(self)
+-    remoteCommandCenter.skipBackwardCommand.removeTarget(self)
+   }
+ }

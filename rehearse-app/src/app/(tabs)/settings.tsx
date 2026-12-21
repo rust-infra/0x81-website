@@ -16,6 +16,7 @@ import { MotionPressable } from '../../components/MotionPressable';
 import { Reveal } from '../../components/Reveal';
 import { Group, SectionLabel } from '../../components/Group';
 import Segmented from '../../components/Segmented';
+import { CoachGlyph } from '../../components/rehearse/CoachUi';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { getSyncedSettings, putSyncedSettings } from '../../lib/rehearse-api-runtime';
@@ -38,7 +39,7 @@ import {
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
 import { translations } from '../../lib/translations';
-import { screen, serif } from '../../lib/ui';
+import { getHomeColors } from '../../lib/cozy-theme';
 import {
   getWebspeechVoices,
   voicesForProvider,
@@ -81,6 +82,7 @@ export default function SettingsScreen() {
   const { lang, setLang, t } = useI18n();
   const toast = useToast();
   const c = theme.colors;
+  const cozy = getHomeColors(themeName);
   const [speech, setSpeech] = useState<SpeechSettings | null>(null);
   const [prefs, setPrefs] = useState<CoachPrefs>(DEFAULT_REHEARSE_PREFS);
   const [voicePicker, setVoicePicker] = useState<'en' | 'zh' | null>(null);
@@ -332,19 +334,17 @@ export default function SettingsScreen() {
   const showsZhVoice = showsEnVoice || ttsProvider === 'aliyun';
 
   return (
-    <SafeAreaView style={[screen.container, { backgroundColor: c.paper }]} edges={['top']}>
-      <View style={screen.header}>
-        <Text style={[screen.headerTitle, { color: c.ink, fontFamily: serif }]}>
-          {t('tabSettings')}
-        </Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: c.paper }]} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={[styles.headerTitle, { color: c.ink }]}>{t('tabSettings')}</Text>
       </View>
 
-      <ScrollView contentContainerStyle={[screen.body, styles.body]}>
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <Reveal>
           <SectionLabel>{t('appearance')}</SectionLabel>
           <Group>
-          <View style={styles.block}>
-            <Text style={[styles.blockTitle, { color: c.ink }]}>{t('theme')}</Text>
+          <View style={styles.themeRow}>
+            <Text style={[styles.rowTitle, { color: c.ink }]}>{t('theme')}</Text>
             <View style={styles.swatchRow}>
               {themes.map((th) => {
                 const active = th.name === themeName;
@@ -371,14 +371,14 @@ export default function SettingsScreen() {
                       ]}
                     >
                       {active ? (
-                        <Text style={[styles.swatchCheck, { color: c.accent }]}>✓</Text>
+                        <CoachGlyph name="check" color={c.accent} size={14} />
                       ) : null}
                     </View>
                     <Text
                       numberOfLines={1}
                       style={[
                         styles.swatchName,
-                        { color: active ? c.accent : c.inkMuted },
+                        { color: active ? c.buttonText : c.inkLight, fontWeight: active ? '800' : '700' },
                       ]}
                     >
                       {t(THEME_TEXT[th.name]?.label ?? '')}
@@ -422,7 +422,7 @@ export default function SettingsScreen() {
                   <Text style={[styles.rowDesc, { color: c.accent }]}>{t('notConfigured')}</Text>
                 ) : null}
               </View>
-              <Text style={{ color: c.accent }}>›</Text>
+              <CoachGlyph name="next" color={c.inkMuted} size={18} />
             </MotionPressable>
           ) : null}
 
@@ -444,7 +444,7 @@ export default function SettingsScreen() {
                   <Text style={[styles.rowDesc, { color: c.accent }]}>{t('notConfigured')}</Text>
                 ) : null}
               </View>
-              <Text style={{ color: c.accent }}>›</Text>
+              <CoachGlyph name="next" color={c.inkMuted} size={18} />
             </MotionPressable>
           ) : null}
 
@@ -473,14 +473,14 @@ export default function SettingsScreen() {
                 style={[styles.speedBtn, { borderColor: c.border }]}
                 onPress={() => updateSpeech({ speech_speed: Math.max(0.5, +(speed - 0.1).toFixed(1)) })}
               >
-                <Text style={{ color: c.ink }}>−</Text>
+                <CoachGlyph name="minus" color={c.ink} size={16} />
               </MotionPressable>
               <Text style={[styles.speedVal, { color: c.ink }]}>{speed.toFixed(1)}×</Text>
               <MotionPressable
                 style={[styles.speedBtn, { borderColor: c.border }]}
                 onPress={() => updateSpeech({ speech_speed: Math.min(1.5, +(speed + 0.1).toFixed(1)) })}
               >
-                <Text style={{ color: c.ink }}>＋</Text>
+                <CoachGlyph name="plus" color={c.ink} size={16} />
               </MotionPressable>
             </View>
           </View>
@@ -557,15 +557,15 @@ export default function SettingsScreen() {
                     style={[
                       styles.accentChip,
                       {
-                        backgroundColor: active ? c.accentLight : c.inputBg,
-                        borderColor: active ? c.accent : c.border,
+                        backgroundColor: active ? c.buttonBg : c.card,
+                        borderColor: active ? c.buttonBg : c.border,
                       },
                     ]}
                   >
                     <Text
                       style={[
                         styles.accentChipText,
-                        { color: active ? c.accent : c.inkMuted },
+                        { color: active ? c.buttonText : c.inkLight, fontWeight: active ? '800' : '700' },
                       ]}
                     >
                       {locale}
@@ -600,7 +600,7 @@ export default function SettingsScreen() {
                 {t('coachManageMaterials')}
               </Text>
             </View>
-            <Text style={{ color: c.accent }}>›</Text>
+            <CoachGlyph name="next" color={c.inkMuted} size={18} />
           </MotionPressable>
 
           <MotionPressable
@@ -612,7 +612,7 @@ export default function SettingsScreen() {
               <Text style={[styles.rowTitle, { color: c.ink }]}>{t('coachHistoryTitle')}</Text>
               <Text style={[styles.rowDesc, { color: c.inkMuted }]}>{t('coachHistoryDesc')}</Text>
             </View>
-            <Text style={{ color: c.accent }}>›</Text>
+            <CoachGlyph name="next" color={c.inkMuted} size={18} />
           </MotionPressable>
           </Group>
         </Reveal>
@@ -622,17 +622,11 @@ export default function SettingsScreen() {
           <Group>
           {user ? (
             <View style={styles.accountRow}>
-              {user.avatar ? (
-                <View style={[styles.avatar, { backgroundColor: c.tagBg }]}>
-                  <Text style={{ fontSize: 16 }}>👤</Text>
-                </View>
-              ) : (
-                <View style={[styles.avatar, { backgroundColor: c.accentLight }]}>
-                  <Text style={[styles.avatarText, { color: c.accent }]}>
-                    {(user.name || '?').slice(0, 1).toUpperCase()}
-                  </Text>
-                </View>
-              )}
+              <View style={[styles.avatar, { backgroundColor: cozy.skySoft }]}>
+                <Text style={[styles.avatarText, { color: cozy.skyDeep }]}>
+                  {(user.name || '?').slice(0, 1).toUpperCase()}
+                </Text>
+              </View>
               <View style={styles.rowBody}>
                 <Text style={[styles.rowTitle, { color: c.ink }]} numberOfLines={1}>
                   {user.name || 'User'}
@@ -646,21 +640,23 @@ export default function SettingsScreen() {
             </View>
           ) : null}
           <MotionPressable style={styles.row} onPress={signOut}>
-            <Text style={{ color: c.accent, fontSize: 15 }}>{t('logout')}</Text>
+            <Text style={{ color: cozy.accentDeep, fontSize: 14, fontWeight: '800' }}>
+              {t('logout')}
+            </Text>
           </MotionPressable>
           </Group>
         </Reveal>
 
         <Reveal delay={240}>
           <SectionLabel>{t('actionsLabel')}</SectionLabel>
-          <View style={styles.footerRow}>
+          <View style={[styles.footerRow, { backgroundColor: c.card, borderColor: c.border }]}>
           <MotionPressable style={styles.footerTextBtn} onPress={handleClearCache}>
-            <Text numberOfLines={1} style={{ color: c.accent, fontSize: 13 }}>
+            <Text numberOfLines={1} style={{ color: cozy.accentDeep, fontSize: 12.5, fontWeight: '800' }}>
               {t('clearCache')}
             </Text>
           </MotionPressable>
           <MotionPressable style={styles.footerTextBtn} onPress={handleReset}>
-            <Text numberOfLines={1} style={{ color: c.inkMuted, fontSize: 13 }}>
+            <Text numberOfLines={1} style={{ color: c.inkLight, fontSize: 12.5, fontWeight: '800' }}>
               {t('resetDefaults')}
             </Text>
           </MotionPressable>
@@ -676,7 +672,7 @@ export default function SettingsScreen() {
       >
         <Pressable style={styles.mask} onPress={() => setVoicePicker(null)}>
           <Pressable style={[styles.sheet, { backgroundColor: c.card }]} onPress={(e) => e.stopPropagation()}>
-            <Text style={[styles.sheetTitle, { color: c.ink, fontFamily: serif }]}>
+            <Text style={[styles.sheetTitle, { color: c.ink }]}>
               {voicePicker === 'zh' ? t('voiceZh') : t('voiceEn')}
             </Text>
             <FlatList
@@ -723,62 +719,71 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
+  headerTitle: { fontSize: 20, fontWeight: '900', letterSpacing: -0.2 },
   // 与 rehearse / history 两个 Tab 对齐：浮动 Tab 栏约 90pt，48 会盖住最后一组。
-  body: { paddingBottom: 150 },
+  body: { paddingHorizontal: 16, paddingBottom: 150 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
   },
-  switchRow: { paddingVertical: 12 },
+  switchRow: { paddingVertical: 10 },
   inlineRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
   },
   inlineControl: { flex: 1 },
-  testRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 6 },
+  testRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 13, paddingVertical: 8 },
   testBtn: {
     flex: 1,
-    borderRadius: 999,
+    borderRadius: 10,
     borderWidth: 1,
-    paddingVertical: 7,
+    backgroundColor: 'transparent',
+    paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rowBody: { flex: 1 },
-  rowTitle: { fontSize: 15, fontWeight: '500' },
-  rowDesc: { fontSize: 12, marginTop: 2 },
-  rowValue: { fontSize: 13, flexShrink: 1 },
-  prefBlock: { paddingHorizontal: 14, paddingVertical: 12 },
-  prefControl: { marginTop: 10 },
-  accentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 },
+  rowTitle: { fontSize: 14, fontWeight: '800' },
+  rowDesc: { fontSize: 11.5, lineHeight: 16, marginTop: 2, color: '#7C7163' },
+  rowValue: { fontSize: 12.5, fontWeight: '700', flexShrink: 1, maxWidth: '56%', textAlign: 'right' },
+  prefBlock: { paddingHorizontal: 13, paddingVertical: 10 },
+  prefControl: { marginTop: 9 },
+  accentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 8 },
   accentChip: {
     borderWidth: 1,
-    borderRadius: 9,
+    borderRadius: 999,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    minHeight: 34,
+    paddingVertical: 5,
+    minHeight: 28,
     justifyContent: 'center',
   },
-  accentChipText: { fontSize: 11.5, fontWeight: '600' },
-  block: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
-  blockTitle: { fontSize: 15, fontWeight: '500' },
-  swatchRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  swatchItem: { flex: 1, alignItems: 'center', gap: 5 },
+  accentChipText: { fontSize: 11, fontWeight: '800' },
+  themeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+  },
+  swatchRow: { flexDirection: 'row', gap: 14, alignItems: 'center' },
+  swatchItem: { alignItems: 'center', gap: 3 },
   swatch: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  swatchCheck: { fontSize: 18, fontWeight: '700' },
-  swatchName: { fontSize: 11 },
+  swatchName: { fontSize: 10.5 },
   speedCtrl: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   speedBtn: {
     width: 30,
@@ -788,7 +793,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  speedVal: { fontSize: 15, minWidth: 32, textAlign: 'center' },
+  speedVal: { fontSize: 14, fontWeight: '800', minWidth: 34, textAlign: 'center' },
   accountRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -797,15 +802,23 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontSize: 16, fontWeight: '600' },
-  footerRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
-  footerTextBtn: { flex: 1, paddingVertical: 8, alignItems: 'center' },
+  avatarText: { fontSize: 13, fontWeight: '900' },
+  footerRow: {
+    flexDirection: 'row',
+    gap: 18,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  footerTextBtn: { paddingVertical: 4, paddingHorizontal: 8, alignItems: 'center' },
   mask: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: 24,
@@ -814,7 +827,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     maxHeight: '70%',
   },
-  sheetTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12 },
+  sheetTitle: { fontSize: 18, fontWeight: '900', marginBottom: 12 },
   sheetHint: { fontSize: 12, paddingBottom: 4 },
   sheetRow: {
     flexDirection: 'row',

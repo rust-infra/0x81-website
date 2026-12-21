@@ -16,6 +16,7 @@ import { listCoachScenarios } from '../../../lib/rehearse-api-runtime';
 import { loadInterviewProfiles } from '../../../lib/rehearse-storage';
 import type { CoachScenario, InterviewProfileRecord } from '../../../lib/rehearse-types';
 import { useI18n } from '../../../lib/i18n';
+import { getHomeColors } from '../../../lib/cozy-theme';
 import { useTheme } from '../../../lib/theme-context';
 
 const INTERVIEW_IDS = [
@@ -29,6 +30,7 @@ export default function InterviewEntryScreen() {
   const { t, lang } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const [interviewers, setInterviewers] = useState<CoachScenario[]>([]);
   const [profiles, setProfiles] = useState<InterviewProfileRecord[]>([]);
   const [selected, setSelected] = useState('interview_behavioral');
@@ -79,12 +81,17 @@ export default function InterviewEntryScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: c.paper }]} edges={['top', 'bottom']}>
       <CoachHeader title={t('coachInterviewTitle')} onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <Reveal>
-          <View style={[styles.intro, { backgroundColor: c.accentLight }]}>
+          <View
+            style={[
+              styles.intro,
+              { backgroundColor: cozy.amberSoft, borderColor: cozy.noticeBorder, borderWidth: 1 },
+            ]}
+          >
           <View style={styles.introTitleRow}>
-            <CoachGlyph name="spark" color={c.accent} size={17} />
-            <Text style={[styles.introTitle, { color: c.accent }]}>{t('coachInterviewIntro')}</Text>
+            <CoachGlyph name="spark" color={cozy.amberDeep} size={14} />
+            <Text style={[styles.introTitle, { color: cozy.amberDeep }]}>{t('coachInterviewIntro')}</Text>
           </View>
           <Text style={[styles.introText, { color: c.inkLight }]}>{t('coachReminder')}</Text>
           </View>
@@ -99,6 +106,7 @@ export default function InterviewEntryScreen() {
               <CoachRow
                 key={interviewer.id}
                 icon="person"
+                tone="sky"
                 selected={isSelected}
                 title={interviewer.title}
                 subtitle={interviewer.description}
@@ -116,6 +124,7 @@ export default function InterviewEntryScreen() {
           <CoachGroup>
           <CoachRow
             icon="file"
+            tone="sky"
             title={resume ? t('coachMyResume') : t('coachAddResume')}
             subtitle={resume ? t('coachProfileTitle') : t('coachPasteText')}
             meta={resume ? t('coachProfileChars', { count: resume.profile.length }) : undefined}
@@ -123,6 +132,7 @@ export default function InterviewEntryScreen() {
           />
           <CoachRow
             icon="plus"
+            tone="sky"
             title={job ? t('coachJob') : t('coachAddJob')}
             subtitle={job ? t('coachChars', { count: job.profile.length }) : t('coachPasteText')}
             dashed={!job}
@@ -134,12 +144,10 @@ export default function InterviewEntryScreen() {
           </Text>
         </Reveal>
 
-        <Reveal delay={180}>
-          <View style={styles.actions}>
-            <PrimaryButton label={t('coachStartInterview')} onPress={start} variant="accent" />
-          </View>
-        </Reveal>
       </ScrollView>
+      <View style={styles.sticky}>
+        <PrimaryButton label={t('coachStartInterview')} onPress={start} />
+      </View>
       <MaterialSourceSheet
         visible={!!sourceKind}
         title={sourceKind === 'job' ? t('coachAddJob') : t('coachAddResume')}
@@ -156,11 +164,12 @@ export default function InterviewEntryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  body: { paddingHorizontal: 20, paddingBottom: 40 },
-  intro: { borderRadius: 18, padding: 15 },
-  introTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  introTitle: { flex: 1, fontSize: 14, fontWeight: '700', lineHeight: 20 },
-  introText: { fontSize: 11.5, lineHeight: 18, marginTop: 5 },
-  help: { fontSize: 11.5, lineHeight: 18, marginTop: 9 },
-  actions: { marginTop: 20 },
+  scroll: { flex: 1 },
+  body: { paddingHorizontal: 16, paddingBottom: 24 },
+  intro: { borderRadius: 16, padding: 11 },
+  introTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  introTitle: { flex: 1, fontSize: 12.5, fontWeight: '800', lineHeight: 18 },
+  introText: { fontSize: 11, lineHeight: 16, marginTop: 4 },
+  help: { fontSize: 10.5, lineHeight: 16, marginTop: 8, paddingHorizontal: 2 },
+  sticky: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
 });

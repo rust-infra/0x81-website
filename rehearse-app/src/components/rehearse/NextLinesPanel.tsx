@@ -4,6 +4,7 @@ import { MotionPressable } from '../MotionPressable';
 import type { CoachExpression } from '../../lib/rehearse-types';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { CoachGlyph } from './CoachUi';
 
@@ -37,6 +38,7 @@ export function NextLinesPanel({
   const { t } = useI18n();
   const { theme } = useTheme();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const reduceMotion = useReducedMotion();
   const [open, setOpen] = useState(defaultOpen);
   const chevron = useRef(new Animated.Value(defaultOpen ? 1 : 0)).current;
@@ -83,8 +85,8 @@ export function NextLinesPanel({
         style={styles.header}
         onPress={toggle}
       >
-        <CoachGlyph name="chat" color={c.accent} size={15} />
-        <Text style={[styles.headerText, { color: c.accent }]}>{t('coachNextLines')}</Text>
+        <CoachGlyph name="chat" color={cozy.accentDeep} size={12} />
+        <Text style={[styles.headerText, { color: cozy.accentDeep }]}>{t('coachNextLines')}</Text>
         <Animated.View
           style={[
             styles.chevronWrap,
@@ -97,7 +99,7 @@ export function NextLinesPanel({
       {open ? (
         <View style={styles.lines}>
           {shown.map((line) => (
-            <View key={line.text} style={[styles.line, { backgroundColor: c.inputBg }]}>
+            <View key={line.text} style={[styles.line, { backgroundColor: cozy.chipBg }]}>
               <View style={styles.lineText}>
                 <Text style={[styles.text, { color: c.ink }]}>{line.text}</Text>
                 {line.translation ? (
@@ -112,11 +114,11 @@ export function NextLinesPanel({
                   onPress={() => onSpeak(line.text)}
                   style={[
                     styles.actionChip,
-                    { borderColor: c.border, backgroundColor: c.studyCard },
+                    { borderColor: c.border, backgroundColor: c.card },
                   ]}
                 >
-                  <CoachGlyph name="speaker" color={c.accent} size={12} />
-                  <Text style={[styles.actionText, { color: c.accent }]}>
+                  <CoachGlyph name="speaker" color={c.inkLight} size={11} />
+                  <Text style={[styles.actionText, { color: c.inkLight }]}>
                     {t('coachFollowAlong')}
                   </Text>
                 </MotionPressable>
@@ -128,10 +130,10 @@ export function NextLinesPanel({
                     onPress={() => onUseLine(line.text)}
                     style={[
                       styles.actionChip,
-                      { borderColor: c.border, backgroundColor: c.studyCard },
+                      { borderColor: c.border, backgroundColor: c.card },
                     ]}
                   >
-                    <CoachGlyph name="edit" color={c.inkLight} size={12} />
+                    <CoachGlyph name="edit" color={c.inkLight} size={11} />
                     <Text style={[styles.actionText, { color: c.inkLight }]}>
                       {t('coachFillSuggestion')}
                     </Text>
@@ -152,33 +154,33 @@ export function NextLinesPanel({
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderLeftWidth: 3, borderRadius: 16, padding: 15, marginTop: 10 },
+  card: { borderWidth: 1, borderLeftWidth: 3, borderRadius: 16, padding: 12, marginTop: 9 },
   // 并进教练气泡时不再画自己的边框/背景，只留一条上分隔线。
-  embedded: { marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 28 },
-  headerText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  embedded: { marginTop: 7, paddingTop: 7, borderTopWidth: StyleSheet.hairlineWidth },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 22 },
+  headerText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
   chevronWrap: { marginLeft: 'auto' },
-  preview: { fontSize: 12, lineHeight: 18, marginTop: 7, paddingRight: 12 },
-  lines: { marginTop: 10, gap: 8 },
+  preview: { fontSize: 11, lineHeight: 16, marginTop: 6, paddingRight: 12 },
+  lines: { marginTop: 7, gap: 6 },
   line: {
-    borderRadius: 12,
-    paddingLeft: 11,
-    paddingRight: 8,
-    paddingVertical: 8,
-    gap: 8,
+    borderRadius: 11,
+    paddingLeft: 8,
+    paddingRight: 7,
+    paddingVertical: 6,
+    gap: 5,
   },
   lineText: { minWidth: 0 },
-  text: { fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
-  translation: { fontSize: 11.5, lineHeight: 17, marginTop: 2 },
-  lineActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  text: { fontSize: 12, lineHeight: 18, fontWeight: '700' },
+  translation: { fontSize: 10, lineHeight: 15, marginTop: 1 },
+  lineActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   actionChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  actionText: { fontSize: 10.5, fontWeight: '600' },
+  actionText: { fontSize: 9.5, fontWeight: '800' },
 });

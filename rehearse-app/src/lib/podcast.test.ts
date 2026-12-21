@@ -5,6 +5,7 @@ import {
   createPodcastPlayer,
   episodeMinutes,
   estimateWordRange,
+  podcastEpisodeProgress,
   podcastNowPlayingMetadata,
   podcastVideoMetadata,
   splitEpisodeTitle,
@@ -374,12 +375,47 @@ test('podcast: 锁屏元数据去掉标题里的中文译名并带上课程信�
   const metadata = podcastNowPlayingMetadata(ep);
   assert.deepEqual(metadata, {
     title: 'Dialogue 1: New Colleague Introduction',
-    artist: 'Emma',
+    artist: 'Echo · Emma',
     albumTitle: 'Lesson 3 · First Day',
   });
   assert.deepEqual(podcastVideoMetadata(metadata), {
     title: 'Dialogue 1: New Colleague Introduction',
-    artist: 'Emma · Lesson 3 · First Day',
+    artist: 'Echo · Emma · Lesson 3 · First Day',
+  });
+});
+
+test('podcast: 锁屏元数据包含封面、本地化主播名与集内进度', () => {
+  const ep = {
+    ...episode('e1', [
+      'Hello there.',
+      'This is a longer sentence for the second turn.',
+    ]),
+    title: 'Dialogue 1: New Colleague Introduction(新同事入职介绍)',
+    lessonTitle: 'First Day',
+    lessonNumber: 3,
+    coachName: 'Emma',
+  };
+  const progress = podcastEpisodeProgress(ep, 1, 1.5);
+  const metadata = podcastNowPlayingMetadata(ep, {
+    artworkUrl: 'file:///cover.png',
+    turnIndex: 1,
+    rate: 1.5,
+    hostName: '小演',
+  });
+  assert.deepEqual(metadata, {
+    title: 'Dialogue 1: New Colleague Introduction',
+    artist: '小演 · Emma',
+    albumTitle: 'Lesson 3 · First Day',
+    artworkUrl: 'file:///cover.png',
+    elapsedTime: progress.elapsedTime,
+    duration: progress.duration,
+  });
+  assert.ok(metadata.elapsedTime! > 0);
+  assert.ok(metadata.duration! > metadata.elapsedTime!);
+  assert.deepEqual(podcastVideoMetadata(metadata), {
+    title: 'Dialogue 1: New Colleague Introduction',
+    artist: '小演 · Emma · Lesson 3 · First Day',
+    artwork: 'file:///cover.png',
   });
 });
 

@@ -22,9 +22,9 @@ import {
 } from '../../lib/podcast-progress';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
-import { serif } from '../../lib/ui';
 
 type Deck = '第一册' | '第二册';
 
@@ -35,6 +35,7 @@ export default function PodcastScreen() {
   const toast = useToast();
   const reduceMotion = useReducedMotion();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const [deck, setDeck] = useState<Deck>('第一册');
   const [cacheEnabled, setCacheEnabled] = useState(true);
   const [voiceProvider, setVoiceProvider] = useState('webspeech');
@@ -153,13 +154,16 @@ export default function PodcastScreen() {
             <MotionPressable
             accessibilityRole="button"
             onPress={openResume}
-            style={[styles.resumeCard, { backgroundColor: c.card, borderColor: c.border }]}
+            style={[
+              styles.resumeCard,
+              { backgroundColor: c.card, borderColor: cozy.accentSoft },
+            ]}
           >
-            <View style={[styles.resumeDot, { backgroundColor: c.accentLight }]}>
-              <CoachGlyph name="arrowRight" color={c.accent} size={16} />
+            <View style={[styles.resumeDot, { backgroundColor: cozy.accentSoft }]}>
+              <CoachGlyph name="arrowRight" color={cozy.accentDeep} size={14} />
             </View>
             <View style={styles.resumeBody}>
-              <Text style={[styles.resumeLabel, { color: c.accent }]}>
+              <Text style={[styles.resumeLabel, { color: cozy.accentDeep }]}>
                 {t('podcastResume')}
               </Text>
               <Text
@@ -195,14 +199,11 @@ export default function PodcastScreen() {
               : { backgroundColor: c.buttonBg },
           ]}
         >
-          <Text
-            style={[
-              styles.playAllIcon,
-              { color: resumeEpisode ? c.ink : c.buttonText },
-            ]}
-          >
-            ▶
-          </Text>
+          <CoachGlyph
+            name="play"
+            color={resumeEpisode ? c.ink : c.buttonText}
+            size={13}
+          />
           <Text
             style={[
               styles.playAllText,
@@ -217,20 +218,28 @@ export default function PodcastScreen() {
         {groups.map((group, index) => (
           <Reveal key={group.key} delay={80 + index * 40}>
             <View style={styles.group}>
-            <Text style={[styles.lessonLabel, { color: c.inkMuted }]}>
-              {group.track === 'tech' ? `${t('englishTech')} · ` : ''}Lesson {group.number} ·{' '}
-              {group.title}
-            </Text>
+            <View style={styles.lessonRow}>
+              <Text style={[styles.lessonLabel, { color: c.ink }]}>
+                {group.track === 'tech' ? `${t('englishTech')} · ` : ''}Lesson {group.number} ·{' '}
+                {group.title}
+              </Text>
+              <View style={[styles.lessonLine, { backgroundColor: c.divider }]} />
+            </View>
             <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-              {group.items.map((episode) => (
+              {group.items.map((episode, epIndex) => (
                 <MotionPressable
                   key={episode.id}
                   accessibilityRole="button"
                   onPress={() => open(episode)}
-                  style={styles.episodeRow}
+                  style={[
+                    styles.episodeRow,
+                    epIndex === 0
+                      ? { borderTopWidth: 0 }
+                      : { borderTopColor: c.divider },
+                  ]}
                 >
-                  <View style={[styles.playDot, { backgroundColor: c.accentLight }]}>
-                    <CoachGlyph name="arrowRight" color={c.accent} size={15} />
+                  <View style={[styles.playDot, { backgroundColor: cozy.amberSoft }]}>
+                    <CoachGlyph name="play" color={cozy.amberDeep} size={12} />
                   </View>
                   <View style={styles.episodeBody}>
                     <Text style={[styles.episodeTitle, { color: c.ink }]} numberOfLines={2}>
@@ -260,8 +269,8 @@ export default function PodcastScreen() {
               accessibilityLabel={t('podcastCacheTitle')}
               value={cacheEnabled}
               onValueChange={(value) => void toggleCache(value)}
-              trackColor={{ false: c.border, true: c.accentLight }}
-              thumbColor={cacheEnabled ? c.accent : c.inkMuted}
+              trackColor={{ false: c.border, true: c.accent }}
+              thumbColor={cacheEnabled ? '#FFFFFF' : c.inkMuted}
             />
           </View>
           {voiceProvider === 'webspeech' ? (
@@ -274,7 +283,7 @@ export default function PodcastScreen() {
             onPress={() => void clearCache()}
             style={[styles.cacheClear, { borderColor: c.border }]}
           >
-            <Text style={[styles.cacheClearText, { color: c.ink }]}>
+            <Text style={[styles.cacheClearText, { color: cozy.accentDeep }]}>
               {t('podcastCacheClear')}
             </Text>
           </MotionPressable>
@@ -289,67 +298,67 @@ export default function PodcastScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   shell: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  deckRow: { paddingHorizontal: 20, paddingBottom: 12 },
-  deckSegmented: { alignSelf: 'flex-start', minWidth: 200 },
-  body: { paddingHorizontal: 16, paddingBottom: 32, gap: 16 },
+  deckRow: { paddingHorizontal: 16, paddingBottom: 10 },
+  deckSegmented: {},
+  body: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
   playAll: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    borderRadius: 14,
-    paddingVertical: 13,
+    gap: 7,
+    borderRadius: 999,
+    paddingVertical: 11,
   },
-  playAllIcon: { fontSize: 14 },
-  playAllText: { fontSize: 14, fontWeight: '700' },
+  playAllText: { fontSize: 12.5, fontWeight: '900' },
   resumeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 9,
     borderWidth: 1,
     borderRadius: 16,
-    paddingHorizontal: 13,
-    paddingVertical: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
   },
   resumeDot: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 28,
+    height: 28,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  resumeBody: { flex: 1, minWidth: 0, gap: 2 },
-  resumeLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  resumeTitle: { fontSize: 13.5, fontWeight: '700' },
-  resumeMeta: { fontSize: 11, fontVariant: ['tabular-nums'] },
-  group: { gap: 7 },
-  lessonLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.4, paddingHorizontal: 4 },
-  card: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
+  resumeBody: { flex: 1, minWidth: 0, gap: 1 },
+  resumeLabel: { fontSize: 9.5, fontWeight: '900' },
+  resumeTitle: { fontSize: 11.5, fontWeight: '800' },
+  resumeMeta: { fontSize: 9.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  group: { gap: 6 },
+  lessonRow: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 2 },
+  lessonLabel: { fontSize: 11.5, fontWeight: '900' },
+  lessonLine: { flex: 1, height: 1 },
+  card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden', paddingHorizontal: 9 },
   episodeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'transparent',
+    gap: 9,
+    paddingHorizontal: 2,
+    paddingVertical: 9,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  playDot: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  episodeBody: { flex: 1, gap: 2 },
-  episodeTitle: { fontSize: 13.5, fontWeight: '600', lineHeight: 19 },
-  episodeMeta: { fontSize: 11 },
-  cacheCard: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
-  cacheHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  cacheCopy: { flex: 1, gap: 5 },
-  cacheTitle: { fontSize: 14, fontWeight: '700' },
-  cacheDesc: { fontSize: 11.5, lineHeight: 17 },
-  cacheHint: { fontSize: 11, lineHeight: 17 },
+  playDot: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  episodeBody: { flex: 1, gap: 1 },
+  episodeTitle: { fontSize: 11.5, fontWeight: '800', lineHeight: 16 },
+  episodeMeta: { fontSize: 9.5, fontWeight: '700' },
+  cacheCard: { borderWidth: 1, borderRadius: 16, padding: 10, gap: 8 },
+  cacheHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cacheCopy: { flex: 1, gap: 3 },
+  cacheTitle: { fontSize: 11.5, fontWeight: '900' },
+  cacheDesc: { fontSize: 9.5, lineHeight: 14 },
+  cacheHint: { fontSize: 10, lineHeight: 15 },
   cacheClear: {
     alignSelf: 'flex-start',
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
   },
-  cacheClearText: { fontSize: 12, fontWeight: '600' },
+  cacheClearText: { fontSize: 11, fontWeight: '800' },
 });

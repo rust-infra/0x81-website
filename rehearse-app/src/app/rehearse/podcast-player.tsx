@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Asset } from 'expo-asset';
 import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import {
   Animated,
@@ -22,7 +23,7 @@ import type {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Polygon, Rect } from 'react-native-svg';
 import { MotionPressable } from '../../components/MotionPressable';
-import { CoachHeader } from '../../components/rehearse/CoachUi';
+import { CoachGlyph, CoachHeader } from '../../components/rehearse/CoachUi';
 import { PodcastFoxAvatar } from '../../components/rehearse/PodcastFoxAvatar';
 import { PodcastLearnerAvatar } from '../../components/rehearse/PodcastLearnerAvatar';
 import { PodcastSettingsSheet } from '../../components/rehearse/PodcastSettingsSheet';
@@ -60,15 +61,16 @@ import {
   requestPodcastClip,
 } from '../../lib/rehearse-api-runtime';
 import {
+  clearLockScreenPlayback,
   getSpeechSettings,
   pickPodcastVoice,
   speak,
   stopSpeaking,
 } from '../../lib/speech';
 import { useI18n } from '../../lib/i18n';
+import { getHomeColors } from '../../lib/cozy-theme';
 import { useTheme } from '../../lib/theme-context';
 import { useToast } from '../../lib/toast';
-import { serif } from '../../lib/ui';
 
 // 服务端返回整集译文（按 turn_index 对齐），这里转成「集 id + 序号」的
 // 查找表：渲染时每个气泡只查自己的键，不依赖数组下标一致。
@@ -84,6 +86,18 @@ function indexTranslations(
 }
 
 const QUICK_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
+const PODCAST_COVER = require('../../../assets/podcast/podcast-cover.png');
+let podcastCoverUriPromise: Promise<string | undefined> | null = null;
+
+async function resolvePodcastCoverUri(): Promise<string | undefined> {
+  if (!podcastCoverUriPromise) {
+    podcastCoverUriPromise = Asset.fromModule(PODCAST_COVER)
+      .downloadAsync()
+      .then((asset) => asset.localUri ?? asset.uri)
+      .catch(() => undefined);
+  }
+  return podcastCoverUriPromise;
+}
 
 function nextPlaybackSpeed(rate: number): number {
   const index = QUICK_SPEEDS.findIndex((value) => Math.abs(value - rate) < 0.01);
@@ -109,6 +123,7 @@ export default function PodcastPlayerScreen() {
   const { token } = useAuth();
   const { height } = useWindowDimensions();
   const c = theme.colors;
+  const cozy = getHomeColors(theme.name);
   const tRef = useRef(t);
   tRef.current = t;
   const deck = params.deck || '第一册';
@@ -145,6 +160,19 @@ export default function PodcastPlayerScreen() {
     player.staysActiveInBackground = true;
     player.showNowPlayingNotification = true;
   });
+  // expo-video 每次给 showNowPlayingNotification 赋值 false 都会注销播放器并
+  // 清空系统 Now Playing（即使它本来就是 false）。逐轮赋值会把 TTS 兜底路径
+  // 注册的媒体卡片反复清掉，所以只在真正需要切换时改它。
+  const videoNowPlayingRef = useRef(true);
+  const setVideoNowPlaying = (enabled: boolean) => {
+    if (videoNowPlayingRef.current === enabled) return;
+    videoNowPlayingRef.current = enabled;
+    try {
+      videoPlayer.showNowPlayingNotification = enabled;
+    } catch {
+      // 页面卸载时播放器可能已经释放
+    }
+  };
   const [playback, setPlayback] = useState<PodcastState>({
     episodeIndex: initialIndex,
     turnIndex: initialTurn,
@@ -289,7 +317,7 @@ export default function PodcastPlayerScreen() {
       videoDoneRef.current = { resolve, reject };
       setVideoActive(false);
       try {
-        videoPlayer.showNowPlayingNotification = true;
+        setVideoNowPlaying(true);
         pendingStartRef.current = () => {
           if (!videoDoneRef.current) return;
           clearStartTimer();
@@ -341,11 +369,17 @@ export default function PodcastPlayerScreen() {
     const current = playerRef.current?.state();
     const turnIndex = current?.turnIndex ?? 0;
     const currentEpisode = current ? episodes[current.episodeIndex] : undefined;
-    const metadata = currentEpisode
-      ? podcastNowPlayingMetadata(currentEpisode)
-      : undefined;
     activeTextRef.current = { turnIndex, text };
     setWordRange(null);
+    const artworkUrl = await resolvePodcastCoverUri();
+    const metadata = currentEpisode
+      ? podcastNowPlayingMetadata(currentEpisode, {
+          artworkUrl,
+          turnIndex,
+          rate: opts.rate,
+          hostName: tRef.current('podcastAnchorName'),
+        })
+      : undefined;
     if (token) {
       try {
         const clip = await requestPodcastClip(text, { enqueue: false });
@@ -366,7 +400,7 @@ export default function PodcastPlayerScreen() {
     setVideoActive(false);
     // 走 TTS 时把锁屏控制权交给 expo-audio / 系统语音，避免和视频播放器
     // 的媒体会话互相抢 MPRemoteCommandCenter。
-    videoPlayer.showNowPlayingNotification = false;
+    setVideoNowPlaying(false);
     const settings = await getSpeechSettings();
     const isZh = /[\u4e00-\u9fff]/.test(text);
     const voiceId = isZh
@@ -376,6 +410,15 @@ export default function PodcastPlayerScreen() {
       ...opts,
       voiceId,
       lockScreenMetadata: metadata,
+      onLockScreenPauseChange: (paused) => {
+        const player = playerRef.current;
+        if (!player) return;
+        if (paused) {
+          player.pause();
+        } else if (!player.state().playing) {
+          player.play();
+        }
+      },
       onBoundary: (event) =>
         setWordRange({
           turnIndex,
@@ -538,11 +581,7 @@ export default function PodcastPlayerScreen() {
     if (!playback.finished || playback.playing) return;
     // 一整集自然播完：收起锁屏/通知栏的媒体卡片，避免留下一个无法续播的条目。
     void stopSpeaking();
-    try {
-      videoPlayer.showNowPlayingNotification = false;
-    } catch {
-      // 页面卸载时播放器可能已经释放
-    }
+    setVideoNowPlaying(false);
   }, [playback.finished, playback.playing, videoPlayer]);
 
   useEffect(() => {
@@ -580,6 +619,7 @@ export default function PodcastPlayerScreen() {
     return () => {
       player.pause();
       void stopSpeaking();
+      clearLockScreenPlayback();
     };
   }, [episodes.length]);
 
@@ -839,7 +879,7 @@ export default function PodcastPlayerScreen() {
     <SafeAreaView style={[styles.screen, { backgroundColor: c.paper }]} edges={['top', 'bottom']}>
       <View style={styles.shell}>
         <CoachHeader title={t('podcastTitle')} onBack={goBack} />
-        <View style={[styles.headerBlock, { borderBottomColor: c.border }]}>
+        <View style={styles.headerBlock}>
           <View style={styles.metaRow}>
             <Text
               numberOfLines={1}
@@ -865,7 +905,7 @@ export default function PodcastPlayerScreen() {
           </View>
           <Text
             numberOfLines={2}
-            style={[styles.episodeTitle, { color: c.ink, fontFamily: serif }]}
+            style={[styles.episodeTitle, { color: c.ink }]}
           >
             {titleParts.title}
           </Text>
@@ -916,14 +956,16 @@ export default function PodcastPlayerScreen() {
                 onPress={() => setStageOpen(true)}
                 style={styles.stripMain}
               >
-                <PodcastFoxAvatar variant="head" size={56} />
+                <View style={[styles.foxTile, { backgroundColor: cozy.amberSoft }]}>
+                  <CoachGlyph name="fox" color={cozy.amberDeep} size={20} />
+                </View>
                 <View style={styles.anchorBody}>
                   <View style={styles.onAirRow}>
                     <LiveDot on={playback.playing} />
                     <Text
                       style={[
                         styles.onAirText,
-                        { color: playback.playing ? c.accent : c.inkMuted },
+                        { color: playback.playing ? cozy.accentDeep : c.inkMuted },
                       ]}
                     >
                       {playback.playing ? t('podcastOnAir') : t('podcastStandby')}
@@ -934,7 +976,7 @@ export default function PodcastPlayerScreen() {
                   </View>
                   <Text
                     numberOfLines={1}
-                    style={[styles.anchorName, { color: c.ink, fontFamily: serif }]}
+                    style={[styles.anchorName, { color: c.ink }]}
                   >
                     {anchorName}
                   </Text>
@@ -944,9 +986,9 @@ export default function PodcastPlayerScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastSettings')}
                 onPress={() => setSheetOpen(true)}
-                style={styles.stripAction}
+                style={[styles.stripAction, { borderColor: c.border, backgroundColor: c.inputBg }]}
               >
-                <SlidersIcon color={c.inkMuted} />
+                <CoachGlyph name="sliders" color={c.inkLight} size={15} />
               </MotionPressable>
             </View>
             </Animated.View>
@@ -1040,7 +1082,7 @@ export default function PodcastPlayerScreen() {
                     <Text
                       style={[
                         styles.onAirText,
-                        { color: playback.playing ? c.accent : c.inkMuted },
+                        { color: playback.playing ? cozy.accentDeep : c.inkMuted },
                       ]}
                     >
                       {playback.playing ? t('podcastOnAir') : t('podcastStandby')}
@@ -1050,7 +1092,7 @@ export default function PodcastPlayerScreen() {
                     </Text>
                   </View>
                   <Text
-                    style={[styles.stageName, { color: c.ink, fontFamily: serif }]}
+                    style={[styles.stageName, { color: c.ink }]}
                   >
                     {anchorName}
                   </Text>
@@ -1060,7 +1102,7 @@ export default function PodcastPlayerScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('podcastSettings')}
                 onPress={() => setSheetOpen(true)}
-                style={[styles.stageSettings, { backgroundColor: c.inputBg }]}
+                style={[styles.stageSettings, { backgroundColor: c.inputBg, borderColor: c.border, borderWidth: 1 }]}
               >
                 <SlidersIcon color={c.inkMuted} />
               </MotionPressable>
@@ -1262,15 +1304,24 @@ export default function PodcastPlayerScreen() {
         </View>
         )}
 
+        <View
+          style={[
+            styles.transportShadow,
+            {
+              shadowColor: cozy.shadow,
+              shadowOpacity: cozy.tabShadowOpacity * 0.8,
+            },
+          ]}
+        >
         <Animated.View
           style={[
             styles.transportShell,
             {
-              backgroundColor: c.paper,
-              borderTopColor: c.border,
+              backgroundColor: c.card,
+              borderColor: c.border,
               height: transportAnim.interpolate({
                 inputRange: [0, 1],
-                outputRange: [44, 108],
+                outputRange: [44, 72],
               }),
             },
           ]}
@@ -1301,7 +1352,7 @@ export default function PodcastPlayerScreen() {
               style={styles.transportGrabberHit}
             >
               <View
-                style={[styles.transportGrabber, { backgroundColor: c.border }]}
+                style={[styles.transportGrabber, { backgroundColor: c.divider }]}
               />
             </MotionPressable>
             <View style={styles.controls}>
@@ -1332,12 +1383,12 @@ export default function PodcastPlayerScreen() {
                 setFollowing(true);
                   playerRef.current?.toggle();
                 }}
-                style={[styles.playButton, { backgroundColor: c.buttonBg }]}
+                style={[styles.playButton, { backgroundColor: c.accent }]}
               >
                 <TransportIcon
                   name={playback.playing ? 'pause' : 'play'}
-                  color={c.buttonText}
-                  size={26}
+                  color={cozy.brandFg}
+                  size={22}
                 />
               </MotionPressable>
               <Control
@@ -1384,12 +1435,12 @@ export default function PodcastPlayerScreen() {
                 setFollowing(true);
                 playerRef.current?.toggle();
               }}
-              style={[styles.miniPlay, { backgroundColor: c.buttonBg }]}
+              style={[styles.miniPlay, { backgroundColor: c.accent }]}
             >
               <TransportIcon
                 name={playback.playing ? 'pause' : 'play'}
-                color={c.buttonText}
-                size={16}
+                color={cozy.brandFg}
+                size={15}
               />
             </MotionPressable>
             <MotionPressable
@@ -1434,6 +1485,7 @@ export default function PodcastPlayerScreen() {
             </MotionPressable>
           </Animated.View>
         </Animated.View>
+        </View>
       </View>
       <PodcastSettingsSheet
         visible={sheetOpen}
@@ -1559,7 +1611,7 @@ const ChatTurn = memo(function ChatTurn({
           styles.bubble,
           mine ? styles.bubbleMine : styles.bubbleOther,
           {
-            backgroundColor: active ? colors.accentLight : colors.card,
+            backgroundColor: colors.card,
             borderColor: active ? colors.accent : colors.border,
           },
         ]}
@@ -1784,16 +1836,15 @@ const styles = StyleSheet.create({
   },
   captionNoticeActionText: { fontSize: 11.5, fontWeight: '700' },
   headerBlock: {
-    paddingHorizontal: 20,
-    paddingBottom: 10,
-    gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    gap: 6,
   },
   transcriptShell: { flex: 1, minHeight: 0 },
   transcript: { flex: 1 },
   transcriptContent: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingHorizontal: 16,
+    paddingTop: 8,
     paddingBottom: 12,
   },
   studioCaptionShell: {
@@ -1834,19 +1885,25 @@ const styles = StyleSheet.create({
   anchorStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 8,
     borderWidth: 1,
     borderRadius: 16,
-    paddingVertical: 6,
-    paddingLeft: 4,
-    paddingRight: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 9,
   },
   stripMain: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 8,
     minWidth: 0,
+  },
+  foxTile: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   stage: {
     alignItems: 'center',
@@ -1884,12 +1941,12 @@ const styles = StyleSheet.create({
     borderRadius: 95,
   },
   stageCopy: { alignItems: 'center', gap: 2 },
-  stageName: { fontSize: 20, fontWeight: '700' },
+  stageName: { fontSize: 18, fontWeight: '900' },
   anchorBody: { flex: 1, gap: 1, minWidth: 0 },
   onAirRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   liveDot: { width: 6, height: 6, borderRadius: 3 },
-  onAirText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.8 },
-  anchorName: { fontSize: 16, fontWeight: '700' },
+  onAirText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.6 },
+  anchorName: { fontSize: 13, fontWeight: '900', marginTop: 1 },
   anchorRole: { fontSize: 10.5 },
   metaRow: {
     flexDirection: 'row',
@@ -1897,8 +1954,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  lesson: { flex: 1, fontSize: 12, fontWeight: '600' },
-  duration: { flexShrink: 0, fontSize: 11.5 },
+  lesson: { flex: 1, fontSize: 10.5, fontWeight: '700' },
+  duration: { flexShrink: 0, fontSize: 10.5, fontWeight: '700' },
   shadowBadge: {
     flexShrink: 0,
     fontSize: 10,
@@ -1908,8 +1965,8 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     overflow: 'hidden',
   },
-  episodeTitle: { fontSize: 19, fontWeight: '700', lineHeight: 25 },
-  episodeSubtitle: { fontSize: 12, lineHeight: 17, marginTop: -4 },
+  episodeTitle: { fontSize: 14, fontWeight: '900', lineHeight: 19 },
+  episodeSubtitle: { fontSize: 10.5, fontWeight: '600', lineHeight: 15, marginTop: -2 },
   progressRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1928,13 +1985,13 @@ const styles = StyleSheet.create({
     top: 5,
   },
   progressCount: {
-    fontSize: 10.5,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
     minWidth: 44,
     textAlign: 'right',
   },
-  chat: { gap: 10, paddingTop: 4, paddingBottom: 8 },
+  chat: { gap: 8, paddingTop: 4, paddingBottom: 8 },
   chatRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 7 },
   chatRowMine: { justifyContent: 'flex-end' },
   chatRowOther: { justifyContent: 'flex-start' },
@@ -1942,16 +1999,16 @@ const styles = StyleSheet.create({
   bubble: {
     maxWidth: '82%',
     borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    gap: 3,
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
   },
-  bubbleMine: { borderBottomRightRadius: 5, maxWidth: '78%' },
-  bubbleOther: { borderBottomLeftRadius: 5 },
-  bubbleSpeaker: { fontSize: 10.5, fontWeight: '700' },
-  bubbleText: { fontSize: 14.5, lineHeight: 21 },
-  bubbleTranslation: { fontSize: 12.5, lineHeight: 18, marginTop: 2 },
+  bubbleMine: { borderBottomRightRadius: 6, maxWidth: '78%' },
+  bubbleOther: { borderBottomLeftRadius: 6 },
+  bubbleSpeaker: { fontSize: 9.5, fontWeight: '900' },
+  bubbleText: { fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  bubbleTranslation: { fontSize: 11, lineHeight: 16, marginTop: 1 },
   stageSettings: {
     position: 'absolute',
     top: 10,
@@ -1963,21 +2020,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 2,
   },
-  stripAction: { padding: 8 },
+  stripAction: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  transportShadow: {
+    marginHorizontal: 13,
+    marginBottom: 8,
+    borderRadius: 28,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+  },
   transportShell: {
     overflow: 'hidden',
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderRadius: 28,
+    borderWidth: 1,
   },
   // 播放条顶部的手柄：一处可点的横条，向下滑/点它收起。
   transportGrabberHit: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: 6,
-    paddingBottom: 2,
+    paddingBottom: 0,
   },
   transportGrabber: {
     width: 36,
-    height: 4,
+    height: 3,
     borderRadius: 2,
   },
   transportFull: {
@@ -1985,10 +2057,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     top: 0,
-    height: 108,
-    paddingHorizontal: 20,
+    height: 72,
+    paddingHorizontal: 12,
     paddingTop: 0,
-    paddingBottom: 6,
+    paddingBottom: 2,
     alignItems: 'center',
     justifyContent: 'flex-start',
   },
@@ -2039,24 +2111,24 @@ const styles = StyleSheet.create({
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-    marginTop: 2,
+    justifyContent: 'space-between',
+    gap: 6,
+    marginTop: 0,
     width: '100%',
     maxWidth: 520,
   },
   control: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   playButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
