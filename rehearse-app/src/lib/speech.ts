@@ -498,6 +498,11 @@ let silenceUriPromise: Promise<string | null> | null = null;
 // 播放状态机与锁屏按钮保持同步。
 let lockScreenPauseListener: ((paused: boolean) => void) | null = null;
 let lockScreenResuming = false;
+// 云端 TTS 走 expo-audio 文件播放器（player），同样要观察锁屏暂停/播放。
+let fileWatch: ReturnType<typeof setInterval> | null = null;
+let fileObservedPlaying = false;
+let filePausedByLock = false;
+let fileWaitFinish: (() => void) | null = null;
 
 // 120 秒 8kHz 16-bit 单声道静音 WAV（44 字节头 + 全零采样）。不做成 1 秒
 // 循环：expo-audio 的 loop 会不断替换 AVPlayerItem，系统 Now Playing 条目的
@@ -653,7 +658,6 @@ function stopLockScreenAnchor(keepCard = false): void {
   }
   anchorObservedPlaying = false;
   anchorPausedByLock = false;
-  lockScreenPauseListener = null;
   if (!nowPlayingAnchor) return;
   try {
     nowPlayingAnchor.pause();
@@ -706,6 +710,43 @@ async function applyPlaybackAudioMode(): Promise<void> {
   }
 }
 
+function stopFileWatch(): void {
+  if (fileWatch) {
+    clearInterval(fileWatch);
+    fileWatch = null;
+  }
+}
+
+function startFileWatch(active: import('expo-audio').AudioPlayer): void {
+  stopFileWatch();
+  fileObservedPlaying = false;
+  filePausedByLock = false;
+  fileWatch = setInterval(() => {
+    if (!lockScreenActive) return;
+    if (active.playing) {
+      fileObservedPlaying = true;
+      if (filePausedByLock) {
+        filePausedByLock = false;
+        const listener = lockScreenPauseListener;
+        if (listener) {
+          lockScreenResuming = true;
+          try {
+            listener(false);
+          } finally {
+            lockScreenResuming = false;
+          }
+        }
+      }
+      return;
+    }
+    if (fileObservedPlaying && !filePausedByLock) {
+      filePausedByLock = true;
+      const listener = lockScreenPauseListener;
+      if (listener) listener(true);
+    }
+  }, 100);
+}
+
 async function playFile(
   uri: string,
   metadata?: SpeechLockScreenMetadata
@@ -743,11 +784,22 @@ async function playFile(
     }
   }
   player.play();
+  startFileWatch(player);
   await new Promise<void>((resolve) => {
-    const sub = player!.addListener('playbackStatusUpdate', (status) => {
+    let settled = false;
+    let sub: { remove: () => void } | null = null;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      sub?.remove();
+      if (fileWaitFinish === finish) fileWaitFinish = null;
+      resolve();
+    };
+    fileWaitFinish = finish;
+    sub = player!.addListener('playbackStatusUpdate', (status) => {
       if (status.didJustFinish) {
-        sub.remove();
-        resolve();
+        stopFileWatch();
+        finish();
       }
     });
   });
@@ -1030,15 +1082,27 @@ export async function stopSpeaking(): Promise<void> {
     // 锚点继续存活，避免卡片在恢复瞬间闪没。
     stopLockScreenAnchor(anchorPausedByLock);
   }
+  // 中止在等的文件播放 Promise，否则云端 TTS 的朗读循环会卡在暂停上。
+  const abortFileWait = fileWaitFinish;
+  fileWaitFinish = null;
+  abortFileWait?.();
   if (player) {
-    player.pause();
-    if (lockScreenActive) {
+    try {
+      player.pause();
+    } catch {
+      // ignore
+    }
+    if (lockScreenResuming) {
+      stopFileWatch();
+    } else if (lockScreenActive && !filePausedByLock) {
+      stopFileWatch();
+      filePausedByLock = false;
+      lockScreenActive = false;
       try {
         player.setActiveForLockScreen(false);
       } catch {
         // lock screen controls may already be gone
       }
-      lockScreenActive = false;
     }
   }
   if (Platform.OS === 'web') {
@@ -1049,6 +1113,36 @@ export async function stopSpeaking(): Promise<void> {
   } else {
     // 等原生引擎停稳后再让调用者（例如开麦）继续。
     await cancelNativeSpeech();
+  }
+}
+
+/**
+ * 离开播客播放页时强制收掉锁屏 / 灵动岛媒体卡片（包括锁屏暂停后保留的
+ * 暂停态卡片），避免页面卸载后媒体条残留。
+ */
+export function clearLockScreenPlayback(): void {
+  stopLockScreenAnchor();
+  lockScreenPauseListener = null;
+  stopFileWatch();
+  filePausedByLock = false;
+  fileObservedPlaying = false;
+  const abortFileWait = fileWaitFinish;
+  fileWaitFinish = null;
+  abortFileWait?.();
+  if (player) {
+    try {
+      player.pause();
+    } catch {
+      // ignore
+    }
+    if (lockScreenActive) {
+      lockScreenActive = false;
+      try {
+        player.setActiveForLockScreen(false);
+      } catch {
+        // ignore
+      }
+    }
   }
 }
 

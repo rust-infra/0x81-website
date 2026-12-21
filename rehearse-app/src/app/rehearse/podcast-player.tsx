@@ -60,6 +60,7 @@ import {
   requestPodcastClip,
 } from '../../lib/rehearse-api-runtime';
 import {
+  clearLockScreenPlayback,
   getSpeechSettings,
   pickPodcastVoice,
   speak,
@@ -599,6 +600,7 @@ export default function PodcastPlayerScreen() {
     return () => {
       player.pause();
       void stopSpeaking();
+      clearLockScreenPlayback();
     };
   }, [episodes.length]);
 
