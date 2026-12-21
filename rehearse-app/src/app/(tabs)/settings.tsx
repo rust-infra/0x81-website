@@ -16,6 +16,7 @@ import { MotionPressable } from '../../components/MotionPressable';
 import { Reveal } from '../../components/Reveal';
 import { Group, SectionLabel } from '../../components/Group';
 import Segmented from '../../components/Segmented';
+import { CoachGlyph } from '../../components/rehearse/CoachUi';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { getSyncedSettings, putSyncedSettings } from '../../lib/rehearse-api-runtime';
@@ -370,7 +371,7 @@ export default function SettingsScreen() {
                       ]}
                     >
                       {active ? (
-                        <Text style={[styles.swatchCheck, { color: c.accent }]}>✓</Text>
+                        <CoachGlyph name="check" color={c.accent} size={14} />
                       ) : null}
                     </View>
                     <Text
@@ -421,7 +422,7 @@ export default function SettingsScreen() {
                   <Text style={[styles.rowDesc, { color: c.accent }]}>{t('notConfigured')}</Text>
                 ) : null}
               </View>
-              <Text style={{ color: c.inkMuted, fontSize: 17, fontWeight: '700' }}>›</Text>
+              <CoachGlyph name="next" color={c.inkMuted} size={18} />
             </MotionPressable>
           ) : null}
 
@@ -443,7 +444,7 @@ export default function SettingsScreen() {
                   <Text style={[styles.rowDesc, { color: c.accent }]}>{t('notConfigured')}</Text>
                 ) : null}
               </View>
-              <Text style={{ color: c.inkMuted, fontSize: 17, fontWeight: '700' }}>›</Text>
+              <CoachGlyph name="next" color={c.inkMuted} size={18} />
             </MotionPressable>
           ) : null}
 
@@ -472,14 +473,14 @@ export default function SettingsScreen() {
                 style={[styles.speedBtn, { borderColor: c.border }]}
                 onPress={() => updateSpeech({ speech_speed: Math.max(0.5, +(speed - 0.1).toFixed(1)) })}
               >
-                <Text style={{ color: c.ink }}>−</Text>
+                <CoachGlyph name="minus" color={c.ink} size={16} />
               </MotionPressable>
               <Text style={[styles.speedVal, { color: c.ink }]}>{speed.toFixed(1)}×</Text>
               <MotionPressable
                 style={[styles.speedBtn, { borderColor: c.border }]}
                 onPress={() => updateSpeech({ speech_speed: Math.min(1.5, +(speed + 0.1).toFixed(1)) })}
               >
-                <Text style={{ color: c.ink }}>＋</Text>
+                <CoachGlyph name="plus" color={c.ink} size={16} />
               </MotionPressable>
             </View>
           </View>
@@ -599,7 +600,7 @@ export default function SettingsScreen() {
                 {t('coachManageMaterials')}
               </Text>
             </View>
-            <Text style={{ color: c.inkMuted, fontSize: 17, fontWeight: '700' }}>›</Text>
+            <CoachGlyph name="next" color={c.inkMuted} size={18} />
           </MotionPressable>
 
           <MotionPressable
@@ -611,7 +612,7 @@ export default function SettingsScreen() {
               <Text style={[styles.rowTitle, { color: c.ink }]}>{t('coachHistoryTitle')}</Text>
               <Text style={[styles.rowDesc, { color: c.inkMuted }]}>{t('coachHistoryDesc')}</Text>
             </View>
-            <Text style={{ color: c.inkMuted, fontSize: 17, fontWeight: '700' }}>›</Text>
+            <CoachGlyph name="next" color={c.inkMuted} size={18} />
           </MotionPressable>
           </Group>
         </Reveal>
@@ -782,7 +783,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  swatchCheck: { fontSize: 14, fontWeight: '900' },
   swatchName: { fontSize: 10.5 },
   speedCtrl: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   speedBtn: {

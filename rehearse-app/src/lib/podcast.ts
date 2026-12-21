@@ -108,6 +108,51 @@ export interface PodcastNowPlayingMetadata {
   title: string;
   artist: string;
   albumTitle: string;
+  artworkUrl?: string;
+  elapsedTime?: number;
+  duration?: number;
+}
+
+export interface PodcastNowPlayingOptions {
+  artworkUrl?: string;
+  turnIndex?: number;
+  rate?: number;
+  hostName?: string;
+}
+
+export interface PodcastEpisodeProgress {
+  elapsedTime: number;
+  duration: number;
+}
+
+/**
+ * 把播客的「第几句」映射成锁屏 / 灵动岛可用的集内进度。
+ * 每一句的时长按英文词数和当前语速估算，系统会在两次更新之间按
+ * playbackRate 平滑推进；换句时再校准到下一句的起点。
+ */
+export function podcastEpisodeProgress(
+  episode: PodcastEpisode,
+  turnIndex: number,
+  rate = 1
+): PodcastEpisodeProgress {
+  const safeRate = Math.max(rate, 0.5);
+  const durations = episode.turns.map((turn) => {
+    const words = turn.content.trim().split(/\s+/).filter(Boolean).length;
+    return (Math.max(2.5, words / 2.5) + 0.45) / safeRate;
+  });
+  const duration = Math.max(
+    1,
+    durations.reduce((sum, value) => sum + value, 0)
+  );
+  const safeIndex = Math.min(
+    Math.max(turnIndex, 0),
+    Math.max(durations.length - 1, 0)
+  );
+  const elapsedTime = Math.min(
+    duration,
+    durations.slice(0, safeIndex).reduce((sum, value) => sum + value, 0)
+  );
+  return { elapsedTime, duration };
 }
 
 /**
@@ -115,13 +160,24 @@ export interface PodcastNowPlayingMetadata {
  * 中文译名在播放页另起一行），副标题用课程信息而不是把整句长标题塞进去。
  */
 export function podcastNowPlayingMetadata(
-  episode: PodcastEpisode
+  episode: PodcastEpisode,
+  options: PodcastNowPlayingOptions = {}
 ): PodcastNowPlayingMetadata {
   const parts = splitEpisodeTitle(episode.title);
+  const hostName = options.hostName?.trim() || 'Echo';
+  const artist = episode.coachName
+    ? `${hostName} · ${episode.coachName}`
+    : hostName;
+  const progress =
+    options.turnIndex === undefined
+      ? undefined
+      : podcastEpisodeProgress(episode, options.turnIndex, options.rate);
   return {
     title: parts.title || episode.title,
-    artist: episode.coachName || 'Coach',
+    artist,
     albumTitle: `Lesson ${episode.lessonNumber} · ${episode.lessonTitle}`,
+    ...(options.artworkUrl ? { artworkUrl: options.artworkUrl } : {}),
+    ...(progress ?? {}),
   };
 }
 
@@ -129,12 +185,14 @@ export function podcastNowPlayingMetadata(
 export function podcastVideoMetadata(metadata: PodcastNowPlayingMetadata): {
   title: string;
   artist: string;
+  artwork?: string;
 } {
   return {
     title: metadata.title,
     artist: metadata.albumTitle
       ? `${metadata.artist} · ${metadata.albumTitle}`
       : metadata.artist,
+    ...(metadata.artworkUrl ? { artwork: metadata.artworkUrl } : {}),
   };
 }
 

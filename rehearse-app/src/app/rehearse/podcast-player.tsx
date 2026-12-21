@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Asset } from 'expo-asset';
 import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import {
   Animated,
@@ -85,6 +86,18 @@ function indexTranslations(
 }
 
 const QUICK_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
+const PODCAST_COVER = require('../../../assets/podcast/podcast-cover.png');
+let podcastCoverUriPromise: Promise<string | undefined> | null = null;
+
+async function resolvePodcastCoverUri(): Promise<string | undefined> {
+  if (!podcastCoverUriPromise) {
+    podcastCoverUriPromise = Asset.fromModule(PODCAST_COVER)
+      .downloadAsync()
+      .then((asset) => asset.localUri ?? asset.uri)
+      .catch(() => undefined);
+  }
+  return podcastCoverUriPromise;
+}
 
 function nextPlaybackSpeed(rate: number): number {
   const index = QUICK_SPEEDS.findIndex((value) => Math.abs(value - rate) < 0.01);
@@ -356,11 +369,17 @@ export default function PodcastPlayerScreen() {
     const current = playerRef.current?.state();
     const turnIndex = current?.turnIndex ?? 0;
     const currentEpisode = current ? episodes[current.episodeIndex] : undefined;
-    const metadata = currentEpisode
-      ? podcastNowPlayingMetadata(currentEpisode)
-      : undefined;
     activeTextRef.current = { turnIndex, text };
     setWordRange(null);
+    const artworkUrl = await resolvePodcastCoverUri();
+    const metadata = currentEpisode
+      ? podcastNowPlayingMetadata(currentEpisode, {
+          artworkUrl,
+          turnIndex,
+          rate: opts.rate,
+          hostName: tRef.current('podcastAnchorName'),
+        })
+      : undefined;
     if (token) {
       try {
         const clip = await requestPodcastClip(text, { enqueue: false });

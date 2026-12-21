@@ -35,6 +35,7 @@ export type CoachGlyphName =
   | 'manager'
   | 'mic'
   | 'micOff'
+  | 'minus'
   | 'person'
   | 'play'
   | 'pause'
@@ -151,6 +152,9 @@ export function CoachGlyph({
       break;
     case 'plus':
       content = <Path {...common} d="M12 6v12M6 12h12" />;
+      break;
+    case 'minus':
+      content = <Path {...common} d="M6 12h12" />;
       break;
     case 'camera':
       content = (

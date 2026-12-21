@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { MotionPressable } from '../MotionPressable';
+import { CoachGlyph } from './CoachUi';
 import { useI18n } from '../../lib/i18n';
 import { animateNextLayout, useReducedMotion } from '../../lib/motion';
 import { useTheme } from '../../lib/theme-context';
@@ -201,7 +202,7 @@ export function PodcastSettingsSheet({
                       },
                     ]}
                   >
-                    <Text style={[styles.speedButtonText, { color: c.ink }]}>−</Text>
+                    <CoachGlyph name="minus" color={c.ink} size={16} />
                   </Pressable>
                   <Text style={[styles.speedValue, { color: c.ink }]}>
                     {formatSpeed(speed)}
@@ -220,7 +221,7 @@ export function PodcastSettingsSheet({
                       },
                     ]}
                   >
-                    <Text style={[styles.speedButtonText, { color: c.ink }]}>＋</Text>
+                    <CoachGlyph name="plus" color={c.ink} size={16} />
                   </Pressable>
                 </View>
               </View>
@@ -383,7 +384,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  speedButtonText: { fontSize: 17, fontWeight: '600', lineHeight: 20 },
   speedValue: {
     minWidth: 50,
     textAlign: 'center',

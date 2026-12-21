@@ -679,6 +679,8 @@ export interface SpeechLockScreenMetadata {
   artist?: string;
   albumTitle?: string;
   artworkUrl?: string;
+  elapsedTime?: number;
+  duration?: number;
 }
 
 // iOS 上 expo-speech 不配置 AVAudioSession：app 未设置时默认是 soloAmbient

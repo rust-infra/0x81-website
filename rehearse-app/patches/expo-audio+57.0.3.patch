@@ -1,5 +1,18 @@
+diff --git a/node_modules/expo-audio/ios/AudioRecords.swift b/node_modules/expo-audio/ios/AudioRecords.swift
+index 33db27c..8a278d2 100644
+--- a/node_modules/expo-audio/ios/AudioRecords.swift
++++ b/node_modules/expo-audio/ios/AudioRecords.swift
+@@ -64,6 +64,8 @@ struct Metadata: Record {
+   @Field var artist: String?
+   @Field var albumTitle: String?
+   @Field var artworkUrl: URL?
++  @Field var elapsedTime: Double?
++  @Field var duration: Double?
+ }
+ 
+ struct LockScreenOptions: Record {
 diff --git a/node_modules/expo-audio/ios/MediaController.swift b/node_modules/expo-audio/ios/MediaController.swift
-index e977f57..41f91d6 100644
+index e977f57..a6f5d14 100644
 --- a/node_modules/expo-audio/ios/MediaController.swift
 +++ b/node_modules/expo-audio/ios/MediaController.swift
 @@ -14,6 +14,7 @@ class MediaController {
@@ -20,7 +33,26 @@ index e977f57..41f91d6 100644
    }
  
    private func applyPlaybackInfo(_ info: inout [String: Any], for player: AudioPlayer) {
-@@ -187,6 +191,7 @@ class MediaController {
+@@ -97,6 +101,18 @@ class MediaController {
+     if let album = metadata.albumTitle {
+       info[MPMediaItemPropertyAlbumTitle] = album
+     }
++    // 播客按「集」上报进度：底层锚点是静音 WAV 或逐句 TTS 文件，直接
++    // 使用播放器自身的时长会显示成 120 秒 / 单句时长。自定义 duration +
++    // elapsedTime 让锁屏和灵动岛显示整集进度；isLiveStream 仍保持 true，
++    // 因此远程 seek 仍被禁用，不会去拖动静音锚点。
++    if let duration = metadata.duration {
++      info[MPMediaItemPropertyPlaybackDuration] = duration
++      info[MPNowPlayingInfoPropertyIsLiveStream] = false
++    }
++    if let elapsedTime = metadata.elapsedTime {
++      info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsedTime
++      info[MPNowPlayingInfoPropertyIsLiveStream] = false
++    }
+   }
+ 
+   private func applyAssetMetadata(_ info: inout [String: Any], for player: AudioPlayer) {
+@@ -187,6 +203,7 @@ class MediaController {
  
    private func clearNowPlayingInfoOnMain() {
      nowPlayingInfoCenter.nowPlayingInfo = nil
@@ -28,7 +60,26 @@ index e977f57..41f91d6 100644
      activePlayer = nil
      isLiveStream = false
      resetArtworkState()
-@@ -232,6 +237,24 @@ class MediaController {
+@@ -208,6 +225,18 @@ class MediaController {
+   }
+ 
+   private func loadArtworkFromURL(url: URL, completion: @escaping (MPMediaItemArtwork?) -> Void) {
++    if url.isFileURL {
++      let artwork = (try? Data(contentsOf: url))
++        .flatMap { UIImage(data: $0) }
++        .map { image in
++          MPMediaItemArtwork(boundsSize: image.size) { _ in image }
++        }
++      self.performOnMain {
++        completion(artwork)
++      }
++      return
++    }
++
+     URLSession.shared.dataTask(with: url) { data, _, error in
+       if error != nil {
+         self.performOnMain {
+@@ -232,6 +261,24 @@ class MediaController {
    }
  
    private func enableRemoteCommands(options: LockScreenOptions?) {
@@ -53,7 +104,7 @@ index e977f57..41f91d6 100644
      remoteCommandCenter.playCommand.addTarget { [weak self] _ in
        guard let player = self?.activePlayer else {
          return .commandFailed
-@@ -247,6 +270,7 @@ class MediaController {
+@@ -247,6 +294,7 @@ class MediaController {
        }
  
        player.ref.pause()
@@ -61,7 +112,7 @@ index e977f57..41f91d6 100644
        return .success
      }
  
-@@ -260,6 +284,7 @@ class MediaController {
+@@ -260,6 +308,7 @@ class MediaController {
        } else {
          player.play(at: Float(player.currentRate > 0 ? player.currentRate : 1.0))
        }
@@ -69,7 +120,7 @@ index e977f57..41f91d6 100644
        return .success
      }
  
-@@ -302,13 +327,6 @@ class MediaController {
+@@ -302,13 +351,6 @@ class MediaController {
  
        return .success
      }
@@ -83,7 +134,7 @@ index e977f57..41f91d6 100644
    }
  
    private func disableRemoteCommands() {
-@@ -318,13 +336,5 @@ class MediaController {
+@@ -318,13 +360,5 @@ class MediaController {
      remoteCommandCenter.changePlaybackPositionCommand.isEnabled = false
      remoteCommandCenter.skipForwardCommand.isEnabled = false
      remoteCommandCenter.skipBackwardCommand.isEnabled = false
