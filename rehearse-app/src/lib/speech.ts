@@ -492,7 +492,12 @@ let anchorWatch: ReturnType<typeof setInterval> | null = null;
 let anchorObservedPlaying = false;
 let anchorPausedByLock = false;
 let nativeSpeechRunning = false;
+let anchorLockScreenActive = false;
 let silenceUriPromise: Promise<string | null> | null = null;
+// 锁屏媒体条上的播放/暂停：由锚点状态变化回调给播客播放器，让 JS 侧的
+// 播放状态机与锁屏按钮保持同步。
+let lockScreenPauseListener: ((paused: boolean) => void) | null = null;
+let lockScreenResuming = false;
 
 // 120 秒 8kHz 16-bit 单声道静音 WAV（44 字节头 + 全零采样）。不做成 1 秒
 // 循环：expo-audio 的 loop 会不断替换 AVPlayerItem，系统 Now Playing 条目的
@@ -575,54 +580,93 @@ async function startLockScreenAnchor(
         // ignore
       }
     }
-    nowPlayingAnchor.setActiveForLockScreen(true, metadata, {
-      // 锚点只是一块静音底噪，时长没有意义：按直播流上报，锁屏 / 灵动岛
-      // 就不画进度条和拖动条，只保留标题与播放控制。
-      isLiveStream: true,
-    });
+    if (!anchorLockScreenActive) {
+      nowPlayingAnchor.setActiveForLockScreen(true, metadata, {
+        // 锚点只是一块静音底噪，时长没有意义：按直播流上报，锁屏 / 灵动岛
+        // 就不画进度条和拖动条，只保留标题与播放控制。
+        isLiveStream: true,
+      });
+      anchorLockScreenActive = true;
+    } else {
+      try {
+        nowPlayingAnchor.updateLockScreenMetadata(metadata);
+      } catch {
+        // metadata refresh is best-effort
+      }
+    }
     anchorObservedPlaying = false;
     anchorPausedByLock = false;
     nowPlayingAnchor.play();
     if (!anchorWatch) {
+      // 轮询锚点的播放/暂停状态（包括两轮朗读之间的间隙）：锁屏或耳机
+      // 按下暂停时，expo-audio 原生暂停锚点，这里同步暂停整个播客播放器。
       anchorWatch = setInterval(() => {
         const anchor = nowPlayingAnchor;
-        if (!anchor || !nativeSpeechRunning) return;
+        if (!anchor || !anchorLockScreenActive) return;
         if (anchor.playing) {
           anchorObservedPlaying = true;
           if (anchorPausedByLock) {
             anchorPausedByLock = false;
-            void Speech.resume().catch(() => {});
+            const listener = lockScreenPauseListener;
+            if (listener) {
+              lockScreenResuming = true;
+              try {
+                listener(false);
+              } finally {
+                lockScreenResuming = false;
+              }
+            } else if (nativeSpeechRunning) {
+              void Speech.resume().catch(() => {});
+            }
           }
           return;
         }
         if (anchorObservedPlaying && !anchorPausedByLock) {
           anchorPausedByLock = true;
-          void Speech.pause().catch(() => {});
+          const listener = lockScreenPauseListener;
+          if (listener) {
+            listener(true);
+          } else if (nativeSpeechRunning) {
+            void Speech.pause().catch(() => {});
+          }
         }
-      }, 250);
+      }, 100);
     }
   } catch {
     // lock screen anchor is best-effort
   }
 }
 
-function stopLockScreenAnchor(): void {
+function stopLockScreenAnchor(keepCard = false): void {
+  if (keepCard) {
+    // 锁屏暂停：保留媒体卡片（显示为暂停态），等待锁屏 / 耳机再次播放。
+    try {
+      nowPlayingAnchor?.pause();
+    } catch {
+      // ignore
+    }
+    return;
+  }
   if (anchorWatch) {
     clearInterval(anchorWatch);
     anchorWatch = null;
   }
   anchorObservedPlaying = false;
   anchorPausedByLock = false;
+  lockScreenPauseListener = null;
   if (!nowPlayingAnchor) return;
   try {
     nowPlayingAnchor.pause();
   } catch {
     // ignore
   }
-  try {
-    nowPlayingAnchor.setActiveForLockScreen(false);
-  } catch {
-    // ignore
+  if (anchorLockScreenActive) {
+    anchorLockScreenActive = false;
+    try {
+      nowPlayingAnchor.setActiveForLockScreen(false);
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -688,8 +732,12 @@ async function playFile(
   }
   if (Platform.OS !== 'web' && metadata) {
     try {
-      player.setActiveForLockScreen(true, metadata, { isLiveStream: false });
-      lockScreenActive = true;
+      if (lockScreenActive) {
+        player.updateLockScreenMetadata(metadata);
+      } else {
+        player.setActiveForLockScreen(true, metadata, { isLiveStream: false });
+        lockScreenActive = true;
+      }
     } catch {
       // lock screen controls are optional
     }
@@ -880,11 +928,15 @@ export async function speak(
     rate?: number;
     voiceId?: string;
     lockScreenMetadata?: SpeechLockScreenMetadata;
+    onLockScreenPauseChange?: (paused: boolean) => void;
     onBoundary?: (event: { charIndex: number; charLength: number }) => void;
   }
 ): Promise<void> {
   if (!text.trim()) return;
   const token = ++speakToken;
+  if (opts?.onLockScreenPauseChange) {
+    lockScreenPauseListener = opts.onLockScreenPauseChange;
+  }
   // A newer call supersedes this one immediately, including during async setup.
   // Do not let slow audio-mode/settings work allow an older request to reclaim playback.
   await applyPlaybackAudioMode();
@@ -973,7 +1025,11 @@ export async function speak(
 
 export async function stopSpeaking(): Promise<void> {
   speakToken += 1;
-  stopLockScreenAnchor();
+  if (!lockScreenResuming) {
+    // 锁屏暂停时保留媒体卡片供用户再次播放；由此触发的播放器重启则让
+    // 锚点继续存活，避免卡片在恢复瞬间闪没。
+    stopLockScreenAnchor(anchorPausedByLock);
+  }
   if (player) {
     player.pause();
     if (lockScreenActive) {

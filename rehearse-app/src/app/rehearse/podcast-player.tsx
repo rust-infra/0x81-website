@@ -390,6 +390,15 @@ export default function PodcastPlayerScreen() {
       ...opts,
       voiceId,
       lockScreenMetadata: metadata,
+      onLockScreenPauseChange: (paused) => {
+        const player = playerRef.current;
+        if (!player) return;
+        if (paused) {
+          player.pause();
+        } else if (!player.state().playing) {
+          player.play();
+        }
+      },
       onBoundary: (event) =>
         setWordRange({
           turnIndex,

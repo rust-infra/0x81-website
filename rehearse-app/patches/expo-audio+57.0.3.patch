@@ -1,8 +1,16 @@
 diff --git a/node_modules/expo-audio/ios/MediaController.swift b/node_modules/expo-audio/ios/MediaController.swift
-index e977f57..dfd2c05 100644
+index e977f57..41f91d6 100644
 --- a/node_modules/expo-audio/ios/MediaController.swift
 +++ b/node_modules/expo-audio/ios/MediaController.swift
-@@ -72,6 +72,9 @@ class MediaController {
+@@ -14,6 +14,7 @@ class MediaController {
+   private var artworkLoadToken: UUID?
+   private var currentArtworkItemIdentifier: ObjectIdentifier?
+   private var isLiveStream = false
++  private var remoteCommandsRegistered = false
+ 
+   func setActivePlayer(_ player: AudioPlayer?, options: LockScreenOptions? = nil) {
+     performOnMain {
+@@ -72,6 +73,9 @@ class MediaController {
      }
  
      nowPlayingInfoCenter.nowPlayingInfo = nowPlayingInfo
@@ -12,7 +20,7 @@ index e977f57..dfd2c05 100644
    }
  
    private func applyPlaybackInfo(_ info: inout [String: Any], for player: AudioPlayer) {
-@@ -187,6 +190,7 @@ class MediaController {
+@@ -187,6 +191,7 @@ class MediaController {
  
    private func clearNowPlayingInfoOnMain() {
      nowPlayingInfoCenter.nowPlayingInfo = nil
@@ -20,7 +28,32 @@ index e977f57..dfd2c05 100644
      activePlayer = nil
      isLiveStream = false
      resetArtworkState()
-@@ -247,6 +251,7 @@ class MediaController {
+@@ -232,6 +237,24 @@ class MediaController {
+   }
+ 
+   private func enableRemoteCommands(options: LockScreenOptions?) {
++    // 命令回调只注册一次：setActivePlayer 每次激活都会调用本方法，而此前
++    // 每次都 addTarget、disable 时又用 removeTarget(self)（对闭包回调无效），
++    // 多次切换后同一命令会挂上十几个 handler，TogglePlayPause 会被连续触发
++    // 偶数次（暂停完立刻又恢复），锁屏暂停因此失效。
++    if !remoteCommandsRegistered {
++      remoteCommandsRegistered = true
++      registerRemoteCommandTargets()
++    }
++
++    remoteCommandCenter.playCommand.isEnabled = true
++    remoteCommandCenter.pauseCommand.isEnabled = true
++    remoteCommandCenter.togglePlayPauseCommand.isEnabled = true
++    remoteCommandCenter.changePlaybackPositionCommand.isEnabled = !isLiveStream
++    remoteCommandCenter.skipForwardCommand.isEnabled = options?.showSeekForward ?? false
++    remoteCommandCenter.skipBackwardCommand.isEnabled = options?.showSeekBackward ?? false
++  }
++
++  private func registerRemoteCommandTargets() {
+     remoteCommandCenter.playCommand.addTarget { [weak self] _ in
+       guard let player = self?.activePlayer else {
+         return .commandFailed
+@@ -247,6 +270,7 @@ class MediaController {
        }
  
        player.ref.pause()
@@ -28,7 +61,7 @@ index e977f57..dfd2c05 100644
        return .success
      }
  
-@@ -260,6 +265,7 @@ class MediaController {
+@@ -260,6 +284,7 @@ class MediaController {
        } else {
          player.play(at: Float(player.currentRate > 0 ? player.currentRate : 1.0))
        }
@@ -36,3 +69,31 @@ index e977f57..dfd2c05 100644
        return .success
      }
  
+@@ -302,13 +327,6 @@ class MediaController {
+ 
+       return .success
+     }
+-
+-    remoteCommandCenter.playCommand.isEnabled = true
+-    remoteCommandCenter.pauseCommand.isEnabled = true
+-    remoteCommandCenter.togglePlayPauseCommand.isEnabled = true
+-    remoteCommandCenter.changePlaybackPositionCommand.isEnabled = !isLiveStream
+-    remoteCommandCenter.skipForwardCommand.isEnabled = options?.showSeekForward ?? false
+-    remoteCommandCenter.skipBackwardCommand.isEnabled = options?.showSeekBackward ?? false
+   }
+ 
+   private func disableRemoteCommands() {
+@@ -318,13 +336,5 @@ class MediaController {
+     remoteCommandCenter.changePlaybackPositionCommand.isEnabled = false
+     remoteCommandCenter.skipForwardCommand.isEnabled = false
+     remoteCommandCenter.skipBackwardCommand.isEnabled = false
+-
+-    // Remove event targets
+-    remoteCommandCenter.playCommand.removeTarget(self)
+-    remoteCommandCenter.pauseCommand.removeTarget(self)
+-    remoteCommandCenter.togglePlayPauseCommand.removeTarget(self)
+-    remoteCommandCenter.changePlaybackPositionCommand.removeTarget(self)
+-    remoteCommandCenter.skipForwardCommand.removeTarget(self)
+-    remoteCommandCenter.skipBackwardCommand.removeTarget(self)
+   }
+ }
