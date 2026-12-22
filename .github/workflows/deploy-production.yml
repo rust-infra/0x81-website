@@ -1,7 +1,7 @@
 name: Deploy Production
 
 # 手动把指定 GHCR tag 部署到生产 VPS：
-#   1) 从当前 workflow 所在 ref 取 docker-compose.prod.yml 与部署脚本，scp 到 VPS 部署目录；
+#   1) 从当前 workflow 所在 ref 取 docker-compose.prod.yml 与部署/清理脚本，scp 到 VPS 部署目录；
 #      （VPS 不需要 git 凭据：私有仓库也能部署，不 git pull）
 #   2) SSH 到 VPS 执行 scripts/deploy-images.sh <image_tag>：pull → up -d --wait → TLS 自检，
 #      失败自动回滚；部署记录在 VPS 的 .deploy/{current,previous}。
@@ -118,8 +118,8 @@ jobs:
           scp -P "$port" "${ssh_opts[@]}" \
             docker-compose.prod.yml "$target:$PROD_DIR/docker-compose.prod.yml"
           scp -P "$port" "${ssh_opts[@]}" \
-            scripts/deploy-images.sh scripts/rollback-images.sh scripts/check-tls.sh \
+            scripts/deploy-images.sh scripts/rollback-images.sh scripts/prune-images.sh scripts/check-tls.sh \
             "$target:$PROD_DIR/scripts/"
 
           ssh -p "$port" "${ssh_opts[@]}" "$target" \
-            "chmod +x '$PROD_DIR/scripts/deploy-images.sh' '$PROD_DIR/scripts/rollback-images.sh' '$PROD_DIR/scripts/check-tls.sh' && cd '$PROD_DIR' && ./scripts/deploy-images.sh '$IMAGE_TAG'"
+            "chmod +x '$PROD_DIR/scripts/deploy-images.sh' '$PROD_DIR/scripts/rollback-images.sh' '$PROD_DIR/scripts/prune-images.sh' '$PROD_DIR/scripts/check-tls.sh' && cd '$PROD_DIR' && ./scripts/deploy-images.sh '$IMAGE_TAG'"

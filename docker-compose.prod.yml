@@ -118,6 +118,19 @@ services:
       - moyan-backend
     restart: unless-stopped
 
+  portainer:
+    # Docker 管理面板（docker.0x81.uk）。只在 Compose 内网监听 :9000（HTTP），
+    # 不向宿主机 publish 端口；公网只经 website-rs 反代进入。
+    # ⚠️ 挂 docker.sock = 宿主机 root 等价：公网访问前必须加 Cloudflare Access；
+    #    首次设置管理员看 `docker compose -f docker-compose.prod.yml logs portainer`。
+    # ⚠️ website-rs 只做普通 HTTP 反代，Portainer 的 WebSocket 终端/实时日志不走这里；
+    #    容器管理与镜像删除走 REST，正常可用。
+    image: ${PORTAINER_IMAGE:-portainer/portainer-ce:lts}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    restart: unless-stopped
+
   website-rs:
     image: ghcr.io/rust-infra/0x81-website-website-rs:${IMAGE_TAG:?IMAGE_TAG is required}
     ports:
@@ -132,6 +145,7 @@ services:
       - PROXY_UPSTREAM_HOST_MOYAN_ADMIN=moyan-admin
       - PROXY_UPSTREAM_AUTH=moyan-backend
       - PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web
+      - PROXY_UPSTREAM_HOST_DOCKER=portainer
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
@@ -144,6 +158,7 @@ services:
       - moyan-web
       - moyan-admin
       - rehearse-web
+      - portainer
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80/health"]
@@ -154,3 +169,4 @@ services:
 
 volumes:
   rehearse-data:
+  portainer-data:

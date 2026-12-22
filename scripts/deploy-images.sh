@@ -4,10 +4,13 @@
 # 行为：
 #   1) 校验 IMAGE_TAG（同名 tag 对应全部 9 个服务；不允许浮动 latest）；
 #   2) docker compose -f docker-compose.prod.yml config -q（校验插值）；
+#   2.5) 部署前先清理除当前版本外的旧 GHCR tag（腾出拉取新镜像的空间）；
 #   3) pull 全部镜像（任一失败则不动现有容器）；
 #   4) up -d --remove-orphans --wait（失败则自动回滚到上一次成功 tag）；
 #   5) scripts/check-tls.sh（失败同样回滚）；
-#   6) 成功后记录 .deploy/current 与 .deploy/previous（gitignored）。
+#   6) 成功后记录 .deploy/current 与 .deploy/previous（gitignored）；
+#   7) 再调用 scripts/prune-images.sh 清理旧 GHCR tag（默认只留新版本；
+#      KEEP_PREVIOUS_IMAGES=1 保留 previous；PRUNE_OLD_IMAGES=0 关闭自动清理）。
 #
 # 前提：
 #   - 当前用户已 docker login ghcr.io（私有包需要 read:packages 只读 token）；
@@ -19,6 +22,8 @@
 #   scripts/deploy-images.sh v0.2.0
 # 环境变量：
 #   SKIP_TLS_CHECK=1   跳过 scripts/check-tls.sh（仅本地/特殊场景）
+#   PRUNE_OLD_IMAGES=0 关闭部署后的旧镜像自动清理
+#   KEEP_PREVIOUS_IMAGES=1 自动清理时保留 .deploy/previous（回滚无需重新 pull，但占磁盘）
 #   COMPOSE_FILE=...   默认 docker-compose.prod.yml
 #   DEPLOY_STATE_DIR   默认 .deploy
 set -euo pipefail
@@ -58,6 +63,11 @@ fi
 
 echo "==> 校验 compose 插值"
 docker compose -f "$compose_file" config -q
+
+if [ "${PRUNE_OLD_IMAGES:-1}" = "1" ] && [ -n "$current" ] && [ -x scripts/prune-images.sh ]; then
+    echo "==> 部署前清理旧镜像（保留当前 ${current}）"
+    scripts/prune-images.sh "$current" || echo "!! 部署前旧镜像清理失败（继续部署）" >&2
+fi
 
 echo "==> 拉取 GHCR 镜像"
 if ! docker compose -f "$compose_file" pull; then
@@ -102,6 +112,18 @@ if [ -n "$current" ] && [ "$current" != "$tag" ]; then
     printf '%s\n' "$current" > "$state_dir/previous"
 fi
 printf '%s\n' "$tag" > "$state_dir/current"
+
+if [ "${PRUNE_OLD_IMAGES:-1}" = "1" ]; then
+    if [ -x scripts/prune-images.sh ]; then
+        echo "==> 清理旧镜像"
+        # 清理失败不应让已经成功的部署失败；旧镜像可以稍后再清理。
+        scripts/prune-images.sh "$tag" || echo "!! 旧镜像清理失败（不影响本次部署，可稍后手动运行 scripts/prune-images.sh）" >&2
+    else
+        echo "注意：scripts/prune-images.sh 不存在或不可执行，跳过旧镜像清理" >&2
+    fi
+else
+    echo "==> PRUNE_OLD_IMAGES=${PRUNE_OLD_IMAGES}，跳过旧镜像清理"
+fi
 
 echo
 echo "部署成功：$tag"

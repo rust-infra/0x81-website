@@ -218,6 +218,19 @@ services:
       - moyan-backend
     restart: unless-stopped
 
+  portainer:
+    # Docker 管理面板（docker.0x81.uk）。只在 Compose 内网监听 :9000（HTTP），
+    # 不向宿主机 publish 端口；公网只经 website-rs 反代进入。
+    # ⚠️ 挂 docker.sock = 宿主机 root 等价：公网访问前必须加 Cloudflare Access；
+    #    首次设置管理员看 `docker compose logs portainer` 的 setup token / UI。
+    # ⚠️ website-rs 只做普通 HTTP 反代，Portainer 的 WebSocket 终端/实时日志不走这里；
+    #    容器管理与镜像删除走 REST，正常可用。
+    image: ${PORTAINER_IMAGE:-portainer/portainer-ce:lts}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    restart: unless-stopped
+
   website-rs:
     # 同上：runtime stage 只装 ca-certificates/curl，二进制由 fetch-rust.sh 拉取后挂载。
     image: 0x81/website-rs-runtime:local
@@ -245,6 +258,8 @@ services:
       # 监听 4324，并把 /api 反代到 rehearse-backend；网关的端口表因此不用改，
       # 也就不需要为这次改动发新的 Rust tag。
       - PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web
+      # Docker 管理面板：docker.0x81.uk → portainer:9000（必须在 Cloudflare Access 后面）
+      - PROXY_UPSTREAM_HOST_DOCKER=portainer
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
@@ -260,6 +275,7 @@ services:
       - moyan-web
       - moyan-admin
       - rehearse-web
+      - portainer
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80/health"]
@@ -271,3 +287,4 @@ services:
 # 命名卷。用 SQLite 后端（§7.3.5）时它存库文件；用 Postgres 时是空的。
 volumes:
   rehearse-data:
+  portainer-data:

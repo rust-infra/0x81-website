@@ -120,6 +120,11 @@ fn resolve_upstream(host: &str) -> Option<(&'static str, u16)> {
         // Rust tag；让 Web 容器占用同一个端口，就只需要改 compose 里的上游主机名。
         // 现有 App 打的就是它（`API_URL=https://rehearse.0x81.uk`），路径不变。
         "rehearse.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_REHEARSE", 4324)),
+        // Docker 管理面板（Portainer）。容器只在内网提供 :9000（HTTP），不向宿主机
+        // publish 端口；公网访问前必须由 Cloudflare Access 保护（挂 docker.sock
+        // 等于宿主机 root）。website-rs 只做普通 HTTP 反代，WebSocket 终端/实时
+        // 日志不经过这里（镜像/容器管理与删除走 REST，正常可用）。
+        "docker.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_DOCKER", 9000)),
         "0x81.uk" | "www.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_INDEX", 4320)),
         _ => None,
     }
@@ -130,7 +135,14 @@ async fn proxy_or_next(req: Request, next: middleware::Next) -> Response {
 
     if let Some((env_key, port)) = resolve_upstream(&host) {
         let upstream = proxy_upstream_host(env_key);
-        return proxy_request(req, &upstream, port).await;
+        // 管理面板要保留原始 Host（Portainer 用 Host 生成同源链接 / 校验），
+        // 并且它的响应不能进任何缓存。
+        let preserve_host = if host == "docker.0x81.uk" {
+            Some(host.as_str())
+        } else {
+            None
+        };
+        return proxy_request(req, &upstream, port, preserve_host).await;
     }
 
     // 没匹配上任何上游 = 有请求打到了没配置的 Host（或主机名解析又漏了一种情况）。
@@ -147,11 +159,17 @@ fn proxy_upstream_host(up_stream_host: &'static str) -> String {
     std::env::var(up_stream_host).unwrap_or_else(|_| "127.0.0.1".into())
 }
 
-async fn proxy_request(req: Request, up_stream_host: &String, port: u16) -> Response {
+async fn proxy_request(
+    req: Request,
+    up_stream_host: &String,
+    port: u16,
+    preserve_host: Option<&str>,
+) -> Response {
     let method = req.method().clone();
     let uri = req.uri().clone();
     let headers = req.headers().clone();
     let path = uri.path().to_string();
+    let no_store = preserve_host.is_some();
 
     let path_and_query = uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
     let target_url = format!("http://{up_stream_host}:{port}{}", path_and_query);
@@ -173,12 +191,15 @@ async fn proxy_request(req: Request, up_stream_host: &String, port: u16) -> Resp
         }
         proxy_req = proxy_req.header(key_str, value.as_bytes());
     }
-    proxy_req = proxy_req.header("host", format!("localhost:{port}"));
+    match preserve_host {
+        Some(host) => proxy_req = proxy_req.header("host", host),
+        None => proxy_req = proxy_req.header("host", format!("localhost:{port}")),
+    }
 
     match proxy_req.send().await {
         Ok(resp) => {
             let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::OK);
-            let cache_control = cache_control_for(&path, status);
+            let cache_control = cache_control_for(&path, status, no_store);
 
             let mut response_builder = Response::builder().status(status);
 
@@ -213,8 +234,8 @@ async fn proxy_request(req: Request, up_stream_host: &String, port: u16) -> Resp
 
 /// Conservative Cache-Control for proxied static sites.
 /// Astro hashed assets under `/_astro/` are safe to cache forever; HTML stays short.
-fn cache_control_for(path: &str, status: StatusCode) -> &'static str {
-    if !status.is_success() {
+fn cache_control_for(path: &str, status: StatusCode, no_store: bool) -> &'static str {
+    if no_store || !status.is_success() {
         return "no-store";
     }
 
@@ -351,9 +372,10 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::{request_host, resolve_upstream};
+    use super::{cache_control_for, request_host, resolve_upstream};
     use axum::body::Body;
     use axum::extract::Request;
+    use axum::http::StatusCode;
 
     /// h1 请求：URI 是 origin-form，主机名只在 `Host` 头里。
     fn h1_request(host_header: &str) -> Request {
@@ -395,6 +417,8 @@ mod tests {
             ("auth.0x81.uk", "PROXY_UPSTREAM_AUTH", 4323),
             // 职演入口（rehearse-web，内部监听 4324，/api 再反代到后端）
             ("rehearse.0x81.uk", "PROXY_UPSTREAM_HOST_REHEARSE", 4324),
+            // Docker 管理面板（Portainer 内部 HTTP 9000）
+            ("docker.0x81.uk", "PROXY_UPSTREAM_HOST_DOCKER", 9000),
             ("0x81.uk", "PROXY_UPSTREAM_HOST_INDEX", 4320),
             ("www.0x81.uk", "PROXY_UPSTREAM_HOST_INDEX", 4320),
         ] {
@@ -429,6 +453,20 @@ mod tests {
         assert_ne!(
             resolve_upstream("auth.0x81.uk"),
             resolve_upstream("moyan.0x81.uk")
+        );
+    }
+
+    /// 管理面板永远不能被缓存（API / 登录态 / 镜像列表都可能带动态状态）。
+    #[test]
+    fn docker_admin_ui_disables_cache() {
+        assert_eq!(
+            cache_control_for("/api/endpoints", StatusCode::OK, true),
+            "no-store"
+        );
+        assert_eq!(cache_control_for("/", StatusCode::OK, true), "no-store");
+        assert_eq!(
+            cache_control_for("/", StatusCode::OK, false),
+            "public, max-age=60, must-revalidate"
         );
     }
 

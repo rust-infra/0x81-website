@@ -11,6 +11,7 @@ Host 分流网关 + 多个产品站点与服务：
 | `admin-moyan.0x81.uk` | `moyan-admin` | 墨言管理后台（网关也认旧名 `admin.moyan.0x81.uk`，两者都路由到 5001；**旧名已无 DNS 记录**，实测见「管理后台的域名与 TLS」） |
 | `auth.0x81.uk` | `moyan-backend` | **统一登录入口**。跨产品的能力域名，直连后端 `:4323`（不经前端）。与 `moyan.0x81.uk` 现在指向同一个后端，但语义不同——前者是「登录」这个能力，后者是墨言这个产品。客户端只认前者，所以将来 auth 抽成独立服务时只改网关一条路由，App 不用发版。设计见 `docs/superpowers/specs/2026-10-02-gateway-auth-design.md` |
 | `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/rehearse/*` 反代到 `rehearse-backend:4324`，其余路径是 Expo Web 产物（Telegram Mini App）。App 的生产 `API_URL` 仍是它，路径不变，设计见 `docs/superpowers/specs/2026-10-02-rehearse-design.md` |
+| `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
 
 ## 架构
 
@@ -28,6 +29,7 @@ website-rs :80/:443     Axum 网关
       │    现状见「管理后台的域名与 TLS」）
       ├─ Host: auth.0x81.uk           →  moyan-backend :4323（统一登录入口，不经前端）
       ├─ Host: rehearse.0x81.uk       →  rehearse-web :4324（/api → rehearse-backend :4324；其余为 Expo Web / Telegram Mini App）
+      ├─ Host: docker.0x81.uk         →  portainer :9000（Docker 管理面板；必须 Cloudflare Access）
       └─ 其它 Host                      →  本地路由（/health 等）
               │
               ▼
@@ -69,12 +71,13 @@ Compose 环境变量：
 - `PROXY_UPSTREAM_HOST_MOYAN_ADMIN=moyan-admin`
 - `PROXY_UPSTREAM_AUTH=moyan-backend`（统一登录入口，直连后端）
 - `PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web`（职演 Web/API 入口；容器内部监听 4324，`/api` 再反代到后端）
+- `PROXY_UPSTREAM_HOST_DOCKER=portainer`（Docker 管理面板；端口写死 9000，不发布宿主机端口）
 
 ### 网关横切能力
 
 | 能力 | 说明 |
 |------|------|
-| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
+| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**，**`docker` → 9000（portainer，内部 HTTP）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
 | TLS | rustls 监听 443（`TLS_CERT_PATH` / `TLS_KEY_PATH`，Cloudflare Origin Certificate）；未配置则仅 HTTP |
 | 压缩 | `CompressionLayer` |
 | CORS | `CorsLayer::permissive()` |
@@ -244,7 +247,7 @@ Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建�
    凭证按用户保存在 `~/.docker/config.json`；root 登录的凭证不会被普通用户复用。
 2. 仓库根 `.env` 与 `certs/` 仍只手工放在服务器上（不进 git、不进镜像、部署 workflow 也不会上传）。
    `AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN` 缺一不可，否则 compose 在 `:?` 处直接失败。
-3. 部署目录需有 `docker-compose.prod.yml` 与 `scripts/{deploy-images.sh,rollback-images.sh,check-tls.sh}`；
+3. 部署目录需有 `docker-compose.prod.yml` 与 `scripts/{deploy-images.sh,rollback-images.sh,prune-images.sh,check-tls.sh}`；
    可用下面的 Deploy Production workflow 自动同步，也可手动 `git pull` / scp。
 
 ### 部署与回滚
@@ -253,26 +256,42 @@ Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建�
 scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
 ```
 
-服务器脚本依次执行：`docker compose -f docker-compose.prod.yml config -q` → `pull`（失败不动现有
+服务器脚本依次执行：`docker compose -f docker-compose.prod.yml config -q` → 部署前
+`scripts/prune-images.sh <当前 tag>`（先腾出除当前版本外的旧镜像空间）→ `pull`（失败不动现有
 容器）→ `up -d --remove-orphans --wait`（失败自动回滚到上一次成功 tag）→ `scripts/check-tls.sh`
-（失败同样回滚）→ 成功后写 `.deploy/current` 与 `.deploy/previous`（已 gitignore）。
+（失败同样回滚）→ 成功后写 `.deploy/current` 与 `.deploy/previous`（已 gitignore）→ 再次
+`scripts/prune-images.sh <新 tag>` 清理旧版本（默认只保留新版本）。
 
 - 业务层面回滚：`scripts/rollback-images.sh`（默认回到 `.deploy/previous`，也可显式指定 tag；
-  回滚成功后 previous 变成回滚前的版本，可来回切）。
+  回滚成功后 previous 变成回滚前的版本，可来回切）。旧 tag 本地被清理后，回滚会重新从 GHCR
+  `pull`，因此需要网络和足够容纳「旧版本」的磁盘空间。
 - 本地/特殊场景要跳过 TLS 自检：`SKIP_TLS_CHECK=1 scripts/deploy-images.sh <tag>`。
+- 旧镜像自动清理：默认只保留当前 tag 的 9 个镜像；`KEEP_PREVIOUS_IMAGES=1` 同时保留
+  `.deploy/previous`（离线回滚更快，但多占一份空间）；`PRUNE_OLD_IMAGES=0` 关闭自动清理。
+  只匹配 `ghcr.io/rust-infra/0x81-website-*`，不会动其它镜像/容器/卷。
+- 手动清理（立即释放旧空间或 dry-run 查看）：
+
+  ```bash
+  DRY_RUN=1 scripts/prune-images.sh "$(cat .deploy/current)"   # 只看将删除哪些
+  scripts/prune-images.sh                                      # 保留 .deploy/current，删旧 tag
+  ```
+
 - `rehearse-backend` 启动时会自动应用尚未执行的迁移（迁移失败会直接退出，避免旧 schema 接流量）；
   新库第一次启动后看容器日志与 `/health` 即可。旧的 `/migrate` 二进制仍保留在镜像里，作为排障/后备入口。
 
 - 从旧的本地构建部署切换过来：`docker-compose.prod.yml` 与 `docker-compose.yml` 服务名相同
   （Compose 项目名同为目录名），`up -d --remove-orphans` 会替换同名容器；`rehearse-data` 卷、
   `MOYAN_DATA_DIR` 数据目录、`.env` 与 `certs/` 全部保留。生产不再使用 `./bin/*` 与 `fetch-rust.sh`。
+  历史上本地构建的 `0x81/...:local` 镜像和 BuildKit 缓存不会自动回收，可在确认没有容器使用后
+  `docker image rm <旧镜像>`、`docker builder prune -f`，并用 `docker system df -v` 查看占用；
+  **不要 `docker volume prune`**（会碰数据卷）。
 
 ### GitHub Actions 一键部署（可选）
 
 `.github/workflows/deploy-production.yml` 是 `workflow_dispatch`（输入 `image_tag`）：
 
 - 在 GitHub-hosted runner 上 checkout 当前 ref，把 `docker-compose.prod.yml` 与
-  `scripts/{deploy-images.sh,rollback-images.sh,check-tls.sh}` 用 scp 同步到 `PROD_DIR`，再 SSH
+  `scripts/{deploy-images.sh,rollback-images.sh,prune-images.sh,check-tls.sh}` 用 scp 同步到 `PROD_DIR`，再 SSH
   执行部署脚本。**VPS 不需要 git 凭据，也不会 git pull**（私有仓库同样可用）。
 - 仓库 Secrets：`PROD_HOST`、`PROD_USER`、`PROD_DIR`（绝对路径）、`PROD_SSH_KEY`、
   `PROD_KNOWN_HOSTS`（`ssh-keyscan -H <host>` 的输出，非 22 端口加 `-p <port>`）；
@@ -280,6 +299,24 @@ scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
 - GitHub Free 私有仓库没有 Environments 保护规则；`workflow_dispatch` 只对写权限成员开放，
   生产发布请配合保护 `main` / `v*` tag 与手动触发使用。
 - 生产 compose 的镜像 tag 来自 workflow 输入；不会在 VPS 上构建任何东西。
+
+### Docker 管理面板（docker.0x81.uk）
+
+- `portainer` 服务同时在 `docker-compose.yml` 与 `docker-compose.prod.yml` 中：只在 Compose
+  内网监听 `:9000`（HTTP），**不向宿主机 publish 任何端口**；`website-rs` 用
+  `PROXY_UPSTREAM_HOST_DOCKER=portainer` 反代，端口 9000 写死在 `website-rs/src/main.rs`。
+- `docker.0x81.uk` 已有 Cloudflare 代理 DNS 记录，无需改 DNS；但上线前必须到 Cloudflare
+  Zero Trust → Access 为它添加自托管应用和策略（只允许自己的邮箱 / GitHub 登录）。
+  Portainer 挂载 `/var/run/docker.sock` 等于宿主机 root 权限，**未加 Access 前不要启用该路由**。
+- 首次打开 `https://docker.0x81.uk` 完成 Portainer 管理员设置；若要求 setup token，看
+  `docker compose -f docker-compose.prod.yml logs portainer`。
+- 默认镜像 `portainer/portainer-ce:lts`；VPS 拉 Docker Hub 不稳定时在 `.env` 设置
+  `PORTAINER_IMAGE=<可达镜像>`（部署脚本的 `docker compose pull` 会拉它）。
+- 路由、保留原始 Host 和 `Cache-Control: no-store` 都在 `website-rs` 里：改完要重新构建并推送
+  `website-rs` 镜像、部署新 tag 才生效。
+- `website-rs` 只做普通 HTTP 反代：Portainer 的镜像/容器列表、启停、**镜像删除**等 REST 功能
+  正常；容器终端、实时日志等 WebSocket 功能可能不可用，需要时改走 Cloudflare Tunnel 直连
+  `localhost:9443`。管理面板响应在本路由下固定 `Cache-Control: no-store`，不参与缓存。
 
 ## Rust 服务的构建与部署（CI 编译，服务器只运行）
 
