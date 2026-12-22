@@ -1,7 +1,8 @@
 name: Build and Push Docker Images
 
 # 镜像发布策略：
-#   - push main/develop：只验证所有镜像能构建（不登录、不推送），保持原有门禁；
+#   - push main：构建并推送到私有 GHCR（sha-<full commit>）；
+#   - push develop：只验证所有镜像能构建（不登录、不推送），保持门禁；
 #   - push v* tag：构建并推送到私有 GHCR（tag + sha-<full commit>）；
 #   - workflow_dispatch：默认只验证；勾选 push_images 才推送。
 #
@@ -23,10 +24,11 @@ permissions:
   contents: read
   packages: write
 
-# 分支/手动验证的新提交会取消旧验证；tag 发布不取消，避免只推了一半的镜像。
+# 只验证的 develop 新提交会取消旧验证；main 与 tag 发布会推送不可变镜像，不取消，
+# 避免只推了一半的镜像。
 concurrency:
   group: docker-build-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
 
 jobs:
   build:
@@ -94,9 +96,10 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
           INPUT_PUSH: ${{ inputs.push_images }}
         run: |
-          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+          if [ "$EVENT_NAME" = "push" ] && { [ "$REF_TYPE" = "tag" ] || [ "$REF_NAME" = "main" ]; }; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_PUSH" = "true" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"

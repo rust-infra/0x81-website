@@ -4,7 +4,7 @@
 # 为什么需要本地脚本：仓库是私有的，Rust（website-rs / moyan-backend）编译吃 CPU；
 # 在本地强机上按与 GitHub Actions 相同的 Dockerfile / build-arg 构建，再推同一套
 # tag，不占 VPS、不消耗 GitHub 托管分钟。GitHub Actions 侧由 docker-build.yml
-# 在 v* tag（或手动勾选 push_images）时按完全相同的命名规则推送。
+# 在 main 分支 push、v* tag（或手动勾选 push_images）时按完全相同的命名规则推送。
 #
 # 前提：
 #   - 工作区干净（镜像 tag 对应已提交的 commit；建议该 commit 已推送到远端）；

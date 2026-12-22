@@ -215,7 +215,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 | 方式 | 命令 / 触发 | 说明 |
 |------|-------------|------|
-| GitHub Actions（CI） | 推 `main` / `develop`：只验证构建，**不推送**；推 `v*` tag：构建并推全部 9 个镜像；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
+| GitHub Actions（CI） | 推 `main`：构建并推全部 9 个镜像；推 `develop`：只验证构建；推 `v*` tag：构建并推送（另加同名 tag）；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
 | 本地强机构建 | `scripts/release-images.sh` | 走与 CI 相同的 Dockerfile / build-arg / tag，推同一套 GHCR。适合 Rust 编译重、或不想烧 Actions 分钟时 |
 
 本地发布：

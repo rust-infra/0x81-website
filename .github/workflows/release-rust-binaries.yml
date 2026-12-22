@@ -9,9 +9,9 @@ name: Release Rust Binaries
 # musl target 与 glibc 匹配关系与本地构建完全一致；因此这里不传任何 build-arg，
 # 镜像源走 Dockerfile 自己的默认值。
 #
-# 注意：本 workflow 与 docker-build.yml 是两件事。后者在分支 push 上只验证镜像能否构建，
-# v* tag 上会另外把完整镜像推送到私有 GHCR；这里发布的是给本地开发/后备路径用的二进制资产，
-# 本 workflow 自己不做 docker push。
+# 注意：本 workflow 与 docker-build.yml 是两件事。后者在 main 分支 push 和 v* tag 上会把
+# 完整镜像推送到私有 GHCR（develop 分支 push 只验证构建）；这里发布的是给本地开发/后备路径
+# 用的二进制资产，本 workflow 自己不做 docker push。
 on:
   push:
     tags: ["v*"]

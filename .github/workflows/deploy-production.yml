@@ -7,8 +7,8 @@ name: Deploy Production
 #      失败自动回滚；部署记录在 VPS 的 .deploy/{current,previous}。
 #
 # 前提：
-#   - 对应 tag 的镜像已由 docker-build.yml（v* tag）或本地 scripts/release-images.sh 推送到
-#     私有 GHCR；
+#   - 对应 tag 的镜像已由 docker-build.yml（main push、v* tag 或手动勾选 push_images）或本地
+#     scripts/release-images.sh 推送到私有 GHCR；
 #   - 仓库 Secrets：
 #       PROD_HOST        服务器 IP / 主机名
 #       PROD_USER        SSH 用户（能运行 docker、能写 PROD_DIR）
