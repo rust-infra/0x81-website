@@ -176,7 +176,106 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - App：`rehearse-app/`，Expo + expo-router，dev client。本地启动 `npm install && npx expo start --dev-client --port 8083`（8081 常被墨言的 Metro 占用）；API 地址从 Metro 的 hostUri 推断到 `:4324`，登录打 `:4323`
 - 设计稿与 PRD：`docs/superpowers/specs/2026-10-02-rehearse-design.md`、`2026-10-02-rehearse-prd.md`；UI 稿 `rehearse-app/design/index.html`
 
+## 生产部署（私有 GHCR 镜像）
+
+生产 VPS **不构建任何镜像**：镜像在 GitHub Actions 或本地强机构建后推送到私有 GHCR，VPS
+只拉镜像并按 `docker-compose.prod.yml` 运行。`docker-compose.yml` 保留给本地开发（`build` +
+`./bin` 挂载），不再用于生产发布。
+
+### 镜像与 tag
+
+- 9 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
+  `crab-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`rehearse-backend`、`rehearse-web`、`website-rs`）。
+- 每次构建推不可变 tag **`sha-<完整 commit>`**；推 `v*` tag 时再推一个同名 tag（如 `v0.2.0`）。
+  不生成 `latest`，部署只用不可变 tag。
+- 平台固定 `linux/amd64`。`website-rs/Dockerfile` 的 builder 只编 `x86_64-unknown-linux-musl`；
+  服务器若为 arm64，必须先把该 Dockerfile 改成对应 target，并同步 `docker-build.yml` 与
+  `scripts/release-images.sh` 的平台设置。
+- 仓库是私有的，GHCR package 也应为 Private。GitHub 官方当前文档注明 Container registry 的
+  镜像存储与带宽免费；VPS 拉取用只读 `read:packages` token。
+
+### 谁来构建
+
+| 方式 | 命令 / 触发 | 说明 |
+|------|-------------|------|
+| GitHub Actions（CI） | 推 `main` / `develop`：只验证构建，**不推送**；推 `v*` tag：构建并推全部 9 个镜像；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
+| 本地强机构建 | `scripts/release-images.sh` | 走与 CI 相同的 Dockerfile / build-arg / tag，推同一套 GHCR。适合 Rust 编译重、或不想烧 Actions 分钟时 |
+
+本地发布：
+
+```bash
+echo "$GHCR_WRITE_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+scripts/release-images.sh --dry-run                  # 先看会执行哪些 docker buildx 命令
+scripts/release-images.sh                            # 全部 9 个服务，tag=sha-<完整 HEAD>
+scripts/release-images.sh website-rs moyan-backend   # 只构建指定服务
+scripts/release-images.sh --tag v0.2.0               # 指定 tag
+```
+
+`release-images.sh` 要求工作区干净（镜像必须对应一个已提交 commit），默认 `linux/amd64`。
+Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建机（或在 Actions 里构建）。
+只传部分服务适合补推同一 tag 下遗漏/失败的镜像；部署前该 tag 的 9 个镜像必须齐全
+（`docker-compose.prod.yml` 统一用同一个 `IMAGE_TAG`，缺任何一个都会在 `pull` 阶段失败）。
+首次推送后在 GitHub → Packages 确认各 package 的 Visibility 为 Private。
+
+### VPS 准备（一次性）
+
+1. 创建只读 token（classic PAT，范围 `read:packages`；组织要求 SSO 时需授权），在 VPS 上用
+   **实际运行 docker/compose 的用户**登录一次：
+
+   ```bash
+   echo "$GHCR_READ_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+   chmod 600 ~/.docker/config.json
+   ```
+
+   凭证按用户保存在 `~/.docker/config.json`；root 登录的凭证不会被普通用户复用。
+2. 仓库根 `.env` 与 `certs/` 仍只手工放在服务器上（不进 git、不进镜像、部署 workflow 也不会上传）。
+   `AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN` 缺一不可，否则 compose 在 `:?` 处直接失败。
+3. 部署目录需有 `docker-compose.prod.yml` 与 `scripts/{deploy-images.sh,rollback-images.sh,check-tls.sh}`；
+   可用下面的 Deploy Production workflow 自动同步，也可手动 `git pull` / scp。
+
+### 部署与回滚
+
+```bash
+scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
+```
+
+服务器脚本依次执行：`docker compose -f docker-compose.prod.yml config -q` → `pull`（失败不动现有
+容器）→ `up -d --remove-orphans --wait`（失败自动回滚到上一次成功 tag）→ `scripts/check-tls.sh`
+（失败同样回滚）→ 成功后写 `.deploy/current` 与 `.deploy/previous`（已 gitignore）。
+
+- 业务层面回滚：`scripts/rollback-images.sh`（默认回到 `.deploy/previous`，也可显式指定 tag；
+  回滚成功后 previous 变成回滚前的版本，可来回切）。
+- 本地/特殊场景要跳过 TLS 自检：`SKIP_TLS_CHECK=1 scripts/deploy-images.sh <tag>`。
+- 新库首次部署仍要手动跑迁移（`rehearse-backend` 的迁移不在启动路径上）：
+
+  ```bash
+  IMAGE_TAG=<tag> docker compose -f docker-compose.prod.yml run --rm --entrypoint /migrate rehearse-backend up
+  ```
+
+- 从旧的本地构建部署切换过来：`docker-compose.prod.yml` 与 `docker-compose.yml` 服务名相同
+  （Compose 项目名同为目录名），`up -d --remove-orphans` 会替换同名容器；`rehearse-data` 卷、
+  `MOYAN_DATA_DIR` 数据目录、`.env` 与 `certs/` 全部保留。生产不再使用 `./bin/*` 与 `fetch-rust.sh`。
+
+### GitHub Actions 一键部署（可选）
+
+`.github/workflows/deploy-production.yml` 是 `workflow_dispatch`（输入 `image_tag`）：
+
+- 在 GitHub-hosted runner 上 checkout 当前 ref，把 `docker-compose.prod.yml` 与
+  `scripts/{deploy-images.sh,rollback-images.sh,check-tls.sh}` 用 scp 同步到 `PROD_DIR`，再 SSH
+  执行部署脚本。**VPS 不需要 git 凭据，也不会 git pull**（私有仓库同样可用）。
+- 仓库 Secrets：`PROD_HOST`、`PROD_USER`、`PROD_DIR`（绝对路径）、`PROD_SSH_KEY`、
+  `PROD_KNOWN_HOSTS`（`ssh-keyscan -H <host>` 的输出，非 22 端口加 `-p <port>`）；
+  `PROD_PORT` 可选，默认 22。
+- GitHub Free 私有仓库没有 Environments 保护规则；`workflow_dispatch` 只对写权限成员开放，
+  生产发布请配合保护 `main` / `v*` tag 与手动触发使用。
+- 生产 compose 的镜像 tag 来自 workflow 输入；不会在 VPS 上构建任何东西。
+
 ## Rust 服务的构建与部署（CI 编译，服务器只运行）
+
+> 生产部署已切换为上一节的 **私有 GHCR 镜像**流程：`docker-compose.prod.yml` 使用 Dockerfile
+> 默认的 full stage（二进制在镜像内），服务器只 `pull` / `up`。本节描述的 GitHub Release
+> 二进制 + `fetch-rust.sh` + runtime 镜像挂载仍用于**本地开发 / 应急后备**，以及
+> `release-rust-binaries.yml` 的既有行为。
 
 `website-rs` 与 `moyan-backend` 的镜像**只含运行时依赖**：二进制在 CI 里编译成 GitHub Release
 资产，服务器按 tag 下载后挂载进容器。服务器上没有 cargo / Rust 工具链，`git pull` 也不再搬运

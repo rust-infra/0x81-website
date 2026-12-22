@@ -1,0 +1,156 @@
+# 生产部署专用 Compose：所有服务只拉私有 GHCR 镜像，**没有任何 build**。
+#
+# 与 docker-compose.yml（本地开发 / 后备构建）的关系：
+#   - 服务名、端口、网络依赖、环境变量、卷与 healthcheck 保持一致；
+#   - 区别只在「镜像来源」：这里全部是 ghcr.io/rust-infra/0x81-website-<service>，
+#     不再本地 build，也不挂载 ./bin/website-rs / ./bin/moyan-backend —— 两个 Rust
+#     服务的镜像用 Dockerfile 默认的 full stage（二进制已在镜像内）。
+#   - 改动 docker-compose.yml 的运行配置时，请同步这里（反之亦然）。
+#
+# 用法（服务器侧脚本会自动 export IMAGE_TAG 并调用 compose）：
+#   IMAGE_TAG=sha-<commit> docker compose -f docker-compose.prod.yml config -q
+#   scripts/deploy-images.sh sha-<commit>
+#
+# ⚠️ 镜像仓库是私有的：VPS 先 docker login ghcr.io（只读 read:packages token），
+#    且目标 GHCR package 的 Visibility 应为 Private。
+# ⚠️ IMAGE_TAG 必填：不要在服务器上跑预料之外的版本；部署只用不可变 tag（sha-... / v...）。
+services:
+  website:
+    image: ghcr.io/rust-infra/0x81-website-website:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "4321:4321"
+    restart: unless-stopped
+
+  0xindex:
+    image: ghcr.io/rust-infra/0x81-website-0xindex:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "4320:4320"
+    restart: unless-stopped
+
+  crab-web:
+    image: ghcr.io/rust-infra/0x81-website-crab-web:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "4322:4322"
+    restart: unless-stopped
+
+  moyan-backend:
+    image: ghcr.io/rust-infra/0x81-website-moyan-backend:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "4323:4323"
+    environment:
+      - PORT=4323
+      - DATABASE_BACKEND=${MOYAN_DATABASE_BACKEND:-sqlite}
+      - DATABASE_URL=${MOYAN_DATABASE_URL:-sqlite:/data/moyan.db}
+      - MONGODB_DATABASE=${MOYAN_MONGODB_DATABASE:-moyan}
+      - JWT_SECRET=${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      - GOOGLE_CLIENT_ID=${MOYAN_GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${MOYAN_GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URL=${MOYAN_GOOGLE_REDIRECT_URL:-http://localhost:4323/api/auth/google/callback}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - ADMIN_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
+      - ALLOWED_ORIGINS=${MOYAN_ALLOWED_ORIGINS:-http://localhost:5000,http://localhost:5001,https://moyan.0x81.uk,https://admin-moyan.0x81.uk,https://admin.moyan.0x81.uk}
+      - RUST_LOG=${RUST_LOG:-info}
+      - MOYAN_YTDLP_PROXY=${MOYAN_YTDLP_PROXY:-}
+      - HTTP_PROXY=${HTTP_PROXY:-}
+      - HTTPS_PROXY=${HTTPS_PROXY:-}
+      - ALL_PROXY=${ALL_PROXY:-}
+      - NO_PROXY=auth.kimi.com,${NO_PROXY:-localhost,127.0.0.1,::1,host.docker.internal}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # SQLite 数据目录；生产用 .env 的 MOYAN_DATA_DIR 指向独立数据盘。
+      - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4323/api/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  moyan-web:
+    image: ghcr.io/rust-infra/0x81-website-moyan-web:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "5000:5000"
+    depends_on:
+      - moyan-backend
+    restart: unless-stopped
+
+  moyan-admin:
+    image: ghcr.io/rust-infra/0x81-website-moyan-admin:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "5001:5001"
+    depends_on:
+      - moyan-backend
+    restart: unless-stopped
+
+  rehearse-backend:
+    image: ghcr.io/rust-infra/0x81-website-rehearse-backend:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "4324:4324"
+    environment:
+      - PORT=4324
+      - DATABASE_URL=${REHEARSE_DATABASE_URL:-sqlite:/data/rehearse.db}
+      - JWT_SECRET=${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      - ADMIN_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
+      - ALLOWED_ORIGINS=${REHEARSE_ALLOWED_ORIGINS:-http://localhost:5000,http://localhost:5001,https://moyan.0x81.uk,https://admin-moyan.0x81.uk,https://admin.moyan.0x81.uk,https://rehearse.0x81.uk}
+      - REHEARSE_LLM_BASE_URL=${REHEARSE_LLM_BASE_URL:-}
+      - REHEARSE_LLM_API_KEY=${REHEARSE_LLM_API_KEY:-}
+      - REHEARSE_LLM_MODEL=${REHEARSE_LLM_MODEL:-}
+      - DIGITAL_HUMAN_URL=${DIGITAL_HUMAN_URL:-}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    volumes:
+      - rehearse-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/rehearse", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  rehearse-web:
+    image: ghcr.io/rust-infra/0x81-website-rehearse-web:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "5002:4324"
+    depends_on:
+      - rehearse-backend
+      - moyan-backend
+    restart: unless-stopped
+
+  website-rs:
+    image: ghcr.io/rust-infra/0x81-website-website-rs:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - RUST_LOG=info
+      - PROXY_UPSTREAM_HOST_TACT=website
+      - PROXY_UPSTREAM_HOST_INDEX=0xindex
+      - PROXY_UPSTREAM_HOST_CRAB=crab-web
+      - PROXY_UPSTREAM_HOST_MOYAN=moyan-web
+      - PROXY_UPSTREAM_HOST_MOYAN_ADMIN=moyan-admin
+      - PROXY_UPSTREAM_AUTH=moyan-backend
+      - PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web
+      - TLS_CERT_PATH=/certs/origin.pem
+      - TLS_KEY_PATH=/certs/origin-key.pem
+    volumes:
+      # 证书是纯手工部署件，不进 git / 镜像；只挂这一个（不再挂 ./bin）。
+      - ./certs:/certs:ro,Z
+    depends_on:
+      - website
+      - 0xindex
+      - crab-web
+      - moyan-web
+      - moyan-admin
+      - rehearse-web
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  rehearse-data:
