@@ -22,8 +22,11 @@
 # 全部存在于 GHCR（docker-compose.prod.yml 统一用同一个 IMAGE_TAG，pull 会校验）。
 #
 # 镜像命名：ghcr.io/rust-infra/0x81-website-<service>:<tag>
+# 镜像内写入 OCI labels：org.opencontainers.image.revision=<完整 commit>、
+# org.opencontainers.image.created=<UTC 构建时间>、org.opencontainers.image.source=<仓库地址>、
+# org.opencontainers.image.version=<tag>（CI 由 docker/metadata-action 写入同一组标准字段）。
 # 可用环境变量覆盖：IMAGE_PREFIX / IMAGE_TAG / PLATFORM / NODE_IMAGE / CADDY_IMAGE /
-# RUST_IMAGE / DEBIAN_IMAGE / MOYAN_DEBIAN_IMAGE / GOPROXY / API_URL / AUTH_URL。
+# RUST_IMAGE / DEBIAN_IMAGE / MOYAN_DEBIAN_IMAGE / GOPROXY / API_URL / AUTH_URL / SOURCE_URL。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -110,6 +113,10 @@ if [ -n "$dirty" ]; then
     printf '%s\n' "$dirty" >&2
     exit 1
 fi
+
+# 同一次发布的所有镜像共用一个构建时间；写进 OCI label，不参与 tag。
+created=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+source_url=${SOURCE_URL:-https://github.com/rust-infra/0x81-website}
 
 if [ "$dry_run" != 1 ]; then
     command -v docker >/dev/null 2>&1 || { echo "缺少 docker" >&2; exit 1; }
@@ -198,6 +205,10 @@ build_one() {
         --file "$context/$dockerfile"
         --tag "$image"
         --push
+        --label "org.opencontainers.image.revision=$head"
+        --label "org.opencontainers.image.created=$created"
+        --label "org.opencontainers.image.source=$source_url"
+        --label "org.opencontainers.image.version=$tag"
         "${args[@]}"
         "$context"
     )
@@ -215,6 +226,8 @@ build_one() {
 if [ "$dry_run" != 1 ]; then
     echo "提示：推送前需已执行 docker login ghcr.io（write:packages 权限）。"
 fi
+echo "commit: ${head}"
+echo "created: ${created}"
 
 for svc in $services; do
     build_one "$svc"

@@ -140,6 +140,9 @@ jobs:
           platforms: linux/amd64
           push: ${{ steps.publish.outputs.enabled == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
+          # metadata-action 默认生成的 OCI labels 已包含 revision=<commit>、
+          # created=<UTC 构建时间>、source/url/version；与 scripts/release-images.sh
+          # 手动写入的 revision/created/source/version 对齐（镜像内可查来源与构建时间）。
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             NODE_IMAGE=node:20-alpine
