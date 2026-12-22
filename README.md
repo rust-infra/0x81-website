@@ -188,6 +188,20 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
   `crab-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`rehearse-backend`、`rehearse-web`、`website-rs`）。
 - 每次构建推不可变 tag **`sha-<完整 commit>`**；推 `v*` tag 时再推一个同名 tag（如 `v0.2.0`）。
   不生成 `latest`，部署只用不可变 tag。
+- 每个镜像写入标准 OCI labels，用来回答「这是哪份代码、什么时候打的」：
+  `org.opencontainers.image.revision`（完整 commit）、`org.opencontainers.image.created`
+  （UTC 构建时间）、`org.opencontainers.image.source`（仓库地址）、
+  `org.opencontainers.image.version`（镜像 tag）。GitHub Actions 由 `docker/metadata-action`
+  生成；本地 `release-images.sh` 用 `--label` 写入同一组键。
+  查看方式：
+
+  ```bash
+  docker image inspect ghcr.io/rust-infra/0x81-website-website-rs:v0.2.1 \
+    --format '{{json .Config.Labels}}'
+  # 运行中的容器直接继承镜像 labels：
+  docker inspect "$(docker compose -f docker-compose.prod.yml ps -q website-rs)" \
+    --format '{{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.opencontainers.image.created"}}'
+  ```
 - 平台固定 `linux/amd64`。`website-rs/Dockerfile` 的 builder 只编 `x86_64-unknown-linux-musl`；
   服务器若为 arm64，必须先把该 Dockerfile 改成对应 target，并同步 `docker-build.yml` 与
   `scripts/release-images.sh` 的平台设置。
