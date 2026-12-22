@@ -1,20 +1,42 @@
-name: Build Docker Images
+name: Build and Push Docker Images
 
-# 只验证镜像能否构建（push: false, load: false），不发布任何产物。
-# 二进制的发布在 release-rust-binaries.yml，部署在服务器上用 scripts/fetch-rust.sh。
+# 镜像发布策略：
+#   - push main/develop：只验证所有镜像能构建（不登录、不推送），保持原有门禁；
+#   - push v* tag：构建并推送到私有 GHCR（tag + sha-<full commit>）；
+#   - workflow_dispatch：默认只验证；勾选 push_images 才推送。
+#
+# 生产 VPS 只拉 GHCR 镜像（docker-compose.prod.yml），不在服务器上构建。
+# Rust 编译重/私有仓库分钟数紧时，用 scripts/release-images.sh 在本地强机构建并推同一套 tag；
+# 两种方式共享镜像命名与 tag 规则。
 on:
   push:
     branches: [main, develop]
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      push_images:
+        description: "Build and push images to private GHCR"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+# 分支/手动验证的新提交会取消旧验证；tag 发布不取消，避免只推了一半的镜像。
+concurrency:
+  group: docker-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   build:
     name: Build ${{ matrix.service.name }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # debian_image 是给 Rust 服务的 runtime 段用的（前端服务不消费它，写同一个
+        # debian_image 是给 Rust 服务的 runtime 段用的（前端/Go 服务不消费它，写同一个
         # 值只为让表达式保持单值）。它必须与各 Dockerfile 里二进制对 glibc 的要求匹配：
         #   - moyan-backend：rust:latest 编出的二进制要求 GLIBC_2.39，而 bookworm 只有
         #     2.36 —— 镜像能构建成功，但一启动就 "GLIBC_2.39 not found"。所以这里必须
@@ -42,6 +64,9 @@ jobs:
             # build step 通过下面的 matrix.service.dockerfile 传入。
             dockerfile: Dockerfile.web
             debian_image: debian:bookworm-slim
+          - name: rehearse-backend
+            context: ./rehearse-backend
+            debian_image: debian:bookworm-slim
           - name: moyan-backend
             context: ./moyan-backend
             debian_image: debian:trixie-slim
@@ -53,10 +78,56 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Compute image name
+        id: image
+        shell: bash
+        env:
+          SERVICE_NAME: ${{ matrix.service.name }}
+        run: |
+          # GHCR 的仓库路径必须小写；owner 大小写跟随 GitHub 展示，这里显式转小写。
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "name=ghcr.io/${owner}/0x81-website-${SERVICE_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Decide publish mode
+        id: publish
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          INPUT_PUSH: ${{ inputs.push_images }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_PUSH" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build image
+      - name: Log in to GHCR
+        if: steps.publish.outputs.enabled == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          # 只用不可变 tag：sha-<完整 commit>；打 v* tag 时再追加同名 tag。
+          # 不生成 latest（flavor: latest=false），避免生产误用浮动版本。
+          flavor: latest=false
+          tags: |
+            type=sha,format=long
+            type=ref,event=tag
+
+      - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.service.context }}
@@ -64,12 +135,16 @@ jobs:
           # 仓库根找 Dockerfile 并报 "open Dockerfile: no such file or directory"。
           # 未填 dockerfile 的服务沿用默认名，rehearse-web 用 Dockerfile.web。
           file: ${{ matrix.service.context }}/${{ matrix.service.dockerfile || 'Dockerfile' }}
-          push: false
-          load: false
+          # 与生产服务器架构一致：目前固定 linux/amd64。website-rs 的 Dockerfile 也
+          # 只编 x86_64-musl；要支持 arm64，先改 Dockerfile，再同步这里与本地脚本。
+          platforms: linux/amd64
+          push: ${{ steps.publish.outputs.enabled == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             NODE_IMAGE=node:20-alpine
             CADDY_IMAGE=caddy:2-alpine
             RUST_IMAGE=rust:latest
             DEBIAN_IMAGE=${{ matrix.service.debian_image }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.service.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}

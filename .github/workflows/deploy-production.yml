@@ -1,0 +1,125 @@
+name: Deploy Production
+
+# 手动把指定 GHCR tag 部署到生产 VPS：
+#   1) 从当前 workflow 所在 ref 取 docker-compose.prod.yml 与部署脚本，scp 到 VPS 部署目录；
+#      （VPS 不需要 git 凭据：私有仓库也能部署，不 git pull）
+#   2) SSH 到 VPS 执行 scripts/deploy-images.sh <image_tag>：pull → up -d --wait → TLS 自检，
+#      失败自动回滚；部署记录在 VPS 的 .deploy/{current,previous}。
+#
+# 前提：
+#   - 对应 tag 的镜像已由 docker-build.yml（v* tag）或本地 scripts/release-images.sh 推送到
+#     私有 GHCR；
+#   - 仓库 Secrets：
+#       PROD_HOST        服务器 IP / 主机名
+#       PROD_USER        SSH 用户（能运行 docker、能写 PROD_DIR）
+#       PROD_DIR         部署目录（绝对路径，如 /root/Projects/0x81-website）
+#       PROD_SSH_KEY     SSH 私钥（PEM）
+#       PROD_KNOWN_HOSTS 目标主机 known_hosts 行（ssh-keyscan -H <host> 的输出）
+#       PROD_PORT        可选，SSH 端口，默认 22
+#   - VPS 已有同目录 .env 与 certs/，且当前用户已 docker login ghcr.io（read:packages）。
+#   - GitHub Free 私有仓库没有 Environments 保护规则；workflow_dispatch 只对写权限成员开放，
+#     生产发布靠手动触发 + tag/commit 记录来约束。
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "GHCR image tag（如 sha-<40位 commit> 或 v0.2.0）"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout deployment files
+        uses: actions/checkout@v4
+
+      - name: Validate inputs and secrets
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          PROD_DIR: ${{ secrets.PROD_DIR }}
+          PROD_PORT: ${{ secrets.PROD_PORT }}
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_KNOWN_HOSTS: ${{ secrets.PROD_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          case "$IMAGE_TAG" in
+            ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*)
+              echo "非法 image_tag：$IMAGE_TAG" >&2
+              exit 2
+              ;;
+          esac
+          for name in PROD_HOST PROD_USER PROD_DIR PROD_SSH_KEY PROD_KNOWN_HOSTS; do
+            if [ -z "${!name:-}" ]; then
+              echo "缺少 repository secret: $name" >&2
+              exit 1
+            fi
+          done
+          if [ -n "${PROD_PORT:-}" ] && ! [[ "$PROD_PORT" =~ ^[0-9]+$ ]]; then
+            echo "PROD_PORT 必须是数字（可留空，默认 22）" >&2
+            exit 1
+          fi
+          case "$PROD_DIR" in
+            /*) ;;
+            *) echo "PROD_DIR 必须是绝对路径" >&2; exit 1 ;;
+          esac
+          case "$PROD_DIR" in
+            *[!A-Za-z0-9._/-]*) echo "PROD_DIR 含不安全字符" >&2; exit 1 ;;
+          esac
+          case "$PROD_USER" in
+            *[!A-Za-z0-9._-]*) echo "PROD_USER 含不安全字符" >&2; exit 1 ;;
+          esac
+          case "$PROD_HOST" in
+            *[!A-Za-z0-9._:-]*) echo "PROD_HOST 含不安全字符" >&2; exit 1 ;;
+          esac
+
+      - name: Configure SSH
+        env:
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_KNOWN_HOSTS: ${{ secrets.PROD_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$PROD_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$PROD_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Sync deploy files and deploy
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_PORT: ${{ secrets.PROD_PORT }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          PROD_DIR: ${{ secrets.PROD_DIR }}
+        run: |
+          set -euo pipefail
+          port="${PROD_PORT:-22}"
+          target="$PROD_USER@$PROD_HOST"
+          ssh_opts=(
+            -i "$HOME/.ssh/id_ed25519"
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
+          )
+
+          # 只同步生产 compose 与部署脚本；.env / certs/ 始终留在服务器上手工维护。
+          ssh -p "$port" "${ssh_opts[@]}" "$target" "mkdir -p '$PROD_DIR/scripts'"
+          scp -P "$port" "${ssh_opts[@]}" \
+            docker-compose.prod.yml "$target:$PROD_DIR/docker-compose.prod.yml"
+          scp -P "$port" "${ssh_opts[@]}" \
+            scripts/deploy-images.sh scripts/rollback-images.sh scripts/check-tls.sh \
+            "$target:$PROD_DIR/scripts/"
+
+          ssh -p "$port" "${ssh_opts[@]}" "$target" \
+            "chmod +x '$PROD_DIR/scripts/deploy-images.sh' '$PROD_DIR/scripts/rollback-images.sh' '$PROD_DIR/scripts/check-tls.sh' && cd '$PROD_DIR' && ./scripts/deploy-images.sh '$IMAGE_TAG'"

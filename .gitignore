@@ -32,6 +32,9 @@ __pycache__/
 # 本地开发运行态（moyan-dev.sh 的日志/PID）
 .dev/
 
+# GHCR 生产部署状态（scripts/deploy-images.sh 写入 current/previous；服务器本地态）
+.deploy/
+
 # SQLite 后端（§7.3.5）的运行态文件。库文件默认落在 rehearse-backend/data/
 # （已被上面的 `data` 覆盖），但 WAL 的 sidecar 可能在别处——它们**绝不能提交**：
 # 提交了 -wal 却漏了 -shm（或反之）会让别人 checkout 出一个损坏的库。
