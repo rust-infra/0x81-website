@@ -246,11 +246,8 @@ scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
 - 业务层面回滚：`scripts/rollback-images.sh`（默认回到 `.deploy/previous`，也可显式指定 tag；
   回滚成功后 previous 变成回滚前的版本，可来回切）。
 - 本地/特殊场景要跳过 TLS 自检：`SKIP_TLS_CHECK=1 scripts/deploy-images.sh <tag>`。
-- 新库首次部署仍要手动跑迁移（`rehearse-backend` 的迁移不在启动路径上）：
-
-  ```bash
-  IMAGE_TAG=<tag> docker compose -f docker-compose.prod.yml run --rm --entrypoint /migrate rehearse-backend up
-  ```
+- `rehearse-backend` 启动时会自动应用尚未执行的迁移（迁移失败会直接退出，避免旧 schema 接流量）；
+  新库第一次启动后看容器日志与 `/health` 即可。旧的 `/migrate` 二进制仍保留在镜像里，作为排障/后备入口。
 
 - 从旧的本地构建部署切换过来：`docker-compose.prod.yml` 与 `docker-compose.yml` 服务名相同
   （Compose 项目名同为目录名），`up -d --remove-orphans` 会替换同名容器；`rehearse-data` 卷、
