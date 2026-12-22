@@ -398,7 +398,7 @@ workflow 的 matrix。
                      ├ /certs           ← ./certs
                      └ healthcheck GET /health
 
-   moyan-backend   :4323      0x81/moyan-backend-runtime:local（另加 ffmpeg python3 yt-dlp libsqlite3-0）
+   moyan-backend   :4323      0x81/moyan-backend-runtime:local（另加静态 ffmpeg/ffprobe、yt-dlp 独立二进制、libsqlite3-0）
                      ├ /app/moyan-backend ← bin/moyan-backend
                      ├ /data              ← ${MOYAN_DATA_DIR:-./moyan-backend/data}（SQLite）
                      │                       dev 默认在仓库里；生产在 .env 里指向数据盘

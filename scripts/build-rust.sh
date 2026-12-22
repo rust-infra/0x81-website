@@ -102,7 +102,7 @@ cat <<'EOF'
   3) 走 CI：commit + 打 tag（v*）→ workflow 编译并发布 release 资产 → 服务器
      scripts/fetch-rust.sh <tag> && docker compose up -d
 
-服务端不跑 cargo，只构建 runtime 层（apt/pip，首次一两分钟，之后走缓存）。
+服务端不跑 cargo，只构建 runtime 层（apt + 下载静态 ffmpeg/yt-dlp，首次一两分钟，之后走缓存）。
 若改动过 Dockerfile 的依赖列表，服务器上需要加 --build 重建 runtime 层。
 回滚：scripts/fetch-rust.sh <旧 tag> 然后 docker compose up -d。
 注意：runtime 层与二进制架构必须一致；服务器是 arm64 时用

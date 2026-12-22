@@ -20,7 +20,8 @@ services:
   moyan-backend:
     # 服务器不编译：二进制由 CI（release workflow，打 tag 触发）编好并以 release
     # 资产发布，服务器用 scripts/fetch-rust.sh <tag> 拉到 ./bin/；这里只用
-    # Dockerfile 的 runtime stage（仅运行时依赖：ffmpeg/python3/yt-dlp），
+    # Dockerfile 的 runtime stage（仅运行时依赖：静态 ffmpeg/ffprobe、
+    # yt-dlp 独立二进制、libsqlite3-0），
     # 再把它挂载进容器。
     image: 0x81/moyan-backend-runtime:local
     # 这个镜像只含运行时依赖，是 compose 在本机构建出来的产物，**不存在于任何 registry**：
