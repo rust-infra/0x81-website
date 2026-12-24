@@ -1,0 +1,313 @@
+---
+export interface Props {
+  t: Record<string, any>;
+  currentLang: string;
+}
+
+const { t, currentLang } = Astro.props;
+const isZh = currentLang === "zh";
+const otherHref = isZh ? "/" : "/zh";
+const otherLang = isZh ? "en" : "zh-CN";
+const indexHref = isZh ? "https://0x81.uk/zh" : "https://0x81.uk/";
+
+const links = [
+  { href: "#terminal", label: t.nav.tui },
+  { href: "#acp", label: t.nav.acp },
+  { href: "#capabilities", label: t.nav.features },
+  { href: "#desktop", label: t.nav.desktop },
+  { href: "#install", label: t.nav.install },
+];
+---
+
+<header class="site-header" data-site-header>
+  <div class="container nav-inner">
+    <div class="brand-group">
+      <a class="parent-link" href={indexHref}>{t.footer.parent}</a>
+      <span class="brand-sep" aria-hidden="true">/</span>
+      <a class="brand" href={isZh ? "/zh" : "/"} aria-label={t.nav.homeAria}>
+        <img src="/app-icon.png" width="26" height="26" alt="" />
+        <span class="brand-name">tact</span>
+      </a>
+    </div>
+
+    <nav class="nav-links" aria-label="Primary">
+      {links.map((link) => <a href={link.href}>{link.label}</a>)}
+      <a
+        class="nav-github"
+        href="https://github.com/rust-infra/tact"
+        target="_blank"
+        rel="noopener"
+      >
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 5.74 0c2.18-1.49 3.14-1.18 3.14-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"></path>
+        </svg>
+        <span>{t.nav.github}</span>
+      </a>
+      <a class="lang-switch" href={otherHref} hreflang={otherLang} aria-label={t.nav.switchLangAria}>
+        {t.nav.switchLang}
+      </a>
+    </nav>
+
+    <button
+      class="menu-btn"
+      type="button"
+      aria-label={t.nav.menu}
+      aria-expanded="false"
+      aria-controls="mobile-menu"
+      data-menu-button
+    >
+      <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"></path>
+      </svg>
+      <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18"></path>
+      </svg>
+    </button>
+  </div>
+
+  <div class="mobile-panel" id="mobile-menu" data-mobile-panel hidden>
+    <nav class="mobile-links" aria-label="Mobile">
+      {links.map((link) => <a href={link.href}>{link.label}</a>)}
+      <a href="https://github.com/rust-infra/tact" target="_blank" rel="noopener">
+        {t.nav.github} <span aria-hidden="true">↗</span>
+      </a>
+      <a href={otherHref} hreflang={otherLang}>{t.nav.switchLang}</a>
+    </nav>
+  </div>
+</header>
+
+<script>
+  const header = document.querySelector<HTMLElement>("[data-site-header]");
+  const menuButton = document.querySelector<HTMLButtonElement>("[data-menu-button]");
+  const panel = document.querySelector<HTMLElement>("[data-mobile-panel]");
+
+  if (header && menuButton && panel) {
+    const setOpen = (open: boolean) => {
+      menuButton.setAttribute("aria-expanded", String(open));
+      panel.hidden = !open;
+      header.classList.toggle("menu-open", open);
+    };
+
+    menuButton.addEventListener("click", () => {
+      setOpen(menuButton.getAttribute("aria-expanded") !== "true");
+    });
+
+    panel.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => setOpen(false));
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") setOpen(false);
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!header.contains(event.target as Node)) setOpen(false);
+    });
+
+    window.addEventListener("resize", () => {
+      if (window.innerWidth > 900) setOpen(false);
+    });
+
+    const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+</script>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    border-bottom: 1px solid transparent;
+    transition:
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      backdrop-filter 0.25s ease;
+  }
+
+  .site-header.is-scrolled,
+  .site-header.menu-open {
+    background: rgba(246, 244, 238, 0.86);
+    border-bottom-color: var(--line);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    backdrop-filter: blur(18px) saturate(1.25);
+  }
+
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    height: 68px;
+  }
+
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .parent-link {
+    font-size: 0.78rem;
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .parent-link:hover {
+    color: var(--blue-deep);
+  }
+
+  .brand-sep {
+    color: var(--muted-2);
+    font-size: 0.78rem;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+  }
+
+  .brand:hover {
+    color: var(--ink);
+  }
+
+  .brand img {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    box-shadow: 0 3px 10px rgba(0, 86, 199, 0.22);
+  }
+
+  .brand-name {
+    font-size: 1.12rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    font-size: 0.88rem;
+    color: var(--ink-2);
+  }
+
+  .nav-links a {
+    color: inherit;
+  }
+
+  .nav-links a:hover {
+    color: var(--blue-deep);
+  }
+
+  .nav-github {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+  }
+
+  .nav-github svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .lang-switch {
+    padding-left: 22px;
+    border-left: 1px solid var(--line-strong);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.04em;
+  }
+
+  .menu-btn {
+    display: none;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.45);
+    cursor: pointer;
+    color: var(--ink);
+  }
+
+  .menu-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .menu-btn .icon-close {
+    display: none;
+  }
+
+  .menu-btn[aria-expanded="true"] .icon-open {
+    display: none;
+  }
+
+  .menu-btn[aria-expanded="true"] .icon-close {
+    display: block;
+  }
+
+  .mobile-panel {
+    display: none;
+    border-top: 1px solid var(--line);
+    background: rgba(246, 244, 238, 0.97);
+    padding: 8px 16px 18px;
+  }
+
+  .mobile-panel[hidden] {
+    display: none;
+  }
+
+  .mobile-links {
+    display: grid;
+  }
+
+  .mobile-links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 4px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 0.98rem;
+    font-weight: 600;
+  }
+
+  .mobile-links a:last-child {
+    border-bottom: 0;
+    color: var(--blue-deep);
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 400;
+  }
+
+  @media (max-width: 900px) {
+    .nav-links {
+      display: none;
+    }
+
+    .menu-btn {
+      display: inline-flex;
+    }
+
+    .mobile-panel {
+      display: block;
+    }
+  }
+
+  @media (max-width: 420px) {
+    .parent-link,
+    .brand-sep {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,350 @@
+---
+import DesktopMock from "./DesktopMock.astro";
+
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const d = t.desktop;
+---
+
+<section class="desktop" id="desktop">
+  <div class="desktop-grid" aria-hidden="true"></div>
+  <div class="desktop-glow" aria-hidden="true"></div>
+
+  <div class="container">
+    <div class="desktop-head reveal">
+      <div class="desktop-head-copy">
+        <p class="eyebrow eyebrow--light">{d.eyebrow}</p>
+        <h2 class="section-title">{d.title}</h2>
+        <p class="section-desc">{d.desc}</p>
+      </div>
+
+      <div class="theme-toggle">
+        <span class="theme-label">{d.themeLabel}</span>
+        <div class="theme-buttons" role="group" aria-label={t.a11y.themeToggle}>
+          <button
+            type="button"
+            class="theme-btn is-active"
+            data-desktop-theme="light"
+            aria-pressed="true"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"></path>
+            </svg>
+            {d.light}
+          </button>
+          <button
+            type="button"
+            class="theme-btn"
+            data-desktop-theme="dark"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <path d="M20 15.1A8.5 8.5 0 0 1 8.9 4a8.5 8.5 0 1 0 11.1 11.1Z"></path>
+            </svg>
+            {d.dark}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="desktop-frame reveal">
+      <div class="desktop-window">
+        <DesktopMock {t} compact={false} theme="light" />
+      </div>
+    </div>
+
+    <div class="desktop-points">
+      {
+        d.points.map((point, i) => (
+          <article class="desktop-point reveal" style={`--reveal-delay: ${(i % 3) * 70}ms`}>
+            <span class="point-num">0{i + 1}</span>
+            <h3>{point.title}</h3>
+            <p>{point.desc}</p>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  const section = document.querySelector<HTMLElement>("#desktop");
+  if (section) {
+    const mock = section.querySelector<HTMLElement>("[data-desktop-mock]");
+    const themeButtons = Array.from(section.querySelectorAll<HTMLButtonElement>("[data-desktop-theme]"));
+
+    themeButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const theme = button.dataset.desktopTheme;
+        if (!mock || !theme) return;
+        mock.dataset.theme = theme;
+        themeButtons.forEach((btn) => {
+          const active = btn === button;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+      });
+    });
+
+    const tabs = Array.from(section.querySelectorAll<HTMLButtonElement>("[data-inspector-tab]"));
+    const panels = Array.from(section.querySelectorAll<HTMLElement>("[data-inspector-panel]"));
+
+    const activateTab = (id: string, focus = false) => {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.inspectorTab === id;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        if (active && focus) tab.focus();
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.inspectorPanel !== id;
+      });
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.tabIndex = index === 0 ? 0 : -1;
+      tab.addEventListener("click", () => activateTab(tab.dataset.inspectorTab ?? "run"));
+
+      tab.addEventListener("keydown", (event) => {
+        let next: number | null = null;
+        if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+        if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (next === null) return;
+        event.preventDefault();
+        activateTab(tabs[next].dataset.inspectorTab ?? "run", true);
+      });
+    });
+  }
+</script>
+
+<style>
+  .desktop {
+    overflow: hidden;
+    background: #090b0f;
+    color: #f5f7fb;
+  }
+
+  .desktop-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 28%, #000 10%, transparent 82%);
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 28%, #000 10%, transparent 82%);
+    pointer-events: none;
+  }
+
+  .desktop-glow {
+    position: absolute;
+    top: -220px;
+    right: -120px;
+    width: 840px;
+    height: 640px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0, 122, 255, 0.28), transparent 72%);
+    filter: blur(30px);
+    pointer-events: none;
+  }
+
+  .desktop .container {
+    position: relative;
+    z-index: 1;
+  }
+
+  .desktop-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 40px;
+    margin-bottom: 40px;
+  }
+
+  .desktop-head-copy {
+    max-width: 660px;
+  }
+
+  .eyebrow--light {
+    color: #7cc4ff;
+  }
+
+  .desktop .section-title {
+    margin-top: 18px;
+    color: #f5f7fb;
+    max-width: 15ch;
+  }
+
+  .desktop .section-desc {
+    color: #9aa4b4;
+  }
+
+  .theme-toggle {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    flex: none;
+  }
+
+  .theme-label {
+    font-family: var(--font-mono);
+    font-size: 0.63rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #788396;
+  }
+
+  .theme-buttons {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.055);
+  }
+
+  .theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 7px;
+    color: #9aa5b6;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease;
+  }
+
+  .theme-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .theme-btn:hover {
+    color: #fff;
+  }
+
+  .theme-btn.is-active {
+    background: #f6f8fb;
+    color: #11141a;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
+  }
+
+  .desktop-frame {
+    position: relative;
+    padding: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.035);
+    box-shadow:
+      0 50px 120px rgba(0, 0, 0, 0.56),
+      0 0 0 1px rgba(0, 0, 0, 0.55);
+  }
+
+  .desktop-frame::before {
+    content: "";
+    position: absolute;
+    inset: -18% 8% -24% 8%;
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0, 122, 255, 0.28), transparent 72%);
+    filter: blur(38px);
+    pointer-events: none;
+  }
+
+  .desktop-window {
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    background: #f5f5f7;
+  }
+
+  .desktop-window :global(.dm) {
+    border-radius: 0;
+  }
+
+  .desktop-points {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 30px 34px;
+    margin-top: 54px;
+  }
+
+  .desktop-point {
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    transition: border-color 0.2s ease;
+  }
+
+  .desktop-point:hover {
+    border-top-color: rgba(124, 196, 255, 0.55);
+  }
+
+  .point-num {
+    display: block;
+    margin-bottom: 9px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.06em;
+    color: #7cc4ff;
+  }
+
+  .desktop-point h3 {
+    margin-bottom: 7px;
+    color: #f3f6fa;
+    font-size: 1rem;
+    letter-spacing: -0.022em;
+  }
+
+  .desktop-point p {
+    color: #939dad;
+    font-size: 0.85rem;
+    line-height: 1.62;
+  }
+
+  @media (max-width: 980px) {
+    .desktop-head {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 24px;
+    }
+
+    .theme-toggle {
+      align-items: flex-start;
+    }
+
+    .desktop-points {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 640px) {
+    .desktop-frame {
+      margin-inline: -6px;
+      padding: 5px;
+      border-radius: 16px;
+    }
+
+    .desktop-window {
+      border-radius: 11px;
+    }
+
+    .desktop-points {
+      grid-template-columns: 1fr;
+      gap: 22px;
+      margin-top: 38px;
+    }
+  }
+</style>

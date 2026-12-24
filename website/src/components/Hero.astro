@@ -1,5 +1,5 @@
 ---
-// Hero.astro — Top hero section with tagline and CTA
+import HeroConsole from "./HeroConsole.astro";
 
 export interface Props {
   t: Record<string, any>;
@@ -8,97 +8,364 @@ export interface Props {
 const { t } = Astro.props;
 ---
 
-<section id="hero">
-  <div class="container">
-    <div class="hero-inner">
-      <h1 class="hero-tagline">
-        {t.hero.tagline}
-        <span class="cursor-blink"></span>
-      </h1>
-      <p class="hero-subtitle">{t.hero.subtitle}</p>
+<section class="hero" id="top">
+  <div class="hero-grid" aria-hidden="true"></div>
 
-      <div class="hero-actions">
-        <div
-          class="code-block hero-install"
-          data-lang="bash"
-          data-cmd-unix={t.install.step1.cmd_unix}
-          data-cmd-windows={t.install.step1.cmd_windows}
-        >
-          <code id="hero-cmd">{t.install.step1.cmd_unix}</code>
-          <button class="btn btn-copy copy-btn" data-copy="hero-cmd">
-            <span class="copy-text">{t.hero.cta_install}</span>
+  <div class="container hero-layout">
+    <div class="hero-copy">
+      <p class="eyebrow hero-eyebrow">
+        <span class="pulse" aria-hidden="true"></span>
+        {t.hero.eyebrow}
+      </p>
+
+      <h1>
+        <span>{t.hero.title1}</span>
+        <span class="title-accent">{t.hero.title2}</span>
+      </h1>
+
+      <p class="hero-sub">{t.hero.subtitle}</p>
+
+      <div
+        class="cmd-shell"
+        data-install-shell
+        data-cmd-unix={t.hero.installUnix}
+        data-cmd-windows={t.hero.installWindows}
+        data-label-unix={t.hero.installLabelUnix}
+        data-label-windows={t.hero.installLabelWindows}
+      >
+        <div class="cmd-head">
+          <span class="cmd-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="cmd-os" data-install-label>{t.hero.installLabelUnix}</span>
+        </div>
+        <div class="cmd-row">
+          <span class="cmd-prompt" aria-hidden="true">$</span>
+          <code id="hero-install-cmd">{t.hero.installUnix}</code>
+          <button
+            type="button"
+            class="copy-btn"
+            data-copy="hero-install-cmd"
+            data-copied={t.hero.copied}
+            aria-label={t.hero.copy}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="8" y="8" width="11" height="11" rx="2"></rect>
+              <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
+            </svg>
+            <span class="copy-label">{t.hero.copy}</span>
           </button>
         </div>
+      </div>
 
-        <a href="https://github.com/rust-infra/tact" target="_blank" rel="noopener" class="btn btn-primary">
-          {t.hero.cta_github} ↗
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">
+          {t.nav.install}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 5v14M6 13l6 6 6-6"></path>
+          </svg>
+        </a>
+        <a
+          class="btn btn-outline"
+          href="https://github.com/rust-infra/tact"
+          target="_blank"
+          rel="noopener"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 5.74 0c2.18-1.49 3.14-1.18 3.14-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"></path>
+          </svg>
+          {t.hero.github}
         </a>
       </div>
 
-      <p class="hero-meta">
-        ~15 MB · Rust · MIT · 40+ tools · MCP-native
-      </p>
+      <ul class="hero-meta">
+        {t.hero.meta.map((item) => <li>{item}</li>)}
+      </ul>
+    </div>
+
+    <div class="hero-stage">
+      <HeroConsole {t} />
     </div>
   </div>
 </section>
 
-<style>
-  #hero {
-    padding: 5rem 0 3rem;
-    text-align: center;
-  }
-  .hero-inner {
-    max-width: 720px;
-    margin: 0 auto;
-  }
-  .hero-tagline {
-    font-size: 2.25rem;
-    font-weight: 600;
-    line-height: 1.2;
-    margin-bottom: 1rem;
-  }
-  .hero-subtitle {
-    font-size: 1rem;
-    opacity: 0.75;
-    margin-bottom: 2rem;
-  }
-  .hero-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-  }
-  .hero-install {
-    width: 100%;
-    max-width: 640px;
-    text-align: left;
-  }
-  .hero-meta {
-    margin-top: 2rem;
-    font-size: 0.75rem;
-    color: var(--border);
-  }
-  .btn-primary {
-    font-size: 1rem;
-    padding: 0.75rem 2rem;
-  }
-
-  @media (max-width: 600px) {
-    #hero { padding: 3rem 0 2rem; }
-    .hero-tagline { font-size: 1.6rem; }
-  }
-</style>
-
 <script>
-  const block = document.querySelector(".hero-install");
-  const code = document.getElementById("hero-cmd");
-  if (block instanceof HTMLElement && code) {
-    const platform = navigator.userAgentData?.platform ?? navigator.platform ?? navigator.userAgent;
+  const shell = document.querySelector<HTMLElement>("[data-install-shell]");
+  if (shell) {
+    const code = document.getElementById("hero-install-cmd");
+    const label = shell.querySelector<HTMLElement>("[data-install-label]");
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const platform = nav.userAgentData?.platform ?? nav.platform ?? nav.userAgent ?? "";
     const isWindows = /Win/i.test(platform);
-    const cmd = block.dataset[isWindows ? "cmdWindows" : "cmdUnix"];
-    if (cmd) {
-      code.textContent = cmd;
-      block.dataset.lang = isWindows ? "powershell" : "bash";
+
+    if (code && isWindows && shell.dataset.cmdWindows) {
+      code.textContent = shell.dataset.cmdWindows;
+    }
+    if (label && isWindows && shell.dataset.labelWindows) {
+      label.textContent = shell.dataset.labelWindows;
     }
   }
 </script>
+
+<style>
+  .hero {
+    padding: 58px 0 96px;
+    overflow: hidden;
+  }
+
+  .hero-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, rgba(14, 16, 20, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(14, 16, 20, 0.055) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(ellipse 78% 80% at 65% 35%, #000 20%, transparent 78%);
+    mask-image: radial-gradient(ellipse 78% 80% at 65% 35%, #000 20%, transparent 78%);
+  }
+
+  .hero-layout {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 48px;
+    align-items: center;
+  }
+
+  .hero-copy {
+    min-width: 0;
+  }
+
+  .hero-eyebrow {
+    margin-bottom: 24px;
+    color: var(--blue-deep);
+  }
+
+  .pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 0 4px var(--blue-wash);
+    animation: hero-pulse 2.6s ease-out infinite;
+  }
+
+  @keyframes hero-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgba(0, 122, 255, 0.35);
+    }
+    70% {
+      box-shadow: 0 0 0 7px rgba(0, 122, 255, 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(0, 122, 255, 0);
+    }
+  }
+
+  h1 {
+    margin-bottom: 24px;
+    font-size: clamp(3.05rem, 5.6vw, 5.05rem);
+    line-height: 0.97;
+    letter-spacing: -0.052em;
+  }
+
+  h1 span {
+    display: block;
+  }
+
+  .title-accent {
+    color: var(--blue-deep);
+  }
+
+  .hero-sub {
+    max-width: 50ch;
+    margin-bottom: 28px;
+    color: var(--ink-2);
+    font-size: 1.04rem;
+    line-height: 1.66;
+  }
+
+  .cmd-shell {
+    max-width: 550px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 12px;
+    background: #0b0e13;
+    box-shadow: 0 18px 48px rgba(11, 14, 19, 0.18);
+  }
+
+  .cmd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .cmd-dots {
+    display: flex;
+    gap: 4px;
+  }
+
+  .cmd-dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .cmd-os {
+    font-family: var(--font-mono);
+    font-size: 8px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #8c96a6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cmd-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 11px 12px;
+  }
+
+  .cmd-prompt {
+    flex: none;
+    color: var(--blue-bright);
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.62;
+    user-select: none;
+  }
+
+  .cmd-row code {
+    flex: 1;
+    min-width: 0;
+    color: #e7edf5;
+    font-size: 0.74rem;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+
+  .cmd-row .copy-btn {
+    margin-top: 1px;
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+  }
+
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin-top: 26px;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+
+  .hero-meta li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+
+  .hero-meta li::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--blue);
+    opacity: 0.55;
+  }
+
+  .hero-stage {
+    position: relative;
+    min-width: 0;
+  }
+
+  .hero-stage::before {
+    content: "";
+    position: absolute;
+    inset: -12% -8% -16% -8%;
+    z-index: 0;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0, 122, 255, 0.2), transparent 72%);
+    filter: blur(26px);
+    pointer-events: none;
+  }
+
+  @media (max-width: 1060px) {
+    .hero {
+      padding: 44px 0 72px;
+    }
+
+    .hero-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 42px;
+    }
+
+    .hero-copy {
+      max-width: 660px;
+    }
+
+    .hero-stage {
+      width: 100%;
+      max-width: 760px;
+    }
+
+    h1 {
+      font-size: clamp(3.4rem, 6.2vw, 4rem);
+    }
+  }
+
+  @media (min-width: 601px) and (max-width: 1060px) {
+    :global(html[lang="zh-CN"]) h1 {
+      font-size: clamp(3.2rem, 6.2vw, 4rem);
+    }
+  }
+
+  @media (max-width: 600px) {
+    .hero {
+      padding: 34px 0 56px;
+    }
+
+    h1 {
+      margin-bottom: 18px;
+      font-size: clamp(2.65rem, 12vw, 3.4rem);
+      letter-spacing: -0.048em;
+    }
+
+    .hero-sub {
+      margin-bottom: 22px;
+      font-size: 0.98rem;
+    }
+
+    .cmd-row {
+      padding: 10px;
+    }
+
+    .cmd-row code {
+      font-size: 0.67rem;
+    }
+
+    .hero-actions .btn {
+      flex: 1 1 auto;
+    }
+
+    .hero-meta {
+      gap: 8px 14px;
+      margin-top: 20px;
+      font-size: 0.73rem;
+    }
+  }
+</style>

@@ -140,12 +140,16 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 ### `website`（tact）
 
-- 琥珀 CRT / TUI 产品落地页，端口 `4321`
-- Astro 静态 + Bun `server.ts`
+- 暖纸底色 + Tact 蓝的产品官网：`/` 英文、`/zh` 中文，端口 `4321`
+- 终端优先叙事：Hero 默认展示 TUI（可切 ACP / Desktop）→ Terminal（TUI 交互 / 无头双模式）→ Acp（T3 Code 客户端视图 / ACP wire log）→ Runtime → Why → Features → Principles → Desktop（后置）→ Install
+- Astro 静态 + Bun `server.ts`；本地字体（IBM Plex Sans / Lilex）、图标与 TUI 截图（`public/tui*.png`）来自 tact 仓库
+- 组件：`Nav` · `Hero`（`HeroConsole`，默认 Terminal）· `Terminal`（TUI 实拍截图 / 功能演示 / 无头三视图、14 套主题与 4 个 TUI 特性）· `Acp`（ACP v2 客户端 / 协议日志、4 个 ACP 特性与构建命令）· `Runtime` · `Why` · `Features` · `Principles` · `Desktop`（`DesktopMock`，可切主题与检查器标签）· `Install` · `Footer`
+- 文案在 `src/i18n/{en,zh}.json`，两侧 key 与数组长度必须保持一致
+- 设计说明：`docs/superpowers/specs/2026-12-24-tact-website-design.md`
 
 ### `crab-web`（CrabBridge）
 
-- 与 tact **同款**琥珀 TUI 视觉与组件结构，端口 `4322`
+- 琥珀 TUI 视觉与组件结构（沿用旧版 tact 站风格），端口 `4322`
 - 产品：[rust-infra/crab-bridge-rs](https://github.com/rust-infra/crab-bridge-rs) — Codex ↔ DeepSeek / Kimi Responses 代理
 - 设计说明：`docs/superpowers/specs/2026-07-14-crab-web-design.md`
 
