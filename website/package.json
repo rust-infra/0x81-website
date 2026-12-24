@@ -2,11 +2,11 @@
   "name": "tact-website",
   "private": true,
   "type": "module",
-  "version": "0.19.0",
+  "version": "2.0.0",
   "scripts": {
-    "dev": "astro dev",
+    "dev": "astro dev --port 4321",
     "build": "astro build",
-    "preview": "astro preview",
+    "preview": "astro preview --port 4321",
     "start": "bun run server.ts"
   },
   "dependencies": {

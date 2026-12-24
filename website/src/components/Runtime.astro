@@ -1,0 +1,517 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const r = t.runtime;
+const dg = r.diagram;
+
+const frontendNodes = [
+  { key: "terminal", ...dg.terminal, glyph: ">_" },
+  { key: "acp", ...dg.acp, glyph: "⇄" },
+  { key: "desktop", ...dg.desktop, glyph: "▣" },
+];
+
+const sideNodes = [
+  { key: "models", ...dg.side.models, glyph: "◇" },
+  { key: "store", ...dg.side.store, glyph: "▤" },
+  { key: "ext", ...dg.side.ext, glyph: "⊞" },
+];
+
+const icons: Record<string, string> = {
+  terminal: ">_",
+  desktop: "▣",
+  acp: "⇄",
+};
+---
+
+<section class="runtime" id="runtime">
+  <div class="container">
+    <div class="section-head section-head--split reveal">
+      <div>
+        <p class="eyebrow">{r.eyebrow}</p>
+        <h2 class="section-title" style="margin-top: 18px">{r.title}</h2>
+      </div>
+      <p class="section-desc">{r.desc}</p>
+    </div>
+
+    <div class="runtime-board reveal">
+      <div class="board-grid" aria-hidden="true"></div>
+
+      <div class="board-inner">
+        <div class="board-label">{dg.frontendsLabel}</div>
+
+        <div class="frontend-row">
+          {
+            frontendNodes.map((node, i) => (
+              <div class="board-node board-node--frontend">
+                <span class="node-index">0{i + 1}</span>
+                <span class="node-glyph" aria-hidden="true">{node.glyph}</span>
+                <div class="node-copy">
+                  <span class="node-name">{node.name}</span>
+                  <span class="node-tag">{node.tag}</span>
+                </div>
+              </div>
+            ))
+          }
+        </div>
+
+        <svg class="connector connector--merge" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M16.7 0 V13 H50 V34 M50 0 V34 M83.3 0 V13 H50" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"></path>
+        </svg>
+
+        <div class="stack">
+          <div class="board-node board-node--layer">
+            <span class="node-bullet" aria-hidden="true"></span>
+            <div class="node-layer-copy">
+              <span class="node-name">{dg.host.name}</span>
+              <span class="node-tag">{dg.host.tag}</span>
+            </div>
+            <span class="node-layer-index">04</span>
+          </div>
+
+          <div class="connector-down" aria-hidden="true"><span></span></div>
+
+          <div class="board-node board-node--layer is-accent">
+            <span class="node-bullet" aria-hidden="true"></span>
+            <div class="node-layer-copy">
+              <span class="node-name">{dg.core.name}</span>
+              <span class="node-tag">{dg.core.tag}</span>
+            </div>
+            <span class="node-layer-index">05</span>
+          </div>
+
+          <div class="connector-down" aria-hidden="true"><span></span></div>
+
+          <div class="board-node board-node--layer">
+            <span class="node-bullet" aria-hidden="true"></span>
+            <div class="node-layer-copy">
+              <span class="node-name">{dg.kernel.name}</span>
+              <span class="node-tag">{dg.kernel.tag}</span>
+            </div>
+            <span class="node-layer-index">06</span>
+          </div>
+        </div>
+
+        <svg class="connector connector--split" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M50 0 V13 H16.7 V30 M50 13 H83.3 V30 M50 13 V30" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"></path>
+        </svg>
+
+        <div class="side-row">
+          {
+            sideNodes.map((node) => (
+              <div class="board-node board-node--side">
+                <span class="node-glyph node-glyph--small" aria-hidden="true">{node.glyph}</span>
+                <span class="node-name">{node.name}</span>
+                <span class="node-tag">{node.tag}</span>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="frontend-cards">
+      {
+        r.frontends.map((card, i) => (
+          <article class="frontend-card reveal" style={`--reveal-delay: ${i * 70}ms`}>
+            <div class="frontend-card-top">
+              <span class="frontend-glyph" aria-hidden="true">{icons[card.id]}</span>
+              <code class="frontend-cmd">{card.cmd}</code>
+            </div>
+            <h3>{card.name}</h3>
+            <p>{card.desc}</p>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .runtime {
+    padding-top: 86px;
+  }
+
+  .runtime-board {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    background:
+      radial-gradient(700px 360px at 50% -8%, rgba(0, 122, 255, 0.22), transparent 66%),
+      #0a0d13;
+    color: #eef3fa;
+    box-shadow: 0 26px 70px rgba(10, 13, 19, 0.2);
+  }
+
+  .board-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 85% at 50% 40%, #000 25%, transparent 90%);
+    mask-image: radial-gradient(ellipse 80% 85% at 50% 40%, #000 25%, transparent 90%);
+    pointer-events: none;
+  }
+
+  .board-inner {
+    position: relative;
+    padding: 30px 32px 28px;
+  }
+
+  .board-label {
+    margin-bottom: 14px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #7f8b9e;
+  }
+
+  .frontend-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .board-node {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 11px;
+    background: rgba(18, 22, 30, 0.88);
+    transition:
+      border-color 0.2s ease,
+      background-color 0.2s ease;
+  }
+
+  .board-node:hover {
+    border-color: rgba(0, 122, 255, 0.55);
+    background: rgba(22, 28, 39, 0.95);
+  }
+
+  .board-node--frontend {
+    padding: 12px;
+  }
+
+  .board-node--frontend::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 12px;
+    width: 28px;
+    height: 2px;
+    background: var(--blue-bright);
+    border-radius: 2px;
+  }
+
+  .node-index {
+    position: absolute;
+    top: 8px;
+    right: 9px;
+    font-family: var(--font-mono);
+    font-size: 8px;
+    color: #5e6a7c;
+  }
+
+  .node-glyph {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: 1px solid rgba(0, 122, 255, 0.28);
+    border-radius: 8px;
+    background: rgba(0, 122, 255, 0.13);
+    color: #7cc4ff;
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .node-glyph--small {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    font-size: 9px;
+  }
+
+  .node-copy,
+  .node-layer-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .node-name {
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+    color: #f2f6fc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .node-tag {
+    font-size: 0.72rem;
+    color: #8d98aa;
+    line-height: 1.35;
+  }
+
+  .connector {
+    display: block;
+    width: 100%;
+    color: rgba(0, 122, 255, 0.55);
+  }
+
+  .connector--merge {
+    height: 34px;
+  }
+
+  .connector--split {
+    height: 30px;
+  }
+
+  .stack {
+    display: grid;
+  }
+
+  .board-node--layer {
+    padding: 13px 15px;
+  }
+
+  .board-node--layer.is-accent {
+    border-color: rgba(0, 122, 255, 0.65);
+    background:
+      linear-gradient(90deg, rgba(0, 122, 255, 0.17), rgba(18, 22, 30, 0.9) 62%);
+    box-shadow: 0 0 0 1px rgba(0, 122, 255, 0.14), 0 12px 34px rgba(0, 122, 255, 0.13);
+  }
+
+  .node-bullet {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue-bright);
+    box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.16);
+  }
+
+  .node-layer-copy {
+    flex: 1;
+    flex-direction: row;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+
+  .node-layer-copy .node-name {
+    font-size: 0.92rem;
+  }
+
+  .node-layer-index {
+    font-family: var(--font-mono);
+    font-size: 8px;
+    color: #5e6a7c;
+  }
+
+  .connector-down {
+    display: grid;
+    place-items: center;
+    height: 22px;
+  }
+
+  .connector-down span {
+    position: relative;
+    width: 1px;
+    height: 100%;
+    background: rgba(0, 122, 255, 0.5);
+  }
+
+  .connector-down span::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    border-right: 1px solid var(--blue-bright);
+    border-bottom: 1px solid var(--blue-bright);
+    transform: translateX(-50%) rotate(45deg);
+    opacity: 0.8;
+  }
+
+  .side-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .board-node--side {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 11px 12px;
+    background: rgba(13, 17, 24, 0.85);
+  }
+
+  .board-node--side .node-name {
+    width: 100%;
+    font-size: 0.8rem;
+  }
+
+  .board-node--side .node-tag {
+    font-size: 0.69rem;
+  }
+
+  /* Frontend cards under the board */
+
+  .frontend-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+  }
+
+  .frontend-card {
+    padding: 22px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.42);
+    transition:
+      border-color 0.2s ease,
+      background-color 0.2s ease,
+      transform 0.25s var(--ease);
+  }
+
+  .frontend-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(0, 122, 255, 0.42);
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  .frontend-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .frontend-glyph {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--blue-wash);
+    color: var(--blue-deep);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .frontend-cmd {
+    padding: 4px 7px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.5);
+    color: var(--muted);
+    font-size: 0.68rem;
+  }
+
+  .frontend-card h3 {
+    margin-bottom: 8px;
+    font-size: 1.08rem;
+    letter-spacing: -0.025em;
+  }
+
+  .frontend-card p {
+    color: var(--muted);
+    font-size: 0.87rem;
+    line-height: 1.62;
+  }
+
+  @media (max-width: 840px) {
+    .frontend-cards {
+      grid-template-columns: 1fr;
+    }
+
+    .frontend-card-top {
+      margin-bottom: 12px;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .board-inner {
+      padding: 20px 14px 18px;
+    }
+
+    .frontend-row,
+    .side-row {
+      gap: 7px;
+    }
+
+    .board-node--frontend {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 10px 8px;
+    }
+
+    .node-glyph {
+      width: 26px;
+      height: 26px;
+      font-size: 9px;
+    }
+
+    .node-name {
+      font-size: 0.71rem;
+    }
+
+    .node-tag {
+      font-size: 0.64rem;
+    }
+
+    .node-index {
+      top: 6px;
+      right: 6px;
+      font-size: 7px;
+    }
+
+    .board-node--layer {
+      padding: 11px 10px;
+    }
+
+    .node-layer-copy .node-name {
+      font-size: 0.8rem;
+    }
+
+    .node-layer-copy .node-tag {
+      font-size: 0.67rem;
+    }
+
+    .board-node--side {
+      padding: 9px 7px;
+    }
+
+    .board-node--side .node-name {
+      font-size: 0.69rem;
+    }
+
+    .board-node--side .node-tag {
+      font-size: 0.62rem;
+    }
+
+    .node-glyph--small {
+      width: 22px;
+      height: 22px;
+      font-size: 8px;
+    }
+  }
+</style>

@@ -1,97 +1,910 @@
 {
   "site": {
-    "title": "tact — 终端优先的 AI 编程代理",
-    "description": "tact 是一个用 Rust 构建的终端优先 AI 编程代理。自托管、MIT 许可、可通过 MCP、技能和钩子系统扩展。"
+    "title": "tact — 终端优先的 AI 编程智能体",
+    "description": "tact 是用 Rust 构建的终端优先 AI 编程智能体：一套运行时同时提供完整 TUI、面向任意客户端的 ACP v2 服务端与原生桌面应用。本地 SQLite 状态，MIT 开源，无需账号。"
+  },
+  "a11y": {
+    "skip": "跳到正文",
+    "menuOpen": "打开菜单",
+    "menuClose": "关闭菜单",
+    "consoleTabs": "运行时预览",
+    "osTabs": "安装平台",
+    "inspectorTabs": "检查器标签页",
+    "themeToggle": "预览主题",
+    "tuiTabs": "TUI 预览模式",
+    "acpTabs": "ACP 预览视图"
   },
   "nav": {
-    "index": "ai.0x81",
-    "features": "功能",
+    "homeAria": "tact 首页",
+    "tui": "TUI",
+    "acp": "ACP",
+    "features": "能力",
+    "desktop": "桌面端",
     "install": "安装",
-    "github": "GitHub"
+    "github": "GitHub",
+    "menu": "菜单",
+    "switchLang": "EN",
+    "switchLangAria": "Switch to English"
   },
   "hero": {
-    "tagline": "AI 编程代理。",
-    "subtitle": "Rust 原生构建 · MIT 开源许可 · 代码不离机",
-    "install_cmd": "curl -sSL https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.sh | bash",
-    "cta_install": "复制",
-    "cta_github": "在 GitHub 上查看",
-    "copied": "已复制！"
+    "eyebrow": "终端优先的智能体运行时 · v2.0",
+    "title1": "长程智能体，",
+    "title2": "始终握在你手里。",
+    "subtitle": "tact 是用 Rust 构建的终端优先编程智能体——一套运行时同时提供完整 TUI、原生桌面应用与 ACP v2 服务端。它会规划、调用工具、压缩上下文，并把开始的事情做完——状态留在本地，没有账号，也不经云端中继。",
+    "installUnix": "curl -fsSL https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.sh | bash",
+    "installWindows": "irm https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.ps1 | iex",
+    "installLabelUnix": "安装（macOS / Linux）",
+    "installLabelWindows": "安装（Windows）",
+    "copy": "复制",
+    "copied": "已复制",
+    "github": "在 GitHub 上查看",
+    "meta": [
+      "终端优先 TUI",
+      "ACP v2 stdio",
+      "Rust 1.99+ · MIT",
+      "40 个原生工具"
+    ]
   },
-  "value_props": {
-    "rust_binary": {
-      "title": "原生 Rust 二进制",
-      "desc": "约 15MB，无需 Electron 或 Node.js。单个二进制，即刻启动。"
+  "console": {
+    "tabs": {
+      "desktop": "桌面",
+      "terminal": "终端",
+      "acp": "ACP"
     },
-    "self_hosted": {
-      "title": "自托管设计",
-      "desc": "API 请求直连 LLM 提供商。无云端中继，默认无遥测。"
+    "local": "本地",
+    "desktop": {
+      "newRun": "新建会话",
+      "search": "搜索会话",
+      "sessions": "会话",
+      "manage": "管理",
+      "today": "今天",
+      "sessionActive": "发布切版",
+      "sessionActiveMeta": "2 分钟前 · 46 条消息",
+      "session2": "上下文压缩回归",
+      "session2Meta": "1 小时前 · 112 条消息",
+      "session3": "工作树清理",
+      "session3Meta": "昨天 · 38 条消息",
+      "extensions": "扩展",
+      "mcp": "MCP",
+      "mcpCount": "4 个在线",
+      "skills": "技能",
+      "skillsCount": "12",
+      "plugins": "插件",
+      "pluginsCount": "6",
+      "quota": "上下文窗口",
+      "quotaValue": "18%",
+      "quotaNote": "2 分钟前完成压缩",
+      "settings": "设置",
+      "runMeta": "运行 8F2A · 00:42 · 第 7 轮",
+      "prompt": "完成发布切版，然后验证测试套件。",
+      "reply": "先跑一遍工作区门禁，再更新变更日志并切版。",
+      "plan": "计划 · 4 步",
+      "planTitle": "发布切版",
+      "planStatus": "执行中",
+      "planSteps": [
+        "运行工作区门禁",
+        "更新 CHANGELOG.md",
+        "打标签并校验产物",
+        "发布更新说明"
+      ],
+      "toolBash": "bash",
+      "toolBashCmd": "cargo test --workspace",
+      "toolBashResult": "142 通过 · 28.4s",
+      "toolEdit": "edit_file",
+      "toolEditFile": "CHANGELOG.md",
+      "toolEditResult": "+18 −2",
+      "permissionKicker": "需要授权",
+      "permissionTitle": "允许运行 bash？",
+      "permissionCmd": "cargo test --workspace",
+      "allowOnce": "仅本次允许",
+      "allowSession": "本会话允许",
+      "deny": "拒绝",
+      "sticky": "任务 2 / 4 · 更新 CHANGELOG.md",
+      "queued": "排队 2 条",
+      "composer": "调整这次运行，或排队追加一条...",
+      "inspector": "检查器",
+      "runMap": "运行地图",
+      "tabs": [
+        "运行",
+        "目标",
+        "子代理",
+        "上下文",
+        "后台"
+      ],
+      "activeRun": "当前运行",
+      "runTitle": "发布切版",
+      "runState": "等待授权",
+      "currentStep": "当前步骤",
+      "currentStepTitle": "更新 CHANGELOG.md",
+      "currentStepMeta": "步骤 02 / 04",
+      "threadSignals": "线程信号",
+      "signals": [
+        {
+          "name": "主代理",
+          "value": "运行中",
+          "tone": "green"
+        },
+        {
+          "name": "权限门",
+          "value": "等待中",
+          "tone": "amber"
+        },
+        {
+          "name": "frontend-mapper",
+          "value": "64%",
+          "tone": "blue"
+        },
+        {
+          "name": "后台 cargo",
+          "value": "跟踪",
+          "tone": "muted"
+        }
+      ],
+      "latestActivity": "最近活动",
+      "activities": [
+        "edit_file CHANGELOG.md +18 −2",
+        "cargo test 28 秒完成",
+        "请求 bash 权限"
+      ],
+      "windowTitle": "命令面板",
+      "avatar": "RG",
+      "projectSub": "12 个会话 · feat/release"
     },
-    "mit": {
-      "title": "MIT 许可",
-      "desc": "真正开源。可自由复制、修改、再分发，无任何限制。"
+    "terminal": {
+      "header": "tact v2.0.10 · rust-infra/tact · feat/release",
+      "prompt": "完成发布切版并验证测试套件",
+      "mode": "插入",
+      "steps": [
+        {
+          "kind": "think",
+          "text": "规划发布切版 · 4 个步骤"
+        },
+        {
+          "kind": "tool",
+          "label": "bash",
+          "text": "cargo test --workspace",
+          "result": "✓ 142 通过 · 0 失败 · 28.4s"
+        },
+        {
+          "kind": "tool",
+          "label": "edit_file",
+          "text": "CHANGELOG.md",
+          "result": "+18 −2"
+        },
+        {
+          "kind": "tool",
+          "label": "bash",
+          "text": "scripts/check-rust.sh",
+          "result": "✓ fmt · clippy · tests · build"
+        },
+        {
+          "kind": "done",
+          "text": "发布切版已验证，可以发布。"
+        }
+      ],
+      "footer": "default 模式 · 上下文 18% · 缓存 96% · 00:42",
+      "hints": [
+        "/ 命令",
+        "@ 文件",
+        "Tab 补全",
+        "Shift+Enter 换行"
+      ],
+      "note": "同一会话、同一份状态，TUI、桌面与 ACP 通用。"
     },
-    "extensible": {
-      "title": "可扩展",
-      "desc": "MCP 服务器 · 自定义技能 · 钩子系统 · 40+ 内置工具"
+    "acp": {
+      "title": "ACP v2 · stdio",
+      "client": "T3 Code",
+      "transport": "本地进程",
+      "events": [
+        {
+          "dir": "→",
+          "method": "initialize",
+          "detail": "protocolVersion: 2"
+        },
+        {
+          "dir": "←",
+          "method": "session/new",
+          "detail": "host 会话 · 本地 SQLite"
+        },
+        {
+          "dir": "→",
+          "method": "session/prompt",
+          "detail": "完成发布切版"
+        },
+        {
+          "dir": "←",
+          "method": "plan/update",
+          "detail": "4 个步骤 · 持久任务 DAG"
+        },
+        {
+          "dir": "←",
+          "method": "session/request_permission",
+          "detail": "原生授权对话框"
+        }
+      ],
+      "note": "同一套运行时、存储、Goals、子代理、MCP、技能与钩子——不必待在终端里。"
     }
+  },
+  "runtime": {
+    "eyebrow": "03 / 架构",
+    "title": "一套运行时，三个前端。",
+    "desc": "一套终端优先的运行时，三种使用方式：完整 TUI、可被任意编辑器驱动的 ACP v2 服务端，以及原生桌面应用。模型提供商只需配置一次；会话、Goals、权限与扩展在任何入口里表现一致。",
+    "diagram": {
+      "frontendsLabel": "前端",
+      "terminal": {
+        "name": "tact-ui",
+        "tag": "终端"
+      },
+      "desktop": {
+        "name": "tact-desktop",
+        "tag": "原生 GPUI"
+      },
+      "acp": {
+        "name": "tact-acp",
+        "tag": "ACP v2"
+      },
+      "host": {
+        "name": "tact_host",
+        "tag": "会话启动 · 命令循环 · Goal 执行器"
+      },
+      "core": {
+        "name": "tact",
+        "tag": "组合根 · 工具 · MCP · 钩子 · 提示词 · 压缩"
+      },
+      "kernel": {
+        "name": "tact_agent_core",
+        "tag": "有界内核 · AgentKernel::run · 单次激活"
+      },
+      "side": {
+        "models": {
+          "name": "tact_llm",
+          "tag": "Anthropic · OpenAI · Responses"
+        },
+        "store": {
+          "name": ".tact/tact.db",
+          "tag": "会话 · 用量 · 任务 · Goals"
+        },
+        "ext": {
+          "name": "extensions",
+          "tag": "MCP · 技能 · 钩子 · 插件"
+        }
+      }
+    },
+    "frontends": [
+      {
+        "id": "terminal",
+        "name": "终端界面",
+        "cmd": "tact-ui",
+        "desc": "全屏 TUI、流式输出、行内权限门与面向 CI 的无头模式。"
+      },
+      {
+        "id": "acp",
+        "name": "ACP 前端",
+        "cmd": "tact-acp",
+        "desc": "通过 stdio 提供 ACP v2，用 T3 Code 或任何 ACP 客户端驱动同一个会话。"
+      },
+      {
+        "id": "desktop",
+        "name": "Tact Desktop",
+        "cmd": "tact-desktop",
+        "desc": "macOS、Windows、Linux 上的原生 GPUI 应用：会话栏、运行地图、diff 审阅、命令面板。"
+      }
+    ]
+  },
+  "tui": {
+    "eyebrow": "01 / 终端界面",
+    "title": "终端，就是产品本身。",
+    "desc": "tact-ui 不是给 API 套一层壳。它是完整的全屏键盘优先 TUI：流式输出、行内 diff、权限对话框、子代理与后台任务都在同一个界面里——同时提供面向 CI 的无头模式。",
+    "tabs": {
+      "screenshot": "界面截图",
+      "tour": "功能演示",
+      "headless": "无头模式"
+    },
+    "windowTitle": "tact-ui · rust-infra/tact · feat/release",
+    "themesLabel": "14 套主题",
+    "themes": [
+      "ink",
+      "ink-light",
+      "claude",
+      "claude-dark",
+      "retro",
+      "brutal",
+      "nord",
+      "gruvbox-dark",
+      "solarized-dark",
+      "solarized-light",
+      "kawaii",
+      "japanese",
+      "dark",
+      "light"
+    ],
+    "interactive": {
+      "mode": "插入",
+      "hints": [
+        "[日志]",
+        "Tab 切换焦点",
+        "⌘K 命令",
+        "? 帮助"
+      ],
+      "theme": "ink",
+      "project": "~/Projects/tact",
+      "runMeta": "运行 8F2A · 00:42 · 第 7 轮",
+      "prompt": "完成发布切版，并验证测试套件。",
+      "thinking": "思考中 · 规划发布切版（4 个步骤）",
+      "planNote": "持久任务 DAG · 第 2 / 4 步",
+      "tools": [
+        {
+          "kind": "bash",
+          "text": "cargo test --workspace",
+          "result": "✓ 142 通过 · 0 失败 · 28.4s"
+        },
+        {
+          "kind": "edit_file",
+          "text": "CHANGELOG.md",
+          "result": "+18 −2"
+        }
+      ],
+      "diffLines": [
+        "+ ## v2.0.0",
+        "+ - 发布切版已通过工作区门禁验证"
+      ],
+      "background": "后台 · cargo test --workspace · 28.4s · 跟踪",
+      "subagent": "子代理 · docs-reviewer · 工作树泳道 b1f3 · 64%",
+      "compacted": "上下文已压缩 · 84% → 12% · 用最近轮次与交接摘要重建",
+      "input": "调整这次运行，或输入 / 调用命令 · @ 引用文件",
+      "status": "default · auto/deepseek-v4.1-flash · 上下文 18% · 缓存 96% · 12.4k tokens · 00:42"
+    },
+    "headless": {
+      "cmd": "tact-ui headless \"给 CLI 加上 --verbose 标志并更新 README\"",
+      "steps": [
+        {
+          "kind": "tool",
+          "text": "read_file  crates/tact-ui/src/main.rs",
+          "result": ""
+        },
+        {
+          "kind": "tool",
+          "text": "edit_file  crates/tact-ui/src/main.rs",
+          "result": "+12 −3"
+        },
+        {
+          "kind": "tool",
+          "text": "edit_file  README.md",
+          "result": "+6 −0"
+        },
+        {
+          "kind": "tool",
+          "text": "bash  cargo test -p tact-ui",
+          "result": "✓ 38 通过 · 0 失败 · 4.2s"
+        }
+      ],
+      "result": "完成。已加入 --verbose、补好文档，并验证 tact-ui 测试。",
+      "exitLabel": "$ echo $?",
+      "exitCode": "0",
+      "note": "只返回最终结果：没有提示、没有界面——标准输出与退出码就是接口。"
+    },
+    "points": [
+      {
+        "title": "键盘优先的全屏 TUI",
+        "desc": "流式 token、语法高亮 diff、行内权限对话框、后台任务与子代理都在同一个终端界面里，并支持运行中提示排队。"
+      },
+      {
+        "title": "所有命令都在 / 下",
+        "desc": "斜杠补全覆盖每个内置命令、子命令与已安装技能。输入 /goal、/model、/permission、/plugin、/resume，或直接输入技能名。"
+      },
+      {
+        "title": "面向 CI 的无头模式",
+        "desc": "tact-ui headless 不打开界面，只返回最终结果与退出码。为流水线、脚本与评测套件而生。"
+      },
+      {
+        "title": "从本地状态接着跑",
+        "desc": "会话、消息、任务、Goals 与 Token 用量持久化在 <project>/.tact/tact.db。tact-ui resume --last 直接恢复最近会话。"
+      }
+    ],
+    "screenshot": {
+      "alt": "tact-ui 终端界面实拍：Claude Dark 主题下的长回答、顶部状态栏、提示输入框与底部状态栏",
+      "caption": "真实 TUI 截图",
+      "meta": "Claude Dark · 2000 × 1299",
+      "open": "查看大图"
+    }
+  },
+  "acp": {
+    "eyebrow": "02 / Agent Client Protocol",
+    "title": "不只是一块终端，也是一套协议。",
+    "desc": "tact-acp 把一次 Tact 会话变成基于 stdio 的 Agent Client Protocol 服务端。连接 T3 Code 或任何 ACP 客户端，就能在原生聊天界面里驱动同一套运行时——模型、权限模式、Goals、子代理、MCP、技能与钩子全部沿用。",
+    "tabs": {
+      "client": "客户端视图",
+      "wire": "协议日志"
+    },
+    "commandLabel": "构建 ACP 服务端",
+    "command": "cargo build --release -p tact-acp",
+    "links": [
+      {
+        "label": "tact-acp Crate 指南",
+        "href": "https://github.com/rust-infra/tact/blob/main/crates/tact-acp/README.md"
+      },
+      {
+        "label": "Agent Client Protocol 规范",
+        "href": "https://agentclientprotocol.com/"
+      }
+    ],
+    "points": [
+      {
+        "title": "同一个宿主，同一份状态",
+        "desc": "每个 ACP 会话都拥有一个 HostSession，因此配置与持久化与终端完全一致，不为编辑器另写一套。"
+      },
+      {
+        "title": "客户端原生界面",
+        "desc": "流式文本与思考、可渲染 diff 的工具调用、来自持久任务 DAG 的计划更新、作为终端呈现的后台任务、Token 用量与权限请求，都变成客户端自己的原生 UI。"
+      },
+      {
+        "title": "会话是共享的，不是复制的",
+        "desc": "客户端的会话列表映射到 Tact 已持久化的会话：导入即恢复，删除即移除；会话锁防止两个宿主同时写入同一会话。"
+      },
+      {
+        "title": "两步接入",
+        "desc": "构建 tact-acp，然后把 target/release/tact-acp 添加为本地 ACP 提供方（T3 Code：设置 → 提供方 → 添加提供方 → ACP → 本地命令）。"
+      }
+    ],
+    "clientMock": {
+      "connected": "已连接 · ACP v2",
+      "session": "会话 8F2A · 发布切版",
+      "provider": "本地提供方 · tact-acp",
+      "userRole": "你",
+      "agentRole": "Tact",
+      "prompt": "完成发布切版，然后验证测试套件。",
+      "reply": "先跑工作区门禁，再更新变更日志并切版。",
+      "planLabel": "计划 · 4 步",
+      "planStatus": "执行中",
+      "diffLabel": "edit_file CHANGELOG.md",
+      "diffStat": "+18 −2",
+      "compacted": "上下文已压缩 · 61% → 12%",
+      "permKicker": "权限请求",
+      "permTitle": "允许运行 bash？",
+      "permCmd": "cargo test --workspace",
+      "allow": "仅本次允许",
+      "always": "始终允许",
+      "deny": "拒绝",
+      "composer": "在 T3 Code 中回复……"
+    },
+    "wire": {
+      "title": "ACP v2 · stdio 上的 JSON-RPC",
+      "proto": "JSON-RPC 2.0",
+      "events": [
+        {
+          "dir": "→",
+          "method": "initialize",
+          "detail": "protocolVersion: 2"
+        },
+        {
+          "dir": "←",
+          "method": "session/new",
+          "detail": "宿主会话 · 本地 SQLite"
+        },
+        {
+          "dir": "→",
+          "method": "session/prompt",
+          "detail": "完成发布切版"
+        },
+        {
+          "dir": "←",
+          "method": "plan/update",
+          "detail": "4 个步骤 · 持久任务 DAG"
+        },
+        {
+          "dir": "←",
+          "method": "session/update",
+          "detail": "tool_call · 可渲染 diff"
+        },
+        {
+          "dir": "←",
+          "method": "session/request_permission",
+          "detail": "原生对话框"
+        },
+        {
+          "dir": "→",
+          "method": "session/update",
+          "detail": "allow_once"
+        },
+        {
+          "dir": "←",
+          "method": "session/update",
+          "detail": "压缩 · 61% → 12%"
+        },
+        {
+          "dir": "←",
+          "method": "session/prompt result",
+          "detail": "stopReason: end_turn"
+        }
+      ],
+      "note": "同样的能力在 T3 Code 里对应 /compact-context、/model-select 与 /permission-mode；其他客户端仍接受不带后缀的原始写法。"
+    }
+  },
+  "why": {
+    "eyebrow": "04 / 为什么做 tact",
+    "title": "一个活得比上下文窗口更久的智能体循环，本身就是分布式系统。",
+    "desc": "它有部分状态、并发写入者、重试、崩溃，还有一个极其昂贵且会耗尽的共享资源。tact 的作者长期做这类系统，于是把后端工程手册搬进了智能体运行时。",
+    "tableHead": {
+      "problem": "运行时问题",
+      "answer": "高流量后端会怎么做"
+    },
+    "rows": [
+      {
+        "problem": "上下文窗口被填满",
+        "answer": "从事实源重建投影，让缓存可以随时丢弃。",
+        "proof": "分层压缩 · JSONL 转录"
+      },
+      {
+        "problem": "一个工具返回四万 token",
+        "answer": "分页读取，绝不整块塞进上下文——就像给热点 API 预先切片 Redis 结果。",
+        "proof": "大输出落盘 · 短预览"
+      },
+      {
+        "problem": "Goal 执行到一半崩溃",
+        "answer": "用租约约束写入者，确保副作用不会重复生效。",
+        "proof": "有界激活 · 基于证据的验收"
+      },
+      {
+        "problem": "Token 成本看不见",
+        "answer": "把每次调用的用量、缓存命中与推理 token 落到本地 SQLite。",
+        "proof": "轨迹账本 · 本地遥测"
+      }
+    ],
+    "note": "这些设计笔记来自六年高流量后端经验：Hago 的首页推荐、社区与社交图谱；DAG 区块链上的 PBFT 与 P2P 路由；Echo Music 的 IM；酷狗与又拍云的云存储。"
   },
   "features": {
-    "title": "功能特性",
-    "agent_loop": {
-      "title": "代理循环",
-      "desc": "流式输出、自动上下文压缩、崩溃恢复。支持无头和交互两种模式。"
+    "eyebrow": "05 / 能力",
+    "title": "难啃的部分，已经处理好了。",
+    "desc": "不是套壳聊天框。这是为真实仓库、一轮四十个工具的调用，以及比一杯咖啡更长的运行而建的运行时。",
+    "compaction": {
+      "title": "上下文能扛住长跑",
+      "desc": "过大的工具结果落盘并保留短预览；分层压缩用最近轮次与交接摘要重建上下文；持久记忆让提示词成本保持平坦：只注入索引，主题正文按需加载。",
+      "tags": [
+        "大输出落盘",
+        "微压缩 + 全量压缩",
+        "持久记忆"
+      ],
+      "visual": {
+        "before": "84%",
+        "after": "12%",
+        "beforeLabel": "压缩前",
+        "afterLabel": "压缩后",
+        "caption": "重建后的上下文",
+        "layers": [
+          "大输出落盘",
+          "全量压缩",
+          "从事实源重建"
+        ]
+      }
     },
-    "tools": {
-      "title": "40+ 工具",
-      "desc": "文件读写、Shell 命令、LSP、Web 搜索、团队消息、工作树隔离、定时任务。"
+    "parallel": {
+      "title": "天生并行",
+      "desc": "每次调用都声明自己的足迹。纯读取并发执行，冲突写入按波次等待，转录仍按模型给出的顺序落盘。",
+      "tags": [
+        "感知足迹的波次",
+        "MCP 按服务器串行、跨服务器并行"
+      ],
+      "visual": {
+        "wave1": "read_file ×3",
+        "wave2": "grep ×2",
+        "wave3": "edit_file",
+        "barrier": "波次屏障"
+      }
     },
-    "permissions": {
-      "title": "权限模式",
-      "desc": "选择安全级别：默认（逐操作确认）、计划（审阅后执行）、自动（完全自主）。"
+    "goals": {
+      "title": "跨会话存活的目标",
+      "desc": "Goal 是带验收条件、有界激活与检查点的长程目标。验收看记录下来的证据，而不是模型的自述。",
+      "tags": [
+        "验收条件 + 证据",
+        "暂停 · 纠偏 · 恢复"
+      ],
+      "visual": {
+        "title": "发布 v2.0",
+        "criteria": [
+          "测试通过",
+          "变更日志写完",
+          "产物已验证"
+        ],
+        "status": "3 / 3 有证据"
+      }
     },
     "subagents": {
-      "title": "子代理与工作树",
-      "desc": "在隔离的 git 工作树中生成子代理，实现并行沙盒化任务执行。"
+      "title": "工作树里的子代理",
+      "desc": "子代理带着全新上下文和独立 git worktree 启动，通过收件箱回传消息；你的分支不会被来回踩踏。",
+      "tags": [
+        "工作树隔离",
+        "团队收件箱"
+      ],
+      "visual": {
+        "main": "主代理",
+        "laneA": "工作树 · A",
+        "laneB": "工作树 · B",
+        "done": "隔离泳道"
+      }
     },
-    "mcp": {
-      "title": "原生 MCP",
-      "desc": "将任何 MCP 服务器作为工具提供者使用。借助不断增长的 MCP 生态扩展 tact。"
+    "permissions": {
+      "title": "可信的权限门",
+      "desc": "只读工具直接放行，写入确认一次，计划模式拒绝所有写入；自动模式放行能力，但凭据扫描器仍会拒绝读取密钥，克隆来的钩子也必须先经你批准。",
+      "tags": [
+        "default · plan · auto",
+        "钩子信任"
+      ],
+      "visual": {
+        "modes": [
+          "default",
+          "plan",
+          "auto"
+        ],
+        "note": "凭据扫描始终开启"
+      }
+    },
+    "extensions": {
+      "title": "什么都能扩展",
+      "desc": "MCP 服务器在运行时接入工具、资源与提示词；技能是可执行的 SKILL.md 手册；钩子围绕工具与会话触发；插件市场把这一切打包安装。",
+      "toolsLine": "40 个原生工具，覆盖文件、Shell、任务、Goals、子代理、工作树、记忆、技能与用户交互。",
+      "tags": [
+        "MCP",
+        "技能",
+        "钩子",
+        "插件"
+      ],
+      "command": "/plugin install superpowers@claude-plugins-official"
     }
+  },
+  "desktop": {
+    "eyebrow": "07 / Tact Desktop",
+    "title": "长程运行的驾驶舱。",
+    "desc": "想要窗口时：面向 macOS、Windows 与 Linux 的原生 GPUI 应用。它与终端共享同一套运行时，并补上鼠标操作和长程运行真正需要的界面。",
+    "themeLabel": "预览主题",
+    "light": "浅色",
+    "dark": "深色",
+    "points": [
+      {
+        "title": "会话栏与管理器",
+        "desc": "按项目收纳所有会话，支持置顶、归档、模糊搜索与分叉。"
+      },
+      {
+        "title": "五个检查器",
+        "desc": "运行、目标、子代理、上下文、后台——⌘1–5 一键切换。"
+      },
+      {
+        "title": "命令面板",
+        "desc": "⌘K 覆盖所有 tact-ui 命令与设置，包括技能和子代理。"
+      },
+      {
+        "title": "提交前审阅",
+        "desc": "多文件补丁以逐文件接受/拒绝的表格展开，权限以原生对话框呈现。"
+      },
+      {
+        "title": "排队与附件",
+        "desc": "运行中排队追问，Enter 立即发送；粘贴图片或用 @ 引用文件。"
+      },
+      {
+        "title": "主题与字号",
+        "desc": "Tact、Claude、Cursor 主题族，深浅色切换，1.0–1.5 字号缩放与减少动效。"
+      }
+    ],
+    "panels": {
+      "goals": {
+        "items": [
+          {
+            "title": "发布 v2.0",
+            "meta": "4 项条件中已满足 3 项 · 进行中",
+            "value": "72%"
+          },
+          {
+            "title": "精简会话启动",
+            "meta": "证据已记录",
+            "value": "100%"
+          }
+        ]
+      },
+      "subagents": {
+        "items": [
+          {
+            "title": "frontend-mapper",
+            "meta": "12 分 08 秒 · 32.1k 上下文 · 2 次工具调用",
+            "value": "64%",
+            "status": "运行中"
+          },
+          {
+            "title": "docs-reviewer",
+            "meta": "排队中 · 工作树泳道",
+            "value": "0%",
+            "status": "排队中"
+          }
+        ]
+      },
+      "context": {
+        "used": "18%",
+        "note": "200k 窗口中已用 36.4k",
+        "items": [
+          {
+            "label": "系统提示 + 记忆索引",
+            "value": "8.2k"
+          },
+          {
+            "label": "最近轮次",
+            "value": "19.4k"
+          },
+          {
+            "label": "工具预览",
+            "value": "6.1k"
+          }
+        ]
+      },
+      "background": {
+        "items": [
+          {
+            "cmd": "cargo test --workspace",
+            "meta": "运行中 · 28.4s",
+            "status": "跟踪"
+          },
+          {
+            "cmd": "npm run build",
+            "meta": "完成 · 6.2s",
+            "status": "退出码 0"
+          }
+        ]
+      }
+    }
+  },
+  "principles": {
+    "eyebrow": "06 / 本地优先",
+    "title": "没有账号。没有云端。没有遥测。",
+    "desc": "tact 没有托管服务。唯一的网络流量来自你主动配置的东西：模型提供商、MCP 服务器、语音转写，以及运行 tact-ui upgrade 时的 GitHub。",
+    "stats": [
+      {
+        "value": "0",
+        "label": "账号与遥测"
+      },
+      {
+        "value": "1",
+        "label": "每个项目一个 SQLite 文件"
+      },
+      {
+        "value": "3",
+        "label": "权限模式"
+      },
+      {
+        "value": "40",
+        "label": "原生工具"
+      }
+    ],
+    "filesTitle": "状态保存在哪里",
+    "files": [
+      {
+        "path": "~/.tact/",
+        "desc": "全局设置、插件、钩子批准记录、MCP 令牌"
+      },
+      {
+        "path": "<project>/.tact/tact.db",
+        "desc": "会话、消息、Token 用量、任务、Goals、工作树"
+      },
+      {
+        "path": "~/.tact/projects/<slug>/memory/",
+        "desc": "按仓库隔离的 Markdown 记忆，一条记忆一个文件"
+      }
+    ],
+    "footnote": "除非你主动配置，否则没有数据离开这台机器。即使处在自动模式，凭据扫描器仍会拒绝读取密钥。"
   },
   "install": {
-    "title": "快速开始",
+    "eyebrow": "08 / 快速开始",
+    "title": "不到一分钟，从零到第一次运行。",
+    "desc": "安装 CLI，配置一个模型提供商，然后运行。安装脚本优先使用匹配的 release 产物，否则用 Rust 1.99+ 从源码构建。",
     "step1": {
-      "title": "安装",
-      "desc": "在 Unix 或 Windows 上运行安装脚本。",
-      "tab_unix": "Unix",
-      "tab_windows": "Windows",
-      "cmd_unix": "curl -sSL https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.sh | bash",
-      "cmd_windows": "powershell -c \"irm https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.ps1 | iex\""
+      "label": "01 / 安装",
+      "title": "安装 tact-ui",
+      "desc": "macOS / Linux 使用安装脚本，Windows 使用 PowerShell。两者都优先下载 release 产物，必要时再从源码构建。",
+      "tabUnix": "macOS / Linux",
+      "tabWindows": "Windows",
+      "note": "常用参数：--from-source、--release、--install-dir、--system。"
     },
     "step2": {
-      "title": "配置",
-      "desc": "在项目根目录创建 tact.toml 文件。",
-      "config": "[llm]\nprovider = \"deepseek\"\n\n[llm.providers.deepseek]\napi_key = \"sk-ant-...\"\nbase_url = \"https://api.deepseek.com\"\nmodel = \"deepseek-v4-flash\"\nmodels = [\n    \"deepseek-v4-flash\",\n    \"deepseek-v4-pro\",\n]"
+      "label": "02 / 配置",
+      "title": "接入模型提供商",
+      "desc": "把 config.toml 放在项目根目录，或放到 ~/.tact/config.toml 作为用户级默认配置。",
+      "note": "命令行参数会覆盖配置文件。完整字段见 config.example.toml。"
     },
     "step3": {
-      "title": "运行",
-      "desc": "启动交互模式或无头模式。",
-      "cmd_interactive": "tact-ui --config=tact.toml",
-      "cmd_headless": "tact-ui --config=tact.toml headless \"重构这个模块\""
-    }
-  },
-  "theme_preview": {
-    "title": "主题预览",
-    "retro": "复古",
-    "nord": "北欧",
-    "brutal": "粗野",
-    "dark": "暗色"
+      "label": "03 / 运行",
+      "title": "打开一个会话",
+      "desc": "启动 TUI、打开桌面应用，或在 CI 里无头运行。用 tact-ui resume --last 接着上次继续。",
+      "note": "按 / 调用命令，@ 引用文件，Shift+Enter 换行。"
+    },
+    "fromSource": {
+      "label": "想从源码构建？",
+      "title": "从仓库构建",
+      "desc": "需要 Rust 1.99+；Linux 上还需 SQLite 构建依赖。",
+      "cmd": "cargo build --release --locked -p tact-ui"
+    },
+    "resources": [
+      {
+        "title": "GitHub Releases",
+        "desc": "macOS、Linux、Windows 二进制与校验和。",
+        "href": "https://github.com/rust-infra/tact/releases"
+      },
+      {
+        "title": "架构文档",
+        "desc": "Crate 地图、权限判定顺序、钩子事件与通信协议。",
+        "href": "https://github.com/rust-infra/tact/blob/main/ARCHITECTURE.md"
+      },
+      {
+        "title": "中文手册",
+        "desc": "关于压缩、工具、Goals 与评测的长篇章节。",
+        "href": "https://github.com/rust-infra/tact/blob/main/book/index_zh.html"
+      }
+    ]
   },
   "footer": {
-    "github": "GitHub",
-    "issues": "问题反馈",
-    "contributing": "贡献指南",
-    "mit": "MIT 许可",
-    "built_with": "由 Rg0x80 用 🦀 打造"
+    "tagline": "终端优先的智能体运行时，始终握在你手里。",
+    "columns": [
+      {
+        "title": "产品",
+        "links": [
+          {
+            "label": "TUI",
+            "href": "#terminal"
+          },
+          {
+            "label": "ACP",
+            "href": "#acp"
+          },
+          {
+            "label": "能力",
+            "href": "#capabilities"
+          },
+          {
+            "label": "桌面端",
+            "href": "#desktop"
+          },
+          {
+            "label": "安装",
+            "href": "#install"
+          }
+        ]
+      },
+      {
+        "title": "资源",
+        "links": [
+          {
+            "label": "GitHub",
+            "href": "https://github.com/rust-infra/tact"
+          },
+          {
+            "label": "Releases",
+            "href": "https://github.com/rust-infra/tact/releases"
+          },
+          {
+            "label": "文档",
+            "href": "https://github.com/rust-infra/tact/blob/main/README.md"
+          },
+          {
+            "label": "架构",
+            "href": "https://github.com/rust-infra/tact/blob/main/ARCHITECTURE.md"
+          }
+        ]
+      },
+      {
+        "title": "更多",
+        "links": [
+          {
+            "label": "问题反馈",
+            "href": "https://github.com/rust-infra/tact/issues"
+          },
+          {
+            "label": "MIT 许可",
+            "href": "https://github.com/rust-infra/tact/blob/main/LICENSE"
+          },
+          {
+            "label": "Ko-fi",
+            "href": "https://ko-fi.com/00x80"
+          }
+        ]
+      }
+    ],
+    "parent": "ai.0x81",
+    "built": "MIT 开源 · 由 Rg0x80 用 Rust 打造",
+    "copyright": "© 2026 0x81"
   }
 }

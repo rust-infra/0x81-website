@@ -1,6 +1,4 @@
 ---
-// BaseLayout.astro — Root layout wrapping all pages
-
 import "../styles/global.css";
 
 export interface Props {
@@ -10,6 +8,8 @@ export interface Props {
 }
 
 const { title, description, lang = "en" } = Astro.props;
+const isZh = lang.startsWith("zh");
+const canonical = isZh ? "https://tact.0x81.uk/zh" : "https://tact.0x81.uk/";
 ---
 
 <!doctype html>
@@ -17,19 +17,121 @@ const { title, description, lang = "en" } = Astro.props;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content={description} />
     <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="en" href="https://tact.0x81.uk/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://tact.0x81.uk/zh" />
+    <meta name="theme-color" content="#f3f1ea" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="tact" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content="https://tact.0x81.uk/app-icon.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+    <link rel="apple-touch-icon" href="/app-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/ibm-plex-sans-400.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/ibm-plex-sans-600.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/lilex-400.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <script is:inline>
+      document.documentElement.classList.add("js");
+    </script>
   </head>
   <body>
-    <slot name="status-bar" />
-    <slot name="nav" />
-    <main>
-      <slot />
-    </main>
-    <slot name="footer" />
+    <a class="skip-link" href="#main">Skip to content / 跳到正文</a>
+    <slot />
+
+    <script>
+      // Copy-to-clipboard with graceful fallback.
+      function fallbackCopy(text: string) {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        try {
+          document.execCommand("copy");
+        } catch {
+          // Nothing else we can do; leave the selection for manual copy.
+        }
+        document.body.removeChild(area);
+      }
+
+      document.addEventListener("click", async (event) => {
+        const target = event.target as Element | null;
+        const button = target?.closest<HTMLButtonElement>("[data-copy]");
+        if (!button) return;
+
+        const source = document.getElementById(button.dataset.copy ?? "");
+        if (!source) return;
+
+        const text = (button.dataset.copyText ?? source.textContent ?? "").trim();
+        if (!text) return;
+
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          fallbackCopy(text);
+        }
+
+        const label = button.querySelector<HTMLElement>(".copy-label");
+        if (label) {
+          if (!button.dataset.original) button.dataset.original = label.textContent ?? "";
+          label.textContent = button.dataset.copied ?? "Copied";
+        }
+        button.classList.add("is-copied");
+
+        window.clearTimeout(Number(button.dataset.timer ?? 0));
+        const timer = window.setTimeout(() => {
+          if (label && button.dataset.original) label.textContent = button.dataset.original;
+          button.classList.remove("is-copied");
+        }, 1800);
+        button.dataset.timer = String(timer);
+      });
+
+      // Reveal-on-scroll. Content stays visible when JS is unavailable.
+      const revealEls = document.querySelectorAll<HTMLElement>(".reveal");
+      if (revealEls.length && "IntersectionObserver" in window) {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("is-visible");
+                observer.unobserve(entry.target);
+              }
+            }
+          },
+          { rootMargin: "0px 0px -6% 0px", threshold: 0.06 },
+        );
+        revealEls.forEach((el) => observer.observe(el));
+      } else {
+        revealEls.forEach((el) => el.classList.add("is-visible"));
+      }
+    </script>
   </body>
 </html>

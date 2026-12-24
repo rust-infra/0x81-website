@@ -1,0 +1,189 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const w = t.why;
+---
+
+<section class="why" id="why">
+  <div class="container">
+    <div class="why-head reveal">
+      <div class="why-head-title">
+        <p class="eyebrow">{w.eyebrow}</p>
+        <h2>{w.title}</h2>
+      </div>
+      <div class="why-head-desc">
+        <p>{w.desc}</p>
+      </div>
+    </div>
+
+    <div class="why-table reveal">
+      <div class="why-row why-row--head">
+        <span>{w.tableHead.problem}</span>
+        <span>{w.tableHead.answer}</span>
+      </div>
+      {
+        w.rows.map((row, i) => (
+          <div class="why-row">
+            <div class="why-problem">
+              <span class="why-num">0{i + 1}</span>
+              <span>{row.problem}</span>
+            </div>
+            <div class="why-answer">
+              <p>{row.answer}</p>
+              <span class="why-proof">{row.proof}</span>
+            </div>
+          </div>
+        ))
+      }
+    </div>
+
+    <p class="why-note reveal">{w.note}</p>
+  </div>
+</section>
+
+<style>
+  .why {
+    padding: 96px 0 98px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background:
+      radial-gradient(700px 300px at 8% 10%, rgba(0, 122, 255, 0.06), transparent 70%),
+      rgba(234, 231, 222, 0.52);
+  }
+
+  .why-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
+    gap: 56px;
+    align-items: end;
+    margin-bottom: 48px;
+  }
+
+  .why-head h2 {
+    max-width: 21ch;
+    margin-top: 18px;
+    font-size: clamp(2rem, 4.1vw, 3.55rem);
+    line-height: 1.06;
+    letter-spacing: -0.042em;
+  }
+
+  .why-head-desc p {
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.7;
+  }
+
+  .why-table {
+    border-top: 1px solid var(--ink);
+  }
+
+  .why-row {
+    display: grid;
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+    gap: 40px;
+    padding: 22px 6px;
+    border-bottom: 1px solid var(--line-strong);
+    transition: background-color 0.2s ease;
+  }
+
+  .why-row:not(.why-row--head):hover {
+    background: rgba(255, 255, 255, 0.4);
+  }
+
+  .why-row--head {
+    padding: 11px 6px;
+    border-bottom: 1px solid var(--line-strong);
+    font-family: var(--font-mono);
+    font-size: 0.67rem;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .why-problem {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    font-size: 1.07rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .why-num {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: var(--blue-deep);
+  }
+
+  .why-answer {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .why-answer p {
+    color: var(--ink-2);
+    font-size: 0.98rem;
+    line-height: 1.6;
+  }
+
+  .why-proof {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.03em;
+    color: var(--blue-deep);
+  }
+
+  .why-note {
+    max-width: 88ch;
+    margin-top: 26px;
+    padding-left: 16px;
+    border-left: 2px solid rgba(0, 122, 255, 0.5);
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.7;
+  }
+
+  @media (max-width: 900px) {
+    .why {
+      padding: 72px 0;
+    }
+
+    .why-head {
+      grid-template-columns: 1fr;
+      gap: 18px;
+      align-items: start;
+      margin-bottom: 34px;
+    }
+
+    .why-head h2 {
+      max-width: 24ch;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .why-row {
+      grid-template-columns: 1fr;
+      gap: 10px;
+      padding: 18px 4px;
+    }
+
+    .why-row--head {
+      display: none;
+    }
+
+    .why-problem {
+      font-size: 1rem;
+    }
+
+    .why-answer p {
+      font-size: 0.93rem;
+    }
+  }
+</style>

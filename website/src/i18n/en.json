@@ -1,97 +1,910 @@
 {
   "site": {
     "title": "tact — Terminal-first AI coding agent",
-    "description": "tact is a terminal-first AI coding agent built in Rust. Self-hosted, MIT licensed, extensible via MCP, skills, and hooks."
+    "description": "tact is a terminal-first AI coding agent built in Rust: a full TUI, an ACP v2 server for any client, and a native desktop app over one runtime. Local SQLite state, MIT licensed, no account."
+  },
+  "a11y": {
+    "skip": "Skip to content",
+    "menuOpen": "Open menu",
+    "menuClose": "Close menu",
+    "consoleTabs": "Runtime preview",
+    "osTabs": "Install platform",
+    "inspectorTabs": "Inspector tabs",
+    "themeToggle": "Preview theme",
+    "tuiTabs": "TUI preview modes",
+    "acpTabs": "ACP preview views"
   },
   "nav": {
-    "index": "ai.0x81",
-    "features": "Features",
+    "homeAria": "tact home",
+    "tui": "TUI",
+    "acp": "ACP",
+    "features": "Capabilities",
+    "desktop": "Desktop",
     "install": "Install",
-    "github": "GitHub"
+    "github": "GitHub",
+    "menu": "Menu",
+    "switchLang": "中文",
+    "switchLangAria": "切换到中文"
   },
   "hero": {
-    "tagline": "AI coding agent.",
-    "subtitle": "Built in Rust. MIT licensed. Your code never leaves your machine.",
-    "install_cmd": "curl -sSL https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.sh | bash",
-    "cta_install": "Copy",
-    "cta_github": "View on GitHub",
-    "copied": "Copied!"
+    "eyebrow": "Terminal-first agent runtime · v2.0",
+    "title1": "Long-running agents,",
+    "title2": "under your control.",
+    "subtitle": "tact is a terminal-first coding agent built in Rust — a full TUI, an ACP v2 server for any client, and a native desktop app over one runtime. It plans, runs tools, compacts its own context and finishes what it starts, with local state, no account and no cloud relay.",
+    "installUnix": "curl -fsSL https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.sh | bash",
+    "installWindows": "irm https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.ps1 | iex",
+    "installLabelUnix": "Install for macOS / Linux",
+    "installLabelWindows": "Install for Windows",
+    "copy": "Copy",
+    "copied": "Copied",
+    "github": "View on GitHub",
+    "meta": [
+      "Terminal-first TUI",
+      "ACP v2 stdio",
+      "Rust 1.99+ · MIT",
+      "40 native tools"
+    ]
   },
-  "value_props": {
-    "rust_binary": {
-      "title": "Native Rust binary",
-      "desc": "~15MB, no Electron, no Node.js. One binary, instant start."
+  "console": {
+    "tabs": {
+      "desktop": "Desktop",
+      "terminal": "Terminal",
+      "acp": "ACP"
     },
-    "self_hosted": {
-      "title": "Self-hosted by design",
-      "desc": "Your API calls go direct. No cloud relay, no telemetry by default."
+    "local": "local",
+    "desktop": {
+      "newRun": "New run",
+      "search": "Find a session",
+      "sessions": "Sessions",
+      "manage": "Manage",
+      "today": "Today",
+      "sessionActive": "Release cut",
+      "sessionActiveMeta": "2m · 46 messages",
+      "session2": "Compaction regression",
+      "session2Meta": "1h · 112 messages",
+      "session3": "Worktree cleanup",
+      "session3Meta": "Yesterday · 38 messages",
+      "extensions": "Extensions",
+      "mcp": "MCP",
+      "mcpCount": "4 live",
+      "skills": "Skills",
+      "skillsCount": "12",
+      "plugins": "Plugins",
+      "pluginsCount": "6",
+      "quota": "Context window",
+      "quotaValue": "18%",
+      "quotaNote": "Compacted 2m ago",
+      "settings": "Settings",
+      "runMeta": "Run 8F2A · 00:42 · Turn 7",
+      "prompt": "Ship the release cut, then verify the suite.",
+      "reply": "I'll run the workspace gate first, then update the changelog and cut the release.",
+      "plan": "Plan · 4 steps",
+      "planTitle": "Release cut",
+      "planStatus": "Executing",
+      "planSteps": [
+        "Run the workspace gate",
+        "Update CHANGELOG.md",
+        "Tag and verify artifacts",
+        "Publish release notes"
+      ],
+      "toolBash": "bash",
+      "toolBashCmd": "cargo test --workspace",
+      "toolBashResult": "142 passed · 28.4s",
+      "toolEdit": "edit_file",
+      "toolEditFile": "CHANGELOG.md",
+      "toolEditResult": "+18 −2",
+      "permissionKicker": "Permission required",
+      "permissionTitle": "Allow bash to run?",
+      "permissionCmd": "cargo test --workspace",
+      "allowOnce": "Allow once",
+      "allowSession": "Allow for session",
+      "deny": "Deny",
+      "sticky": "Tasks 2 / 4 · Update CHANGELOG.md",
+      "queued": "Queued 2",
+      "composer": "Steer the run or queue a follow-up...",
+      "inspector": "Inspector",
+      "runMap": "Run map",
+      "tabs": [
+        "Run",
+        "Goals",
+        "Subagents",
+        "Context",
+        "Background"
+      ],
+      "activeRun": "Active run",
+      "runTitle": "Release cut",
+      "runState": "Waiting on permission",
+      "currentStep": "Current step",
+      "currentStepTitle": "Update CHANGELOG.md",
+      "currentStepMeta": "Step 02 / 04",
+      "threadSignals": "Thread signals",
+      "signals": [
+        {
+          "name": "Main agent",
+          "value": "running",
+          "tone": "green"
+        },
+        {
+          "name": "Permission gate",
+          "value": "waiting",
+          "tone": "amber"
+        },
+        {
+          "name": "frontend-mapper",
+          "value": "64%",
+          "tone": "blue"
+        },
+        {
+          "name": "background cargo",
+          "value": "tail",
+          "tone": "muted"
+        }
+      ],
+      "latestActivity": "Latest activity",
+      "activities": [
+        "edit_file CHANGELOG.md +18 −2",
+        "cargo test finished in 28s",
+        "request bash permission"
+      ],
+      "windowTitle": "Commands",
+      "avatar": "RG",
+      "projectSub": "12 sessions · feat/release"
     },
-    "mit": {
-      "title": "MIT licensed",
-      "desc": "Truly open source. Fork, modify, redistribute without restrictions."
+    "terminal": {
+      "header": "tact v2.0.10 · rust-infra/tact · feat/release",
+      "prompt": "Ship the release cut and verify the suite",
+      "mode": "insert",
+      "steps": [
+        {
+          "kind": "think",
+          "text": "Planning the release cut · 4 steps"
+        },
+        {
+          "kind": "tool",
+          "label": "bash",
+          "text": "cargo test --workspace",
+          "result": "✓ 142 passed · 0 failed · 28.4s"
+        },
+        {
+          "kind": "tool",
+          "label": "edit_file",
+          "text": "CHANGELOG.md",
+          "result": "+18 −2"
+        },
+        {
+          "kind": "tool",
+          "label": "bash",
+          "text": "scripts/check-rust.sh",
+          "result": "✓ fmt · clippy · tests · build"
+        },
+        {
+          "kind": "done",
+          "text": "Release cut is verified and ready to publish."
+        }
+      ],
+      "footer": "default mode · ctx 18% · cache 96% · 00:42",
+      "hints": [
+        "/ commands",
+        "@ files",
+        "Tab complete",
+        "Shift+Enter newline"
+      ],
+      "note": "Same session, same state across TUI, Desktop and ACP."
     },
-    "extensible": {
-      "title": "Extensible",
-      "desc": "MCP servers · Custom skills · Hook system · 40+ built-in tools"
+    "acp": {
+      "title": "ACP v2 · stdio",
+      "client": "T3 Code",
+      "transport": "local process",
+      "events": [
+        {
+          "dir": "→",
+          "method": "initialize",
+          "detail": "protocolVersion: 2"
+        },
+        {
+          "dir": "←",
+          "method": "session/new",
+          "detail": "host session · local SQLite"
+        },
+        {
+          "dir": "→",
+          "method": "session/prompt",
+          "detail": "Ship the release cut"
+        },
+        {
+          "dir": "←",
+          "method": "plan/update",
+          "detail": "4 steps · durable task DAG"
+        },
+        {
+          "dir": "←",
+          "method": "session/request_permission",
+          "detail": "native dialog"
+        }
+      ],
+      "note": "Same runtime, store, Goals, subagents, MCP, skills and hooks — without the terminal."
     }
+  },
+  "runtime": {
+    "eyebrow": "03 / Architecture",
+    "title": "One runtime. Three frontends.",
+    "desc": "A terminal-first runtime with three faces: the full TUI, an ACP v2 server any client can drive, and a native desktop app. Configure a provider once — sessions, Goals, permissions and extensions behave identically everywhere.",
+    "diagram": {
+      "frontendsLabel": "Frontends",
+      "terminal": {
+        "name": "tact-ui",
+        "tag": "terminal"
+      },
+      "desktop": {
+        "name": "tact-desktop",
+        "tag": "native GPUI"
+      },
+      "acp": {
+        "name": "tact-acp",
+        "tag": "ACP v2"
+      },
+      "host": {
+        "name": "tact_host",
+        "tag": "session bootstrap · command loop · Goal runner"
+      },
+      "core": {
+        "name": "tact",
+        "tag": "composition root · tools · MCP · hooks · prompts · compaction"
+      },
+      "kernel": {
+        "name": "tact_agent_core",
+        "tag": "bounded kernel · AgentKernel::run · one activation"
+      },
+      "side": {
+        "models": {
+          "name": "tact_llm",
+          "tag": "Anthropic · OpenAI · Responses"
+        },
+        "store": {
+          "name": ".tact/tact.db",
+          "tag": "sessions · usage · tasks · Goals"
+        },
+        "ext": {
+          "name": "extensions",
+          "tag": "MCP · skills · hooks · plugins"
+        }
+      }
+    },
+    "frontends": [
+      {
+        "id": "terminal",
+        "name": "Terminal UI",
+        "cmd": "tact-ui",
+        "desc": "Full-screen TUI, streaming output, inline permission gates and a headless mode for CI."
+      },
+      {
+        "id": "acp",
+        "name": "ACP frontend",
+        "cmd": "tact-acp",
+        "desc": "ACP v2 over stdio: drive the same session from T3 Code or any ACP client."
+      },
+      {
+        "id": "desktop",
+        "name": "Tact Desktop",
+        "cmd": "tact-desktop",
+        "desc": "Native GPUI for macOS, Windows and Linux: session rail, Run map, diff review, command palette."
+      }
+    ]
+  },
+  "tui": {
+    "eyebrow": "01 / Terminal UI",
+    "title": "The terminal is the product.",
+    "desc": "tact-ui is not a thin wrapper around an API. It is a full-screen, keyboard-first TUI with streaming output, inline diffs, permission dialogs, subagents and background tasks — plus a headless mode for CI.",
+    "tabs": {
+      "screenshot": "Screenshot",
+      "tour": "Feature tour",
+      "headless": "Headless"
+    },
+    "windowTitle": "tact-ui · rust-infra/tact · feat/release",
+    "themesLabel": "14 themes",
+    "themes": [
+      "ink",
+      "ink-light",
+      "claude",
+      "claude-dark",
+      "retro",
+      "brutal",
+      "nord",
+      "gruvbox-dark",
+      "solarized-dark",
+      "solarized-light",
+      "kawaii",
+      "japanese",
+      "dark",
+      "light"
+    ],
+    "interactive": {
+      "mode": "INSERT",
+      "hints": [
+        "[Log]",
+        "Tab Focus",
+        "⌘K Commands",
+        "? Help"
+      ],
+      "theme": "ink",
+      "project": "~/Projects/tact",
+      "runMeta": "Run 8F2A · 00:42 · Turn 7",
+      "prompt": "Ship the release cut and verify the suite.",
+      "thinking": "Thinking · planning the release cut (4 steps)",
+      "planNote": "durable task DAG · step 2 of 4",
+      "tools": [
+        {
+          "kind": "bash",
+          "text": "cargo test --workspace",
+          "result": "✓ 142 passed · 0 failed · 28.4s"
+        },
+        {
+          "kind": "edit_file",
+          "text": "CHANGELOG.md",
+          "result": "+18 −2"
+        }
+      ],
+      "diffLines": [
+        "+ ## v2.0.0",
+        "+ - Release cut verified against the workspace gate"
+      ],
+      "background": "background · cargo test --workspace · 28.4s · tail",
+      "subagent": "subagent · docs-reviewer · worktree lane b1f3 · 64%",
+      "compacted": "Context compacted · 84% → 12% · rebuilt from recent turns + handoff summary",
+      "input": "Steer the run, or type / for commands · @ for files",
+      "status": "default · auto/deepseek-v4.1-flash · ctx 18% · cache 96% · 12.4k tokens · 00:42"
+    },
+    "headless": {
+      "cmd": "tact-ui headless \"Add a --verbose flag to the CLI and update the README\"",
+      "steps": [
+        {
+          "kind": "tool",
+          "text": "read_file  crates/tact-ui/src/main.rs",
+          "result": ""
+        },
+        {
+          "kind": "tool",
+          "text": "edit_file  crates/tact-ui/src/main.rs",
+          "result": "+12 −3"
+        },
+        {
+          "kind": "tool",
+          "text": "edit_file  README.md",
+          "result": "+6 −0"
+        },
+        {
+          "kind": "tool",
+          "text": "bash  cargo test -p tact-ui",
+          "result": "✓ 38 passed · 0 failed · 4.2s"
+        }
+      ],
+      "result": "Done. Added --verbose, documented it, and verified the tact-ui tests.",
+      "exitLabel": "$ echo $?",
+      "exitCode": "0",
+      "note": "Final result only. No prompts, no UI — exit code and stdout are the interface."
+    },
+    "points": [
+      {
+        "title": "Keyboard-first, full-screen TUI",
+        "desc": "Streaming tokens, syntax-highlighted diffs, inline permission dialogs, background tasks and subagents — in one terminal surface, with a prompt queue for follow-ups."
+      },
+      {
+        "title": "Every command under /",
+        "desc": "Slash completion covers every built-in command, subcommand and installed skill. Type /goal, /model, /permission, /plugin, /resume — or a skill name."
+      },
+      {
+        "title": "Headless mode for CI",
+        "desc": "tact-ui headless runs with no UI and returns only the final result plus exit status. Built for pipelines, scripts and eval suites."
+      },
+      {
+        "title": "Resume from local state",
+        "desc": "Sessions, messages, tasks, Goals and token usage persist in <project>/.tact/tact.db. tact-ui resume --last reopens the newest session."
+      }
+    ],
+    "screenshot": {
+      "alt": "tact-ui running in the terminal: a long answer about Hong Kong Bitcoin options, top status bar, prompt input and bottom status bar in the Claude Dark theme",
+      "caption": "Real TUI capture",
+      "meta": "Claude Dark · 2000 × 1299",
+      "open": "Open full image"
+    }
+  },
+  "acp": {
+    "eyebrow": "02 / Agent Client Protocol",
+    "title": "Not just a terminal. A protocol.",
+    "desc": "tact-acp exposes a Tact session as an Agent Client Protocol v2 server over stdio. Connect T3 Code or any ACP client to drive the same runtime from a native chat UI — model, permission mode, Goals, subagents, MCP servers, skills and hooks included.",
+    "tabs": {
+      "client": "Client view",
+      "wire": "Wire log"
+    },
+    "commandLabel": "Build the ACP server",
+    "command": "cargo build --release -p tact-acp",
+    "links": [
+      {
+        "label": "tact-acp crate guide",
+        "href": "https://github.com/rust-infra/tact/blob/main/crates/tact-acp/README.md"
+      },
+      {
+        "label": "Agent Client Protocol spec",
+        "href": "https://agentclientprotocol.com/"
+      }
+    ],
+    "points": [
+      {
+        "title": "Same host, same state",
+        "desc": "Every ACP session owns one HostSession, so configuration and persistence are identical to the terminal. Nothing is reimplemented for the editor."
+      },
+      {
+        "title": "Native client surfaces",
+        "desc": "Streaming text and thinking, tool calls with renderable diffs, plan updates from the durable task DAG, background tasks as terminals, token usage and permission prompts become native client UI."
+      },
+      {
+        "title": "Sessions are shared, not copied",
+        "desc": "A client's session list maps to Tact's persisted sessions: import resumes one, delete removes it. A session lock keeps two hosts from writing the same session."
+      },
+      {
+        "title": "Connect in two steps",
+        "desc": "Build tact-acp, then add target/release/tact-acp as a local ACP provider (in T3 Code: Settings → Providers → Add provider → ACP → Local command)."
+      }
+    ],
+    "clientMock": {
+      "connected": "connected · ACP v2",
+      "session": "Session 8F2A · Release cut",
+      "provider": "local provider · tact-acp",
+      "userRole": "You",
+      "agentRole": "Tact",
+      "prompt": "Ship the release cut, then verify the suite.",
+      "reply": "I'll run the workspace gate first, then update the changelog and cut the release.",
+      "planLabel": "Plan · 4 steps",
+      "planStatus": "Executing",
+      "diffLabel": "edit_file CHANGELOG.md",
+      "diffStat": "+18 −2",
+      "compacted": "Context compacted · 61% → 12%",
+      "permKicker": "Permission request",
+      "permTitle": "Allow bash to run?",
+      "permCmd": "cargo test --workspace",
+      "allow": "Allow once",
+      "always": "Always allow",
+      "deny": "Deny",
+      "composer": "Reply in T3 Code..."
+    },
+    "wire": {
+      "title": "ACP v2 · JSON-RPC over stdio",
+      "proto": "JSON-RPC 2.0",
+      "events": [
+        {
+          "dir": "→",
+          "method": "initialize",
+          "detail": "protocolVersion: 2"
+        },
+        {
+          "dir": "←",
+          "method": "session/new",
+          "detail": "host session · local SQLite"
+        },
+        {
+          "dir": "→",
+          "method": "session/prompt",
+          "detail": "Ship the release cut"
+        },
+        {
+          "dir": "←",
+          "method": "plan/update",
+          "detail": "4 steps · durable task DAG"
+        },
+        {
+          "dir": "←",
+          "method": "session/update",
+          "detail": "tool_call · renderable diff"
+        },
+        {
+          "dir": "←",
+          "method": "session/request_permission",
+          "detail": "native dialog"
+        },
+        {
+          "dir": "→",
+          "method": "session/update",
+          "detail": "allow_once"
+        },
+        {
+          "dir": "←",
+          "method": "session/update",
+          "detail": "compaction · 61% → 12%"
+        },
+        {
+          "dir": "←",
+          "method": "session/prompt result",
+          "detail": "stopReason: end_turn"
+        }
+      ],
+      "note": "The same commands answer as /compact-context, /model-select and /permission-mode inside T3 Code, while bare spellings still work for other clients."
+    }
+  },
+  "why": {
+    "eyebrow": "04 / Why tact",
+    "title": "An agent loop that outlives its context window is a distributed system.",
+    "desc": "It has partial state, concurrent writers, retries, crashes and one very expensive shared resource that runs out. tact is built by someone who has run that class of system before — and the runtime borrows the backend playbook.",
+    "tableHead": {
+      "problem": "Runtime problem",
+      "answer": "What a high-traffic backend does instead"
+    },
+    "rows": [
+      {
+        "problem": "Context window fills up",
+        "answer": "Rebuild a projection from the source of truth. Keep the cache cheap to discard.",
+        "proof": "Layered compaction · JSONL transcripts"
+      },
+      {
+        "problem": "A tool returns 40k tokens",
+        "answer": "Page the results; never inline them. Same as pre-slicing Redis results for a hot API.",
+        "proof": "Large-output spill · short previews"
+      },
+      {
+        "problem": "A Goal crashes mid-flight",
+        "answer": "Lease-fence the writer so the effect cannot apply twice.",
+        "proof": "Bounded activations · evidence-based completion"
+      },
+      {
+        "problem": "Token cost is invisible",
+        "answer": "Persist per-call usage, cache hit/miss and reasoning tokens to local SQLite.",
+        "proof": "Trajectory ledger · local telemetry"
+      }
+    ],
+    "note": "Design notes from six years building high-traffic backend systems — homepage recommendations, community and social graph at Hago; PBFT and P2P routing on a DAG blockchain; IM at Echo Music; cloud storage at Kugou and UpYun."
   },
   "features": {
-    "title": "Features",
-    "agent_loop": {
-      "title": "Agent loop",
-      "desc": "Streaming outputs, automatic context compaction, crash recovery. Run headless or interactive."
+    "eyebrow": "05 / Capabilities",
+    "title": "The hard parts, handled.",
+    "desc": "Not a chat wrapper. A runtime built for real repositories, forty-tool turns and runs that last longer than a coffee break.",
+    "compaction": {
+      "title": "Context that survives",
+      "desc": "Oversized tool results spill to disk with a short preview. Layered compaction rebuilds context from recent turns and a handoff summary, while persistent memory keeps prompt cost flat: an index goes in, topic bodies load on demand.",
+      "tags": [
+        "Large-output spill",
+        "Micro + full compact",
+        "Persistent memory"
+      ],
+      "visual": {
+        "before": "84%",
+        "after": "12%",
+        "beforeLabel": "Before",
+        "afterLabel": "After",
+        "caption": "Context after rebuild",
+        "layers": [
+          "Large-output spill",
+          "Full compact",
+          "Rebuild from source"
+        ]
+      }
     },
-    "tools": {
-      "title": "40+ tools",
-      "desc": "File I/O, Shell, LSP, Web search, Team messaging, Worktree isolation, Cron scheduling."
+    "parallel": {
+      "title": "Parallel by construction",
+      "desc": "Every call declares its footprint. Pure reads run together, conflicting writes wait their wave, and the transcript still lands in model order.",
+      "tags": [
+        "Footprint-aware waves",
+        "MCP servers parallelize across servers"
+      ],
+      "visual": {
+        "wave1": "read_file ×3",
+        "wave2": "grep ×2",
+        "wave3": "edit_file",
+        "barrier": "wave barrier"
+      }
     },
-    "permissions": {
-      "title": "Permission modes",
-      "desc": "Choose your safety level: default (ask per action), plan (review before execution), auto (fully autonomous)."
+    "goals": {
+      "title": "Goals that outlive a session",
+      "desc": "A Goal is a long-running objective with criteria, bounded activations and checkpoints. Completion is checked against recorded evidence — not the model's word.",
+      "tags": [
+        "Criteria + evidence",
+        "Pause · steer · resume"
+      ],
+      "visual": {
+        "title": "Release v2.0",
+        "criteria": [
+          "Tests pass",
+          "Changelog written",
+          "Artifacts verified"
+        ],
+        "status": "3 / 3 evidence"
+      }
     },
     "subagents": {
-      "title": "Sub-agents & worktrees",
-      "desc": "Spawn child agents in isolated git worktrees for parallel, sandboxed task execution."
+      "title": "Sub-agents in isolated lanes",
+      "desc": "Child agents start with fresh context and their own git worktree. They message back through inboxes; your branch never gets stepped on.",
+      "tags": [
+        "Worktree isolation",
+        "Team inboxes"
+      ],
+      "visual": {
+        "main": "main",
+        "laneA": "worktree · A",
+        "laneB": "worktree · B",
+        "done": "isolated lanes"
+      }
     },
-    "mcp": {
-      "title": "Native MCP",
-      "desc": "Use any MCP server as a tool provider. Extend tact with the growing MCP ecosystem."
+    "permissions": {
+      "title": "Permission gates you can trust",
+      "desc": "Read-only tools run free. Writes ask once. Plan mode denies every write. Auto approves capabilities, but the credential scanner still refuses secret reads — and cloned hooks stay untrusted until you approve them.",
+      "tags": [
+        "default · plan · auto",
+        "Hook trust"
+      ],
+      "visual": {
+        "modes": [
+          "default",
+          "plan",
+          "auto"
+        ],
+        "note": "credential scanner stays on"
+      }
+    },
+    "extensions": {
+      "title": "Extend everything",
+      "desc": "MCP servers add tools, resources and prompts at runtime. Skills are SKILL.md playbooks. Hooks fire around tools and sessions. Plugins bundle all of it from a marketplace.",
+      "toolsLine": "40 native tools for files, shell, tasks, Goals, sub-agents, worktrees, memory, skills and user input.",
+      "tags": [
+        "MCP",
+        "Skills",
+        "Hooks",
+        "Plugins"
+      ],
+      "command": "/plugin install superpowers@claude-plugins-official"
     }
+  },
+  "desktop": {
+    "eyebrow": "07 / Tact Desktop",
+    "title": "A control room for long runs.",
+    "desc": "When you want a window: the native GPUI app for macOS, Windows and Linux. Same runtime as the terminal — with the surfaces a mouse and a long-running run deserve.",
+    "themeLabel": "Preview theme",
+    "light": "Light",
+    "dark": "Dark",
+    "points": [
+      {
+        "title": "Session rail & manager",
+        "desc": "Every project and session, pinned or archived, with fuzzy search and fork."
+      },
+      {
+        "title": "Five inspectors",
+        "desc": "Run, Goals, Subagents, Context and Background — one keystroke away with ⌘1–5."
+      },
+      {
+        "title": "Command palette",
+        "desc": "Every tact-ui command and setting under ⌘K, including skills and subagents."
+      },
+      {
+        "title": "Review before commit",
+        "desc": "Multi-file patches open as a per-file accept/reject table. Permissions render as native gates."
+      },
+      {
+        "title": "Queue & attachments",
+        "desc": "Queue follow-ups mid-run, send one now with Enter, paste images or mention files with @."
+      },
+      {
+        "title": "Themes & type scale",
+        "desc": "Tact, Claude and Cursor families in light and dark, 1.0–1.5 text scale, reduced motion."
+      }
+    ],
+    "panels": {
+      "goals": {
+        "items": [
+          {
+            "title": "Ship v2.0 release",
+            "meta": "3 of 4 criteria · active",
+            "value": "72%"
+          },
+          {
+            "title": "Trim session startup",
+            "meta": "Evidence recorded",
+            "value": "100%"
+          }
+        ]
+      },
+      "subagents": {
+        "items": [
+          {
+            "title": "frontend-mapper",
+            "meta": "12m 08s · 32.1k ctx · 2 tool calls",
+            "value": "64%",
+            "status": "active"
+          },
+          {
+            "title": "docs-reviewer",
+            "meta": "queued · worktree lane",
+            "value": "0%",
+            "status": "queued"
+          }
+        ]
+      },
+      "context": {
+        "used": "18%",
+        "note": "36.4k of 200k window",
+        "items": [
+          {
+            "label": "System + memory index",
+            "value": "8.2k"
+          },
+          {
+            "label": "Recent turns",
+            "value": "19.4k"
+          },
+          {
+            "label": "Tool previews",
+            "value": "6.1k"
+          }
+        ]
+      },
+      "background": {
+        "items": [
+          {
+            "cmd": "cargo test --workspace",
+            "meta": "running · 28.4s",
+            "status": "tail"
+          },
+          {
+            "cmd": "npm run build",
+            "meta": "done · 6.2s",
+            "status": "exit 0"
+          }
+        ]
+      }
+    }
+  },
+  "principles": {
+    "eyebrow": "06 / Local by default",
+    "title": "No account. No cloud. No telemetry.",
+    "desc": "Tact has no hosted service. The only traffic is what you configure: your model provider, your MCP servers, transcription, and GitHub when you run tact-ui upgrade.",
+    "stats": [
+      {
+        "value": "0",
+        "label": "accounts or telemetry"
+      },
+      {
+        "value": "1",
+        "label": "SQLite file per project"
+      },
+      {
+        "value": "3",
+        "label": "permission modes"
+      },
+      {
+        "value": "40",
+        "label": "native tools"
+      }
+    ],
+    "filesTitle": "Where your state lives",
+    "files": [
+      {
+        "path": "~/.tact/",
+        "desc": "global settings, plugins, hook approvals, MCP tokens"
+      },
+      {
+        "path": "<project>/.tact/tact.db",
+        "desc": "sessions, messages, token usage, tasks, Goals, worktrees"
+      },
+      {
+        "path": "~/.tact/projects/<slug>/memory/",
+        "desc": "per-repository Markdown memories, one fact per file"
+      }
+    ],
+    "footnote": "Nothing leaves your machine unless you configure it to. The permission scanner still refuses secret reads, even in auto mode."
   },
   "install": {
-    "title": "Quick Start",
+    "eyebrow": "08 / Quick start",
+    "title": "From zero to first run in under a minute.",
+    "desc": "Install the CLI, point it at a provider, and run. The installer prefers a matching release asset and falls back to building from source with Rust 1.99+.",
     "step1": {
-      "title": "Install",
-      "desc": "Run the install script on Unix or Windows.",
-      "tab_unix": "Unix",
-      "tab_windows": "Windows",
-      "cmd_unix": "curl -sSL https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.sh | bash",
-      "cmd_windows": "powershell -c \"irm https://raw.githubusercontent.com/rust-infra/tact/main/scripts/install.ps1 | iex\""
+      "label": "01 / Install",
+      "title": "Install tact-ui",
+      "desc": "Unix and macOS, or PowerShell on Windows. Both prefer a matching release asset and build from source if needed.",
+      "tabUnix": "macOS / Linux",
+      "tabWindows": "Windows",
+      "note": "Install options: --from-source, --release, --install-dir, --system."
     },
     "step2": {
-      "title": "Configure",
-      "desc": "Create a tact.toml in your project root.",
-      "config": "[llm]\nprovider = \"deepseek\"\n\n[llm.providers.deepseek]\napi_key = \"sk-ant-...\"\nbase_url = \"https://api.deepseek.com\"\nmodel = \"deepseek-v4-flash\"\nmodels = [\n    \"deepseek-v4-flash\",\n    \"deepseek-v4-pro\",\n]"
+      "label": "02 / Configure",
+      "title": "Add a provider",
+      "desc": "Drop config.toml in your project root, or use ~/.tact/config.toml for user-level defaults.",
+      "note": "CLI flags override the config file. See config.example.toml for every field."
     },
     "step3": {
-      "title": "Run",
-      "desc": "Launch interactive or headless mode.",
-      "cmd_interactive": "tact-ui --config=tact.toml",
-      "cmd_headless": "tact-ui --config=tact.toml headless \"Refactor this module\""
-    }
-  },
-  "theme_preview": {
-    "title": "Theme preview",
-    "retro": "retro",
-    "nord": "nord",
-    "brutal": "brutal",
-    "dark": "dark"
+      "label": "03 / Run",
+      "title": "Open a session",
+      "desc": "Start the TUI, launch the desktop app, or run headless in CI. Resume where you left off with tact-ui resume --last.",
+      "note": "Press / for commands, @ for files, and Shift+Enter for a new line."
+    },
+    "fromSource": {
+      "label": "Prefer source?",
+      "title": "Build from a checkout",
+      "desc": "Requires Rust 1.99+ and SQLite build dependencies on Linux.",
+      "cmd": "cargo build --release --locked -p tact-ui"
+    },
+    "resources": [
+      {
+        "title": "GitHub releases",
+        "desc": "Binaries for macOS, Linux and Windows, plus checksums.",
+        "href": "https://github.com/rust-infra/tact/releases"
+      },
+      {
+        "title": "Architecture",
+        "desc": "Crate map, permission order, hook events and wire protocol.",
+        "href": "https://github.com/rust-infra/tact/blob/main/ARCHITECTURE.md"
+      },
+      {
+        "title": "The book",
+        "desc": "Long-form Chinese chapters on compaction, tools, Goals and evaluation.",
+        "href": "https://github.com/rust-infra/tact/blob/main/book/index_zh.html"
+      }
+    ]
   },
   "footer": {
-    "github": "GitHub",
-    "issues": "Issues",
-    "contributing": "Contributing",
-    "mit": "MIT",
-    "built_with": "Built with 🦀 by Rg0x80"
+    "tagline": "A terminal-first agent runtime, under your control.",
+    "columns": [
+      {
+        "title": "Product",
+        "links": [
+          {
+            "label": "TUI",
+            "href": "#terminal"
+          },
+          {
+            "label": "ACP",
+            "href": "#acp"
+          },
+          {
+            "label": "Capabilities",
+            "href": "#capabilities"
+          },
+          {
+            "label": "Desktop",
+            "href": "#desktop"
+          },
+          {
+            "label": "Install",
+            "href": "#install"
+          }
+        ]
+      },
+      {
+        "title": "Resources",
+        "links": [
+          {
+            "label": "GitHub",
+            "href": "https://github.com/rust-infra/tact"
+          },
+          {
+            "label": "Releases",
+            "href": "https://github.com/rust-infra/tact/releases"
+          },
+          {
+            "label": "Documentation",
+            "href": "https://github.com/rust-infra/tact/blob/main/README.md"
+          },
+          {
+            "label": "Architecture",
+            "href": "https://github.com/rust-infra/tact/blob/main/ARCHITECTURE.md"
+          }
+        ]
+      },
+      {
+        "title": "More",
+        "links": [
+          {
+            "label": "Issues",
+            "href": "https://github.com/rust-infra/tact/issues"
+          },
+          {
+            "label": "MIT License",
+            "href": "https://github.com/rust-infra/tact/blob/main/LICENSE"
+          },
+          {
+            "label": "Ko-fi",
+            "href": "https://ko-fi.com/00x80"
+          }
+        ]
+      }
+    ],
+    "parent": "ai.0x81",
+    "built": "MIT licensed · Built in Rust by Rg0x80",
+    "copyright": "© 2026 0x81"
   }
 }
