@@ -1,0 +1,45 @@
+//! `micro-gateway` binary: serves the HTTP gateway on `GATEWAY_LISTEN_ADDR`.
+
+use std::sync::Arc;
+
+use micro_gateway::{Config, Gateway};
+use rust_micro::{client::Client, prelude::*, selector::RandomSelector, web};
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    rust_micro::logger::init_from_env()?;
+    rust_micro::register_plugins();
+
+    let config = Config::from_env().map_err(|err| {
+        Error::internal_server_error("micro-gateway", format!("invalid configuration: {err}"))
+    })?;
+    let mut micro_config = rust_micro::cmd::Config::from_env_and_args()?;
+    let transport_configured = std::env::var_os("MICRO_TRANSPORT").is_some()
+        || std::env::args()
+            .skip(1)
+            .any(|arg| arg == "--transport" || arg.starts_with("--transport="));
+    if !transport_configured {
+        micro_config.transport.clone_from(&config.transport);
+    }
+
+    let registry = micro_config.build_registry()?;
+    let transport = micro_config.build_transport()?;
+    let client = Client::new(Arc::clone(&registry), Arc::new(RandomSelector), transport)
+        .with_options(micro_config.client_options());
+    let gateway = Gateway::new(client).with_max_body_bytes(config.max_body_bytes);
+    let service = web::Service::new(config.service_name.clone(), gateway.router())
+        .with_version(config.service_version.clone())
+        .with_registry(Arc::clone(&registry))
+        .with_address(config.listen_addr.clone());
+
+    tracing::info!(
+        service = %config.service_name,
+        version = %config.service_version,
+        address = %config.listen_addr,
+        registry = %micro_config.registry,
+        transport = %micro_config.transport,
+        max_body_bytes = config.max_body_bytes,
+        "micro gateway listening"
+    );
+    service.run().await
+}
