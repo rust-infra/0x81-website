@@ -1,11 +1,6 @@
 //! `agent-api` binary: serves the Tact agent over rust-micro's gRPC transport.
 
-use std::sync::Arc;
-
-use agent_api::{
-    Config, RuntimeInfo, SessionManager, generated::services::register_agent, model::build_model,
-    service::AgentApi,
-};
+use agent_api::{Config, RuntimeInfo, SessionManager, domain::build_model, server};
 use rust_micro::prelude::*;
 use tact_agent_sdk::AgentBuilder;
 
@@ -40,13 +35,6 @@ async fn main() -> Result<()> {
         micro_config.transport.clone_from(&config.transport);
     }
 
-    let service = Service::builder()
-        .name(config.service_name.clone())
-        .version(config.service_version.clone())
-        .from_config(micro_config)
-        .build()?;
-    register_agent(service.server(), Arc::new(AgentApi::new(manager)))?;
-
     tracing::info!(
         service = %config.service_name,
         version = %config.service_version,
@@ -55,5 +43,6 @@ async fn main() -> Result<()> {
         transport = %config.transport,
         "agent API service starting"
     );
+    let service = server::rpc(&config, micro_config, manager)?;
     service.run().await
 }

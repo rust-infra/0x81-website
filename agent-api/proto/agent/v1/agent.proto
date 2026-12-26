@@ -1,18 +1,32 @@
 syntax = "proto3";
 
+// Version 1 of the agent API for the gateway and gRPC clients. A breaking
+// change means a new package, agent.v2, served next to this one until every
+// client has moved.
 package agent.v1;
+
+import "common/v1/result.proto";
 
 option go_package = "github.com/rust-infra/agent-api/gen/agent/v1;agentv1";
 
-// Agent is the gRPC-style contract for the Tact agent service. Every RPC is
-// carried over rust-micro's gRPC transport (go-micro Transport.Stream).
-service Agent {
+// AgentService is the Tact agent API. Every RPC is carried over rust-micro's
+// gRPC transport (go-micro Transport.Stream) and accepts protobuf or JSON.
+// Clients outside the cluster use the JSON gateway at /api/v1.
+service AgentService {
+  // Health reports the service status and the configured model provider.
   rpc Health(HealthRequest) returns (HealthResponse);
+  // CreateSession creates a session, or returns the existing one for the id.
   rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
+  // GetSession returns a session's counters and serialized state.
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  // Run sends one user message to a session and waits for the reply.
   rpc Run(RunRequest) returns (RunResponse);
+  // StreamRun sends one user message and streams the run's events. Domain
+  // errors are delivered in the terminal result RunResponse.result.
   rpc StreamRun(RunRequest) returns (stream RunEvent);
+  // CancelRun cancels the active run of a session, if any.
   rpc CancelRun(CancelRunRequest) returns (CancelRunResponse);
+  // CompactSession summarizes a session into a compaction summary.
   rpc CompactSession(CompactSessionRequest) returns (CompactSessionResponse);
 }
 
@@ -25,6 +39,7 @@ message HealthResponse {
   string provider = 4;
   string model = 5;
   uint32 max_turns = 6;
+  common.v1.Result result = 100;
 }
 
 message CreateSessionRequest {
@@ -34,6 +49,7 @@ message CreateSessionRequest {
 
 message CreateSessionResponse {
   string session_id = 1;
+  common.v1.Result result = 100;
 }
 
 message GetSessionRequest {
@@ -46,11 +62,13 @@ message GetSessionResponse {
   uint32 message_count = 3;
   // JSON-encoded tact_agent_api::AgentState (transcript, cursor, counters).
   string state_json = 4;
+  common.v1.Result result = 100;
 }
 
 message RunRequest {
   // Empty auto-creates a session with a generated id.
   string session_id = 1;
+  // The user message for this run; must not be blank.
   string message = 2;
   // Optional caller-chosen run id. Empty generates `run_<uuid>`.
   string run_id = 3;
@@ -70,6 +88,7 @@ message RunResponse {
   uint64 tool_calls = 7;
   // JSON-encoded tact_agent_api::RunOutcome.
   string outcome_json = 8;
+  common.v1.Result result = 100;
 }
 
 message RunEvent {
@@ -91,10 +110,12 @@ message CancelRunRequest {
 
 message CancelRunResponse {
   bool cancelled = 1;
+  common.v1.Result result = 100;
 }
 
 message CompactSessionRequest {
   string session_id = 1;
+  // Optional compaction focus; empty uses the default.
   string focus = 2;
 }
 
@@ -102,4 +123,5 @@ message CompactSessionResponse {
   string session_id = 1;
   // JSON-encoded tact_agent_api::CompactionOutcome.
   string outcome_json = 2;
+  common.v1.Result result = 100;
 }

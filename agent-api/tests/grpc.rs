@@ -1,26 +1,29 @@
+//! Agent gRPC (rust-micro proto RPC) coverage.
+
 use std::sync::Arc;
 
 use agent_api::{
-    RuntimeInfo, SessionManager,
-    generated::agent::v1::{
-        CancelRunRequest, CreateSessionRequest, GetSessionRequest, HealthRequest, RunEvent,
-        RunRequest, run_event,
+    AppError, ErrorCode, RuntimeInfo, SessionManager, check,
+    handler::{
+        AgentServiceClient, agent_service,
+        pb::{
+            CancelRunRequest, CreateSessionRequest, GetSessionRequest, HealthRequest, RunEvent,
+            RunRequest, run_event,
+        },
     },
-    generated::services::{AgentClient, register_agent},
-    service::AgentApi,
 };
 use rust_micro::{
     broker::memory::MemoryBroker,
     bytes::Bytes,
-    client::Client,
+    client::{Client, Options as ClientOptions},
     cmd::Config as MicroConfig,
-    codec::CONTENT_TYPE_JSON,
+    codec::{CONTENT_TYPE_JSON, CONTENT_TYPE_PROTO},
     prelude::*,
     registry::{Registry, memory::MemoryRegistry},
     selector::RandomSelector,
     transport::{Transport, memory::MemoryTransport},
 };
-use tact_agent_api::{ModelPort, StopReason};
+use tact_agent_api::{ModelError, ModelErrorKind, ModelPort, StopReason};
 use tact_agent_core::test_support::{ModelScript, ScriptedModel, events, text_response};
 use tact_agent_sdk::AgentBuilder;
 
@@ -34,7 +37,7 @@ fn runtime_info() -> RuntimeInfo {
     }
 }
 
-async fn start_service(model: Arc<dyn ModelPort>) -> (Service, AgentClient) {
+async fn start_service(model: Arc<dyn ModelPort>) -> (Service, AgentServiceClient) {
     let builder = AgentBuilder::new(model).system_prompt("test system prompt");
     let manager = SessionManager::build(builder, runtime_info()).expect("manager");
     let service = Service::builder()
@@ -49,9 +52,9 @@ async fn start_service(model: Arc<dyn ModelPort>) -> (Service, AgentClient) {
         })
         .build()
         .expect("service");
-    register_agent(service.server(), Arc::new(AgentApi::new(manager))).expect("register");
+    agent_service::register(service.server(), manager).expect("register");
     service.start().await.expect("start");
-    let client = AgentClient::new(service.client().clone(), "agent-api");
+    let client = AgentServiceClient::new(service.client().clone(), "agent-api");
     (service, client)
 }
 
@@ -74,30 +77,27 @@ async fn health_and_unary_session_roundtrip() {
     let (service, client) = start_service(model).await;
     let ctx = Context::default();
 
-    let health = client
-        .health(&ctx, &HealthRequest {})
-        .await
-        .expect("health");
+    let health = check(client.health(&ctx, &HealthRequest {}).await).expect("health");
     assert_eq!(health.status, "ok");
     assert_eq!(health.service, "agent-api");
     assert_eq!(health.model, "test-model");
     assert_eq!(health.max_turns, 8);
+    assert!(health.result.is_none());
 
-    let created = client
-        .create_session(
-            &ctx,
-            &CreateSessionRequest {
-                session_id: "s1".to_owned(),
-            },
-        )
-        .await
-        .expect("create session");
+    let created = check(
+        client
+            .create_session(
+                &ctx,
+                &CreateSessionRequest {
+                    session_id: "s1".to_owned(),
+                },
+            )
+            .await,
+    )
+    .expect("create session");
     assert_eq!(created.session_id, "s1");
 
-    let run = client
-        .run(&ctx, &run_request("s1", "hi"))
-        .await
-        .expect("run");
+    let run = check(client.run(&ctx, &run_request("s1", "hi")).await).expect("run");
     assert_eq!(run.session_id, "s1");
     assert_eq!(run.stop, "completed");
     assert_eq!(run.reply, "hello from tact");
@@ -105,15 +105,17 @@ async fn health_and_unary_session_roundtrip() {
     assert_eq!(run.total_turns, 1);
     assert!(!run.run_id.is_empty());
 
-    let session = client
-        .get_session(
-            &ctx,
-            &GetSessionRequest {
-                session_id: "s1".to_owned(),
-            },
-        )
-        .await
-        .expect("get session");
+    let session = check(
+        client
+            .get_session(
+                &ctx,
+                &GetSessionRequest {
+                    session_id: "s1".to_owned(),
+                },
+            )
+            .await,
+    )
+    .expect("get session");
     assert_eq!(session.total_turns, 1);
     assert_eq!(session.message_count, 2);
     assert!(session.state_json.contains("hello from tact"));
@@ -131,7 +133,7 @@ async fn unary_run_generates_session_id_when_empty() {
     let (service, client) = start_service(model).await;
     let ctx = Context::default();
 
-    let run = client.run(&ctx, &run_request("", "hi")).await.expect("run");
+    let run = check(client.run(&ctx, &run_request("", "hi")).await).expect("run");
     assert!(run.session_id.starts_with("sess_"));
     assert_eq!(run.reply, "auto session");
 
@@ -169,6 +171,67 @@ async fn stream_run_emits_events_then_result() {
     assert_eq!(result.session_id, "stream-1");
     assert_eq!(result.reply, "streamed answer");
     assert_eq!(result.stop, "completed");
+    assert!(result.result.is_none());
+
+    service.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn stream_run_validation_errors_use_terminal_result() {
+    let model = ScriptedModel::new(vec![]);
+    let (service, client) = start_service(model).await;
+    let ctx = Context::default();
+
+    let mut stream = client
+        .stream_run_stream(&ctx, &run_request("stream-error", "   "))
+        .await
+        .expect("open stream");
+    let event = stream
+        .recv_proto::<RunEvent>()
+        .await
+        .expect("recv")
+        .expect("terminal result");
+    assert_eq!(event.kind, "result");
+    let Some(run_event::Payload::Result(response)) = event.payload else {
+        panic!("expected result payload");
+    };
+    let result = response.result.expect("result");
+    assert_eq!(result.err_code, 42200);
+    assert_eq!(result.fields["message"], "must not be empty");
+    assert!(
+        stream
+            .recv_proto::<RunEvent>()
+            .await
+            .expect("recv")
+            .is_none()
+    );
+
+    service.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn stream_run_model_errors_use_terminal_result() {
+    let model = ScriptedModel::new(vec![ModelScript::Error(ModelError::new(
+        ModelErrorKind::Permanent,
+        "model down",
+    ))]);
+    let (service, client) = start_service(model).await;
+    let ctx = Context::default();
+
+    let mut stream = client
+        .stream_run_stream(&ctx, &run_request("stream-model-error", "hi"))
+        .await
+        .expect("open stream");
+    let mut terminal = None;
+    while let Some(event) = stream.recv_proto::<RunEvent>().await.expect("recv") {
+        if let Some(run_event::Payload::Result(response)) = event.payload {
+            terminal = Some(response);
+        }
+    }
+    let response = terminal.expect("terminal result");
+    let result = response.result.expect("result");
+    assert_eq!(result.err_code, 50301);
+    assert_eq!(result.message, "model down");
 
     service.stop().await.expect("stop");
 }
@@ -196,15 +259,17 @@ async fn cancel_run_stops_active_stream() {
         .expect("run_started event");
     assert_eq!(started.kind, "run_started");
 
-    let cancelled = client
-        .cancel_run(
-            &ctx,
-            &CancelRunRequest {
-                session_id: "cancel-1".to_owned(),
-            },
-        )
-        .await
-        .expect("cancel");
+    let cancelled = check(
+        client
+            .cancel_run(
+                &ctx,
+                &CancelRunRequest {
+                    session_id: "cancel-1".to_owned(),
+                },
+            )
+            .await,
+    )
+    .expect("cancel");
     assert!(cancelled.cancelled);
 
     let mut result = None;
@@ -221,23 +286,35 @@ async fn cancel_run_stops_active_stream() {
 }
 
 #[tokio::test]
-async fn empty_message_and_unknown_session_are_rejected() {
+async fn empty_message_and_unknown_session_use_result_errors() {
     let model = ScriptedModel::new(vec![]);
     let (service, client) = start_service(model).await;
     let ctx = Context::default();
 
-    let bad = client.run(&ctx, &run_request("s1", "   ")).await;
-    assert!(bad.is_err(), "empty message must be rejected");
+    let bad = check(client.run(&ctx, &run_request("s1", "   ")).await)
+        .expect_err("empty message must be rejected");
+    assert_eq!(bad.error_code(), ErrorCode::InvalidInput);
+    assert_eq!(bad.code(), 42200);
+    assert_eq!(
+        bad.fields()
+            .and_then(|fields| fields.get("message"))
+            .map(String::as_str),
+        Some("must not be empty")
+    );
 
-    let missing = client
-        .get_session(
-            &ctx,
-            &GetSessionRequest {
-                session_id: "does-not-exist".to_owned(),
-            },
-        )
-        .await;
-    assert!(missing.is_err(), "unknown session must be rejected");
+    let missing = check(
+        client
+            .get_session(
+                &ctx,
+                &GetSessionRequest {
+                    session_id: "does-not-exist".to_owned(),
+                },
+            )
+            .await,
+    )
+    .expect_err("unknown session must be rejected");
+    assert_eq!(missing.error_code(), ErrorCode::NotFound);
+    assert_eq!(missing.code(), 40400);
 
     service.stop().await.expect("stop");
 }
@@ -270,23 +347,26 @@ async fn real_grpc_transport_roundtrip() {
         .from_config(config)
         .build()
         .expect("service");
-    register_agent(service.server(), Arc::new(AgentApi::new(manager))).expect("register");
+    agent_service::register(service.server(), manager).expect("register");
     service.start().await.expect("start");
 
     let client = Client::new(registry, Arc::new(RandomSelector), transport);
-    let agent = AgentClient::new(client, "agent-api");
     let ctx = Context::default();
 
-    let health = agent
-        .health(&ctx, &HealthRequest {})
-        .await
-        .expect("health over grpc");
+    let json_agent = AgentServiceClient::new(client.clone(), "agent-api");
+    let health = check(json_agent.health(&ctx, &HealthRequest {}).await)
+        .expect("health over grpc with JSON");
     assert_eq!(health.status, "ok");
 
-    let run = agent
-        .run(&ctx, &run_request("grpc-1", "hi"))
-        .await
-        .expect("run over grpc");
+    let proto_agent = AgentServiceClient::new(
+        client.with_options(ClientOptions {
+            content_type: CONTENT_TYPE_PROTO.to_owned(),
+            ..ClientOptions::default()
+        }),
+        "agent-api",
+    );
+    let run = check(proto_agent.run(&ctx, &run_request("grpc-1", "hi")).await)
+        .expect("run over grpc with protobuf");
     assert_eq!(run.reply, "answer over grpc");
     assert_eq!(run.stop, "completed");
 
@@ -308,7 +388,7 @@ async fn json_requests_are_decoded_and_encoded() {
         .call_raw(
             &ctx,
             "agent-api",
-            "Agent.Health",
+            "AgentService.Health",
             Bytes::from_static(b"{}"),
             CONTENT_TYPE_JSON,
         )
@@ -318,12 +398,13 @@ async fn json_requests_are_decoded_and_encoded() {
     assert_eq!(health["status"], "ok");
     assert_eq!(health["service"], "agent-api");
     assert_eq!(health["maxTurns"], 8);
+    assert!(health.get("result").is_none());
 
     let run_body = client
         .call_raw(
             &ctx,
             "agent-api",
-            "Agent.Run",
+            "AgentService.Run",
             Bytes::from_static(br#"{"sessionId":"json-1","message":"hi"}"#),
             CONTENT_TYPE_JSON,
         )
@@ -344,7 +425,7 @@ async fn json_requests_are_decoded_and_encoded() {
         .call_raw(
             &ctx,
             "agent-api",
-            "Agent.GetSession",
+            "AgentService.GetSession",
             Bytes::from_static(br#"{"sessionId":"json-1"}"#),
             CONTENT_TYPE_JSON,
         )
@@ -364,6 +445,75 @@ async fn json_requests_are_decoded_and_encoded() {
 }
 
 #[tokio::test]
+async fn json_expected_errors_use_common_result() {
+    let model = ScriptedModel::new(vec![]);
+    let (service, _client) = start_service(model).await;
+    let client = service.client().clone();
+    let ctx = Context::new("json-result");
+
+    let body = client
+        .call_raw(
+            &ctx,
+            "agent-api",
+            "AgentService.Run",
+            Bytes::from_static(br#"{"sessionId":"s","message":"   "}"#),
+            CONTENT_TYPE_JSON,
+        )
+        .await
+        .expect("result response");
+    let value: serde_json::Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(value["result"]["errCode"], 42200);
+    assert_eq!(value["result"]["message"], "invalid input: message");
+    assert_eq!(value["result"]["fields"]["message"], "must not be empty");
+
+    service.stop().await.expect("stop");
+}
+
+#[test]
+fn domain_errors_round_trip_through_common_result() {
+    for (error, code, message) in [
+        (
+            AppError::internal(std::io::Error::other("boom")),
+            ErrorCode::Internal,
+            "internal server error",
+        ),
+        (
+            AppError::new(ErrorCode::Unavailable, "model down"),
+            ErrorCode::Unavailable,
+            "model down",
+        ),
+    ] {
+        let result = error.to_rpc_result();
+        assert_eq!(result.err_code, code.code());
+        assert_eq!(result.message, message);
+        let restored = AppError::from_rpc_result(&result);
+        assert_eq!(restored.error_code(), code);
+    }
+}
+
+#[tokio::test]
+async fn unary_run_model_errors_use_common_result() {
+    let model = ScriptedModel::new(vec![ModelScript::Error(ModelError::new(
+        ModelErrorKind::Permanent,
+        "model down",
+    ))]);
+    let (service, client) = start_service(model).await;
+    let ctx = Context::default();
+
+    let error = check(
+        client
+            .run(&ctx, &run_request("unary-model-error", "hi"))
+            .await,
+    )
+    .expect_err("model failure");
+    assert_eq!(error.error_code(), ErrorCode::Unavailable);
+    assert_eq!(error.code(), 50301);
+    assert_eq!(error.message(), "model down");
+
+    service.stop().await.expect("stop");
+}
+
+#[tokio::test]
 async fn invalid_json_requests_are_rejected() {
     let model = ScriptedModel::new(vec![]);
     let (service, _client) = start_service(model).await;
@@ -374,7 +524,7 @@ async fn invalid_json_requests_are_rejected() {
         .call_raw(
             &ctx,
             "agent-api",
-            "Agent.Run",
+            "AgentService.Run",
             Bytes::from_static(br#"{"unknown":true}"#),
             CONTENT_TYPE_JSON,
         )
@@ -400,7 +550,7 @@ async fn json_stream_emits_json_events() {
         .stream_raw(
             &ctx,
             "agent-api",
-            "Agent.StreamRun",
+            "AgentService.StreamRun",
             Bytes::from_static(br#"{"sessionId":"json-stream-1","message":"hi"}"#),
             CONTENT_TYPE_JSON,
         )

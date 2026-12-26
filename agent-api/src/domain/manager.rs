@@ -1,17 +1,20 @@
 //! Session ownership, event fan-out, and Tact agent lifecycle.
 
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::{collections::BTreeMap, sync::Arc};
 
 use tact_agent_api::{
-    AgentEvent, AgentMessage, AgentRole, EventDelivery, EventPort, MessageOrigin, RunContext,
-    RunId, RunOutcome,
+    AgentEvent, AgentMessage, AgentRole, CompactionOutcome, CompactionRequest, EventDelivery,
+    EventPort, MessageOrigin, RunContext, RunId, RunOutcome,
 };
 use tact_agent_sdk::{
     Agent, AgentBuildError, AgentBuilder, AgentSession, KernelError, SessionControl,
 };
 use tokio::sync::{Mutex, broadcast, oneshot};
 use uuid::Uuid;
+
+use crate::dao::SessionDao;
+
+use super::errors::AppError;
 
 /// Capacity of the in-process event fan-out buffer.
 const EVENT_CHANNEL_CAPACITY: usize = 1024;
@@ -70,7 +73,7 @@ pub struct RunHandle {
 pub struct SessionManager {
     agent: Agent,
     events: broadcast::Sender<EventEnvelope>,
-    sessions: RwLock<HashMap<String, Arc<SessionEntry>>>,
+    sessions: SessionDao,
     info: RuntimeInfo,
 }
 
@@ -86,7 +89,7 @@ impl SessionManager {
         Ok(Arc::new(Self {
             agent,
             events,
-            sessions: RwLock::new(HashMap::new()),
+            sessions: SessionDao::new(),
             info,
         }))
     }
@@ -112,11 +115,7 @@ impl SessionManager {
         if session_id.is_empty() {
             return None;
         }
-        self.sessions
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(session_id)
-            .cloned()
+        self.sessions.get(session_id)
     }
 
     /// Cancels the active run of a session, if any.
@@ -133,21 +132,23 @@ impl SessionManager {
     /// Runs one unary activation and returns the final reply text.
     ///
     /// # Errors
-    /// Propagates kernel failures from the agent activation.
+    /// Fails on a blank message or when the kernel activation fails.
     pub async fn run(
         &self,
         session_id: &str,
         message: String,
         run_id: Option<String>,
         max_total_turns: Option<u32>,
-    ) -> Result<(String, String, RunOutcome, String), KernelError> {
+    ) -> Result<(String, String, RunOutcome, String), AppError> {
+        ensure_message(&message)?;
         let (session_id, entry) = self.entry_or_create(session_id);
         let run_id = resolve_run_id(run_id);
         let input = AgentMessage::text(AgentRole::User, MessageOrigin::User, message);
         let mut session = entry.session.lock().await;
         let outcome = session
             .run_with(run_id.clone(), vec![input], max_total_turns)
-            .await?;
+            .await
+            .map_err(AppError::from_kernel)?;
         let reply = session
             .last_final_message()
             .map(|message| message.text_content())
@@ -156,13 +157,17 @@ impl SessionManager {
     }
 
     /// Starts one activation in the background for a streaming caller.
+    ///
+    /// # Errors
+    /// Fails on a blank message.
     pub fn start_run(
         &self,
         session_id: &str,
         message: String,
         run_id: Option<String>,
         max_total_turns: Option<u32>,
-    ) -> RunHandle {
+    ) -> Result<RunHandle, AppError> {
+        ensure_message(&message)?;
         let (session_id, entry) = self.entry_or_create(session_id);
         let run_id = resolve_run_id(run_id);
         let events = self.events.subscribe();
@@ -179,13 +184,13 @@ impl SessionManager {
             };
             let _ = done_tx.send(result);
         });
-        RunHandle {
+        Ok(RunHandle {
             session_id,
             run_id: run_id.as_str().to_owned(),
             entry,
             events,
             done,
-        }
+        })
     }
 
     /// Reads the final answer text of the latest turn.
@@ -197,6 +202,34 @@ impl SessionManager {
             .unwrap_or_default()
     }
 
+    /// Compacts a session's context and returns its id and outcome.
+    ///
+    /// # Errors
+    /// Fails when the session does not exist or compaction fails.
+    pub async fn compact_session(
+        &self,
+        session_id: &str,
+        focus: &str,
+    ) -> Result<(String, CompactionOutcome), AppError> {
+        let entry = self
+            .get_session(session_id)
+            .ok_or_else(|| not_found(session_id))?;
+        let focus = {
+            let focus = focus.trim();
+            if focus.is_empty() {
+                None
+            } else {
+                Some(focus.to_owned())
+            }
+        };
+        let mut session = entry.session.lock().await;
+        let outcome = session
+            .compact(CompactionRequest::Manual { focus })
+            .await
+            .map_err(AppError::from_kernel)?;
+        Ok((entry.id.clone(), outcome))
+    }
+
     fn entry_or_create(&self, session_id: &str) -> (String, Arc<SessionEntry>) {
         let id = {
             let trimmed = session_id.trim();
@@ -206,29 +239,33 @@ impl SessionManager {
                 trimmed.to_owned()
             }
         };
-
-        if let Some(entry) = self.get_session(&id) {
-            return (id, entry);
-        }
-
-        let mut sessions = self
-            .sessions
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let entry = sessions
-            .entry(id.clone())
-            .or_insert_with(|| {
-                let session = self.agent.session(id.clone());
-                let control = session.control();
-                Arc::new(SessionEntry {
-                    id: id.clone(),
-                    session: Mutex::new(session),
-                    control,
-                })
+        let agent = &self.agent;
+        let entry = self.sessions.get_or_insert_with(id.clone(), |id| {
+            let session = agent.session(id.to_owned());
+            let control = session.control();
+            Arc::new(SessionEntry {
+                id: id.to_owned(),
+                session: Mutex::new(session),
+                control,
             })
-            .clone();
+        });
         (id, entry)
     }
+}
+
+/// Builds the not-found error for a missing session.
+#[must_use]
+pub fn not_found(session_id: &str) -> AppError {
+    AppError::not_found(format!("session {:?} not found", session_id.trim()))
+}
+
+fn ensure_message(message: &str) -> Result<(), AppError> {
+    if message.trim().is_empty() {
+        let mut fields = BTreeMap::new();
+        fields.insert("message".to_owned(), "must not be empty".to_owned());
+        return Err(AppError::validation(fields));
+    }
+    Ok(())
 }
 
 struct BroadcastEventPort {

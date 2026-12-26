@@ -6,21 +6,28 @@
 ## 架构
 
 ```text
-AgentClient（rust-micro 生成的 proto 客户端）
+AgentServiceClient（rust-micro 生成的 proto 客户端）
         │  gRPC transport（tonic 承载 go-micro Transport.Stream）
         ▼
 rust-micro Service ("agent-api")
-  └─ agent.v1.Agent（micro-build 生成的 handler）
+  └─ handler::agent_service（agent.v1.AgentService，micro-build 生成）
         ▼
-AgentApi ──► SessionManager（会话表 + broadcast 事件扇出 + 取消）
-                    ▼
-              tact_agent_sdk::Agent（AgentKernel）
-                    ▼
-              tact_llm::Provider（ModelPort）
+domain::SessionManager（会话生命周期 + broadcast 事件扇出 + 取消）
+  ├─► dao::SessionDao（会话存储，当前为进程内实现）
+  ├─► tact_agent_sdk::Agent（AgentKernel）
+  └─► tact_llm::Provider（ModelPort）
 ```
 
-- 契约：`proto/agent/v1/agent.proto`，由 `build.rs` 调用 `micro-build` 生成
-  `AgentService` / `AgentClient` / prost 消息类型。
+- 契约：`proto/agent/v1/agent.proto` + `proto/common/v1/result.proto`，由
+  `build.rs` 调用 `micro-build` 生成 `AgentServiceService` / `AgentServiceClient`
+  / prost 消息类型。
+- 分层：`handler/`（RPC 适配）、`domain/`（业务模型、错误码、会话管理）、
+  `dao/`（会话存储）、`server.rs`（rust-micro 服务装配），与 `micro-payments`
+  的组织方式保持一致。
+- 错误：领域错误（`AppError`，包含 4xx/5xx 业务状态）放在响应内嵌的
+  `common.v1.Result`（`err_code`、`message`、`fields`）；流式 RPC 的错误放在
+  终止 `RunEvent` 的 `RunResponse.result` 中。只有传输、编解码与框架错误走
+  rust-micro error envelope。
 - 传输：默认 `MICRO_TRANSPORT=grpc`；`rust-micro` 的 `grpc` feature（go-micro 兼容
   gRPC transport；tonic 上的 `go.micro.transport.grpc.Transport/Stream`）。
 - 模型：`tact_llm` 的 stable provider builder，支持 OpenAI Chat/Responses、Anthropic、
@@ -32,21 +39,29 @@ AgentApi ──► SessionManager（会话表 + broadcast 事件扇出 + 取消�
 
 | RPC | 说明 |
 | --- | --- |
-| `Agent.Health` | 健康检查，返回服务/版本/提供方/模型/默认轮数 |
-| `Agent.CreateSession` | 创建或复用会话；空 `session_id` 自动生成 `sess_<uuid>` |
-| `Agent.GetSession` | 返回轮数、消息数与 JSON 序列化的 `AgentState`（含 transcript） |
-| `Agent.Run` | 单次对话；返回 `reply`、`stop`、`RunOutcome` JSON |
-| `Agent.StreamRun` | 服务端流：依次推送 `AgentEvent`（`kind` = 事件标签），最后 `kind=result` 带 `RunResponse` |
-| `Agent.CancelRun` | 取消该会话当前正在执行的 run；空闲会话返回 `cancelled=false` |
-| `Agent.CompactSession` | 手动触发上下文压缩，返回 `CompactionOutcome` JSON |
+| `AgentService.Health` | 健康检查，返回服务/版本/提供方/模型/默认轮数 |
+| `AgentService.CreateSession` | 创建或复用会话；空 `session_id` 自动生成 `sess_<uuid>` |
+| `AgentService.GetSession` | 返回轮数、消息数与 JSON 序列化的 `AgentState`（含 transcript） |
+| `AgentService.Run` | 单次对话；返回 `reply`、`stop`、`RunOutcome` JSON |
+| `AgentService.StreamRun` | 服务端流：依次推送 `AgentEvent`（`kind` = 事件标签），最后 `kind=result` 带 `RunResponse` |
+| `AgentService.CancelRun` | 取消该会话当前正在执行的 run；空闲会话返回 `cancelled=false` |
+| `AgentService.CompactSession` | 手动触发上下文压缩，返回 `CompactionOutcome` JSON |
 
 约定：
 
 - `Run` / `StreamRun` 的 `session_id` 为空会自动建会话；`run_id` 为空会生成
   `run_<uuid>`。
+- `StreamRun` 的校验/运行错误不会中断流，而是发送 `kind=result` 的终止事件，
+  错误在 `RunResponse.result` 中。
+- 所有响应都可能携带 `common.v1.Result result = 100`；未设置表示成功。例如
+  `invalid input` 返回 `errCode: 42200`，未知会话返回 `errCode: 40400`，
+  内部错误返回 `errCode: 50000`，上游不可用返回 `errCode: 50301`。
+- JSON 编解码由生成的 handler 按 `Content-Type` 自动选择：`application/json`
+  使用 proto3 JSON 规则（字段名 camelCase），`application/protobuf` 使用
+  二进制 protobuf；网关只做 JSON 透传。
 - 同一会话的并发 run 排队执行（`AgentSession` 需要 `&mut self`）。
-- 会话状态目前在进程内存中，进程重启后丢失；需要持久化时注入
-  `TranscriptStore`。
+- 会话状态目前在进程内存中（`dao::SessionDao`），进程重启后丢失；需要持久化
+  时替换 DAO 或注入 `TranscriptStore`。
 - 工具默认关闭（`EmptyTools` + `DenyAllGate`）。
 - 事件 fan-out 是 `broadcast`（容量 1024）；消费过慢时丢弃中间进度事件并记录
   warn，最终 `result` 不会丢。
@@ -95,13 +110,18 @@ cargo run --example agent_client -- stream demo "hello"
 cargo run --example agent_client -- session demo
 ```
 
-其它 Rust 调用方直接使用生成的 `AgentClient`：
+其它 Rust 调用方直接使用生成的 `AgentServiceClient`：
 
 ```rust
 use std::sync::Arc;
 
-use agent_api::generated::agent::v1::{HealthRequest, RunRequest};
-use agent_api::generated::services::AgentClient;
+use agent_api::{
+    check,
+    handler::{
+        AgentServiceClient,
+        pb::{HealthRequest, RunRequest},
+    },
+};
 use rust_micro::{
     client::Client, cmd::Config, prelude::*, selector::RandomSelector,
 };
@@ -114,33 +134,61 @@ let client = Client::new(
     Arc::new(RandomSelector),
     config.build_transport()?,
 );
-let agent = AgentClient::new(client, "agent-api");
+let agent = AgentServiceClient::new(client, "agent-api");
 let ctx = Context::default();
 
-let health = agent.health(&ctx, &HealthRequest {}).await?;
+let health = check(agent.health(&ctx, &HealthRequest {}).await)?;
 println!("{} {} {}", health.status, health.provider, health.model);
 
-let response = agent
-    .run(
-        &ctx,
-        &RunRequest {
-            session_id: "demo".into(),
-            message: "hello".into(),
-            run_id: String::new(),
-            max_total_turns: None,
-        },
-    )
-    .await?;
+let response = check(
+    agent
+        .run(
+            &ctx,
+            &RunRequest {
+                session_id: "demo".into(),
+                message: "hello".into(),
+                run_id: String::new(),
+                max_total_turns: None,
+            },
+        )
+        .await,
+)?;
 println!("{}", response.reply);
 # Ok(())
 # }
+```
+
+## 通过 micro-gateway 调用
+
+网关对外统一 `POST /api/v1`，服务名与方法名通过 `Micro-Service` /
+`Micro-Method` header 传递，body 与响应均为 JSON（proto3 JSON，camelCase）：
+
+```bash
+curl -sS -X POST http://127.0.0.1:18081/api/v1 \
+  -H 'Micro-Service: agent-api' \
+  -H 'Micro-Method: AgentService.Run' \
+  -H 'Content-Type: application/json' \
+  -d '{"sessionId":"demo","message":"hello"}'
+```
+
+服务返回业务错误时，响应体仍为 200 JSON，错误在 `result.errCode` /
+`result.message` 中：
+
+```json
+{
+  "result": {
+    "errCode": 42200,
+    "message": "invalid input: message",
+    "fields": { "message": "must not be empty" }
+  }
+}
 ```
 
 ## 边界说明
 
 - **不是标准 unary gRPC 服务**：这里用的是 rust-micro 的 gRPC transport，即 go-micro
   的 `go.micro.transport.grpc.Transport/Stream` 协议；需要 rust-micro 生成的
-  `AgentClient`（或 go-micro 客户端）调用，`grpcurl` 直连不适用。
+  `AgentServiceClient`（或 go-micro 客户端）调用，`grpcurl` 直连不适用。
 - 服务默认 `MICRO_REGISTRY=mdns`（rust-micro 启用 `mdns` feature 时）；容器/CI
   等无多播环境请显式设置 `MICRO_REGISTRY=memory`（仅进程内）或接入 etcd/NATS。
 - `GetSession` / `CompactSession` 中的 `state_json` / `outcome_json` 是 Tact 类型

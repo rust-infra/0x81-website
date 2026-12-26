@@ -10,10 +10,15 @@
 
 use std::sync::Arc;
 
-use agent_api::generated::agent::v1::{
-    CreateSessionRequest, GetSessionRequest, HealthRequest, RunEvent, RunRequest, run_event,
+use agent_api::{
+    check,
+    handler::{
+        AgentServiceClient,
+        pb::{
+            CreateSessionRequest, GetSessionRequest, HealthRequest, RunEvent, RunRequest, run_event,
+        },
+    },
 };
-use agent_api::generated::services::AgentClient;
 use rust_micro::{
     client::Client, cmd::Config, prelude::*, registry::Registry, selector::RandomSelector,
     transport::Transport,
@@ -28,7 +33,7 @@ fn env_or(name: &str, default: &str) -> String {
 }
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     rust_micro::logger::init_from_env()?;
     rust_micro::register_plugins();
 
@@ -40,13 +45,13 @@ async fn main() -> Result<()> {
     let transport: Arc<dyn Transport> = config.build_transport()?;
     let client = Client::new(registry, Arc::new(RandomSelector), transport);
     let service = env_or("AGENT_SERVICE_NAME", "agent-api");
-    let agent = AgentClient::new(client, service);
+    let agent = AgentServiceClient::new(client, service);
     let ctx = Context::default();
 
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     match arguments.first().map(String::as_str) {
         Some("health") => {
-            let health = agent.health(&ctx, &HealthRequest {}).await?;
+            let health = check(agent.health(&ctx, &HealthRequest {}).await)?;
             println!(
                 "status={} service={} version={} provider={} model={} max_turns={}",
                 health.status,
@@ -59,9 +64,11 @@ async fn main() -> Result<()> {
         }
         Some("create") => {
             let session_id = arguments.get(1).cloned().unwrap_or_default();
-            let created = agent
-                .create_session(&ctx, &CreateSessionRequest { session_id })
-                .await?;
+            let created = check(
+                agent
+                    .create_session(&ctx, &CreateSessionRequest { session_id })
+                    .await,
+            )?;
             println!("{}", created.session_id);
         }
         Some("run") => {
@@ -72,7 +79,7 @@ async fn main() -> Result<()> {
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(" ");
-            let response = agent.run(&ctx, &run_request(session_id, message)).await?;
+            let response = check(agent.run(&ctx, &run_request(session_id, message)).await)?;
             println!("{}", response.reply);
         }
         Some("stream") => {
@@ -92,7 +99,11 @@ async fn main() -> Result<()> {
                         println!("event {}: {}", event.kind, json);
                     }
                     Some(run_event::Payload::Result(response)) => {
-                        println!("[{}] {}", response.stop, response.reply);
+                        if let Some(result) = response.result {
+                            println!("error {}: {}", result.err_code, result.message);
+                        } else {
+                            println!("[{}] {}", response.stop, response.reply);
+                        }
                     }
                     None => {}
                 }
@@ -100,9 +111,11 @@ async fn main() -> Result<()> {
         }
         Some("session") => {
             let session_id = arguments.get(1).cloned().unwrap_or_default();
-            let session = agent
-                .get_session(&ctx, &GetSessionRequest { session_id })
-                .await?;
+            let session = check(
+                agent
+                    .get_session(&ctx, &GetSessionRequest { session_id })
+                    .await,
+            )?;
             println!(
                 "session={} turns={} messages={}\n{}",
                 session.session_id, session.total_turns, session.message_count, session.state_json
