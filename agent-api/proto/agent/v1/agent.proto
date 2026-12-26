@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package agent.v1;
+
+option go_package = "github.com/rust-infra/agent-api/gen/agent/v1;agentv1";
+
+// Agent is the gRPC-style contract for the Tact agent service. Every RPC is
+// carried over rust-micro's gRPC transport (go-micro Transport.Stream).
+service Agent {
+  rpc Health(HealthRequest) returns (HealthResponse);
+  rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  rpc Run(RunRequest) returns (RunResponse);
+  rpc StreamRun(RunRequest) returns (stream RunEvent);
+  rpc CancelRun(CancelRunRequest) returns (CancelRunResponse);
+  rpc CompactSession(CompactSessionRequest) returns (CompactSessionResponse);
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  string status = 1;
+  string service = 2;
+  string version = 3;
+  string provider = 4;
+  string model = 5;
+  uint32 max_turns = 6;
+}
+
+message CreateSessionRequest {
+  // Optional caller-chosen id. Empty generates `sess_<uuid>`.
+  string session_id = 1;
+}
+
+message CreateSessionResponse {
+  string session_id = 1;
+}
+
+message GetSessionRequest {
+  string session_id = 1;
+}
+
+message GetSessionResponse {
+  string session_id = 1;
+  uint32 total_turns = 2;
+  uint32 message_count = 3;
+  // JSON-encoded tact_agent_api::AgentState (transcript, cursor, counters).
+  string state_json = 4;
+}
+
+message RunRequest {
+  // Empty auto-creates a session with a generated id.
+  string session_id = 1;
+  string message = 2;
+  // Optional caller-chosen run id. Empty generates `run_<uuid>`.
+  string run_id = 3;
+  // Overrides the configured per-session turn budget for this run.
+  optional uint32 max_total_turns = 4;
+}
+
+message RunResponse {
+  string session_id = 1;
+  string run_id = 2;
+  // RunStop kind: completed, empty_turn, yield_to_host, max_turns, max_tokens,
+  // cancelled, or blocked.
+  string stop = 3;
+  string reply = 4;
+  uint32 turns = 5;
+  uint32 total_turns = 6;
+  uint64 tool_calls = 7;
+  // JSON-encoded tact_agent_api::RunOutcome.
+  string outcome_json = 8;
+}
+
+message RunEvent {
+  string session_id = 1;
+  string run_id = 2;
+  // AgentEvent variant tag (e.g. run_started, message_delta, run_finished)
+  // or `result` for the terminal summary.
+  string kind = 3;
+  oneof payload {
+    // JSON-encoded tact_agent_api::AgentEvent.
+    string event_json = 4;
+    RunResponse result = 5;
+  }
+}
+
+message CancelRunRequest {
+  string session_id = 1;
+}
+
+message CancelRunResponse {
+  bool cancelled = 1;
+}
+
+message CompactSessionRequest {
+  string session_id = 1;
+  string focus = 2;
+}
+
+message CompactSessionResponse {
+  string session_id = 1;
+  // JSON-encoded tact_agent_api::CompactionOutcome.
+  string outcome_json = 2;
+}
