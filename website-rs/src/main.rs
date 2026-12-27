@@ -13,13 +13,18 @@ use axum::{
     Json, Router,
     body::{Body, to_bytes},
     extract::Request,
-    http::StatusCode,
+    http::{StatusCode, header},
     middleware,
     response::{IntoResponse, Response},
     routing::get,
 };
 use axum_server::tls_rustls::RustlsConfig;
+use prometheus::{
+    Encoder, HistogramOpts, HistogramVec, IntCounterVec, Opts, Registry, TextEncoder,
+};
 use std::net::SocketAddr;
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 use tower_http::{compression::CompressionLayer, cors::CorsLayer, trace::TraceLayer};
 use tracing::{Level, info};
 
@@ -29,6 +34,147 @@ async fn health() -> Json<serde_json::Value> {
 
 async fn root() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "status": "ok" }))
+}
+
+const HTTP_DURATION_BUCKETS: &[f64] = &[
+    0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0,
+];
+
+struct Metrics {
+    registry: Registry,
+    requests: IntCounterVec,
+    request_duration: HistogramVec,
+}
+
+static METRICS: LazyLock<Metrics> = LazyLock::new(|| {
+    let registry = Registry::new();
+    let requests = IntCounterVec::new(
+        Opts::new(
+            "website_rs_http_requests_total",
+            "Total HTTP requests observed by website-rs",
+        ),
+        &["host", "method", "route", "status"],
+    )
+    .expect("valid HTTP request counter");
+    let request_duration = HistogramVec::new(
+        HistogramOpts::new(
+            "website_rs_http_request_duration_seconds",
+            "HTTP request duration observed by website-rs",
+        )
+        .buckets(HTTP_DURATION_BUCKETS.to_vec()),
+        &["host", "method", "route"],
+    )
+    .expect("valid HTTP request duration histogram");
+
+    registry
+        .register(Box::new(requests.clone()))
+        .expect("register HTTP request counter");
+    registry
+        .register(Box::new(request_duration.clone()))
+        .expect("register HTTP request duration histogram");
+
+    Metrics {
+        registry,
+        requests,
+        request_duration,
+    }
+});
+
+fn metrics_host_label(host: &str) -> &str {
+    if resolve_upstream(host).is_some() {
+        host
+    } else {
+        "unknown"
+    }
+}
+
+fn metrics_method_label(method: &str) -> &str {
+    match method {
+        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" => method,
+        _ => "OTHER",
+    }
+}
+
+const MAX_METRIC_ROUTE_SEGMENTS: usize = 6;
+
+fn normalize_metric_route(path: &str) -> String {
+    let segments: Vec<&str> = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    if segments.is_empty() {
+        return "/".to_string();
+    }
+
+    let mut route = String::with_capacity(path.len());
+    for segment in segments.iter().take(MAX_METRIC_ROUTE_SEGMENTS) {
+        route.push('/');
+        if is_dynamic_metric_segment(segment) {
+            route.push_str(":id");
+        } else {
+            route.push_str(segment);
+        }
+    }
+    if segments.len() > MAX_METRIC_ROUTE_SEGMENTS {
+        route.push_str("/*");
+    }
+    route
+}
+
+fn is_dynamic_metric_segment(segment: &str) -> bool {
+    if segment.chars().all(|c| c.is_ascii_digit()) {
+        return true;
+    }
+    if segment.len() == 36
+        && segment.char_indices().all(|(index, c)| match index {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        })
+    {
+        return true;
+    }
+    if segment.len() >= 8 && segment.chars().all(|c| c.is_ascii_hexdigit()) {
+        return true;
+    }
+    segment.len() >= 16 && segment.chars().any(|c| c.is_ascii_digit())
+}
+
+fn record_http_request(
+    host: &str,
+    method: &str,
+    path: &str,
+    status: StatusCode,
+    elapsed: Duration,
+) {
+    let host = metrics_host_label(host);
+    let method = metrics_method_label(method);
+    let route = normalize_metric_route(path);
+    let status = status.as_u16().to_string();
+
+    METRICS
+        .requests
+        .with_label_values(&[host, method, &route, &status])
+        .inc();
+    METRICS
+        .request_duration
+        .with_label_values(&[host, method, &route])
+        .observe(elapsed.as_secs_f64());
+}
+
+async fn metrics() -> Response {
+    let encoder = TextEncoder::new();
+    let families = METRICS.registry.gather();
+    let mut buffer = Vec::new();
+    if let Err(err) = encoder.encode(&families, &mut buffer) {
+        tracing::error!(error = %err, "failed to encode Prometheus metrics");
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, encoder.format_type())
+        .body(Body::from(buffer))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
 /// 解析请求的目标主机名（小写、去掉端口）。
@@ -61,7 +207,8 @@ fn request_host(req: &Request) -> String {
 async fn log_request(req: Request, next: middleware::Next) -> Response {
     let method = req.method().clone();
     let uri = req.uri().clone();
-    let start = std::time::Instant::now();
+    let path = uri.path().to_string();
+    let start = Instant::now();
     let host = {
         let host = request_host(&req);
         if host.is_empty() {
@@ -72,15 +219,18 @@ async fn log_request(req: Request, next: middleware::Next) -> Response {
     };
 
     let response = next.run(req).await;
+    let elapsed = start.elapsed();
+    let status = response.status();
 
     info!(
-        "{} {} -> {} ({:?}) - {}",
-        method,
-        uri,
-        response.status(),
-        start.elapsed(),
-        host
+        method = %method,
+        path = %path,
+        status = status.as_u16(),
+        duration_ms = elapsed.as_secs_f64() * 1000.0,
+        host = %host,
+        "request"
     );
+    record_http_request(&host, method.as_str(), &path, status, elapsed);
 
     response
 }
@@ -125,6 +275,8 @@ fn resolve_upstream(host: &str) -> Option<(&'static str, u16)> {
         // 等于宿主机 root）。website-rs 只做普通 HTTP 反代，WebSocket 终端/实时
         // 日志不经过这里（镜像/容器管理与删除走 REST，正常可用）。
         "docker.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_DOCKER", 9000)),
+        // 监控面板（Grafana）。只经 website-rs 暴露，Prometheus 留在内网。
+        "grafana.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_GRAFANA", 3000)),
         // Agent API（`micro-gateway` 的 HTTP `/api/v1` 入口）。`agent-api` 本身是
         // rust-micro 的 gRPC transport 服务，不能被 website-rs 的普通 HTTP 反代直连；
         // 由 micro-gateway 把 HTTP `/api/v1` 转成 gRPC 后再转发给 agent-api。
@@ -145,13 +297,9 @@ async fn proxy_or_next(req: Request, next: middleware::Next) -> Response {
 
     if let Some((env_key, port)) = resolve_upstream(&host) {
         let upstream = proxy_upstream_host(env_key);
-        // 管理面板要保留原始 Host（Portainer 用 Host 生成同源链接 / 校验），
-        // 并且它的响应不能进任何缓存。
-        let preserve_host = if host == "docker.0x81.uk" {
-            Some(host.as_str())
-        } else {
-            None
-        };
+        // 管理面板要保留原始 Host（Portainer / Grafana 用 Host 生成同源链接与校验），
+        // 并且它们的响应不能进任何缓存。
+        let preserve_host = should_preserve_host(&host).then_some(host.as_str());
         let no_store = is_no_store_host(&host);
         return proxy_request(req, &upstream, port, preserve_host, no_store).await;
     }
@@ -168,6 +316,10 @@ async fn proxy_or_next(req: Request, next: middleware::Next) -> Response {
 
 fn proxy_upstream_host(up_stream_host: &'static str) -> String {
     std::env::var(up_stream_host).unwrap_or_else(|_| "127.0.0.1".into())
+}
+
+fn should_preserve_host(host: &str) -> bool {
+    matches!(host, "docker.0x81.uk" | "grafana.0x81.uk")
 }
 
 async fn proxy_request(
@@ -275,7 +427,7 @@ fn cache_control_for(path: &str, status: StatusCode, no_store: bool) -> &'static
 
 /// Hosts whose responses must never enter any cache: admin UI and API endpoints.
 fn is_no_store_host(host: &str) -> bool {
-    matches!(host, "docker.0x81.uk" | "agent.0x81.uk")
+    matches!(host, "docker.0x81.uk" | "grafana.0x81.uk" | "agent.0x81.uk")
 }
 
 fn is_hop_by_hop_header(name: &str) -> bool {
@@ -306,11 +458,11 @@ async fn main() {
     let app = Router::new()
         .route("/health", get(health))
         .route("/", get(root))
-        .layer(middleware::from_fn(log_request))
-        .layer(TraceLayer::new_for_http()) // logging
         .layer(middleware::from_fn(proxy_or_next))
+        .layer(TraceLayer::new_for_http()) // logging
         .layer(CompressionLayer::new()) // gzip
-        .layer(CorsLayer::permissive()); // CORS
+        .layer(CorsLayer::permissive()) // CORS
+        .layer(middleware::from_fn(log_request)); // must wrap proxy_or_next
 
     let handle = axum_server::Handle::new();
     tokio::spawn({
@@ -318,6 +470,22 @@ async fn main() {
         async move {
             shutdown_signal().await;
             handle.graceful_shutdown(Some(std::time::Duration::from_secs(10)));
+        }
+    });
+
+    let metrics_port = std::env::var("METRICS_PORT")
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(9100);
+    let metrics_addr = SocketAddr::from(([0, 0, 0, 0], metrics_port));
+    tokio::spawn(async move {
+        let metrics_app = Router::new().route("/metrics", get(metrics));
+        info!("Metrics listening on {}", metrics_addr);
+        if let Err(err) = axum_server::bind(metrics_addr)
+            .serve(metrics_app.into_make_service())
+            .await
+        {
+            tracing::error!(error = %err, "metrics server failed");
         }
     });
 
@@ -388,10 +556,14 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::{cache_control_for, is_no_store_host, request_host, resolve_upstream};
+    use super::{
+        cache_control_for, is_no_store_host, metrics, metrics_host_label, normalize_metric_route,
+        record_http_request, request_host, resolve_upstream, should_preserve_host,
+    };
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::StatusCode;
+    use std::time::Duration;
 
     /// h1 请求：URI 是 origin-form，主机名只在 `Host` 头里。
     fn h1_request(host_header: &str) -> Request {
@@ -435,6 +607,8 @@ mod tests {
             ("rehearse.0x81.uk", "PROXY_UPSTREAM_HOST_REHEARSE", 4324),
             // Docker 管理面板（Portainer 内部 HTTP 9000）
             ("docker.0x81.uk", "PROXY_UPSTREAM_HOST_DOCKER", 9000),
+            // 监控面板（Grafana 内部 HTTP 3000）
+            ("grafana.0x81.uk", "PROXY_UPSTREAM_HOST_GRAFANA", 3000),
             // Agent API（micro-gateway 的 HTTP → gRPC 入口，内部监听 8080）
             ("agent.0x81.uk", "PROXY_UPSTREAM_HOST_AGENT", 8080),
             // rust-micro 产品站（micro-web，内部监听 4326）
@@ -500,7 +674,65 @@ mod tests {
             "no-store"
         );
         assert!(is_no_store_host("docker.0x81.uk"));
+        assert!(is_no_store_host("grafana.0x81.uk"));
         assert!(!is_no_store_host("moyan.0x81.uk"));
+    }
+
+    #[test]
+    fn admin_panels_preserve_original_host() {
+        assert!(should_preserve_host("docker.0x81.uk"));
+        assert!(should_preserve_host("grafana.0x81.uk"));
+        assert!(!should_preserve_host("moyan.0x81.uk"));
+    }
+
+    #[test]
+    fn metric_routes_collapse_dynamic_segments_and_cap_depth() {
+        assert_eq!(normalize_metric_route("/"), "/");
+        assert_eq!(normalize_metric_route("/api/auth/login"), "/api/auth/login");
+        assert_eq!(
+            normalize_metric_route("/api/rehearse/scenarios/42"),
+            "/api/rehearse/scenarios/:id"
+        );
+        assert_eq!(
+            normalize_metric_route("/api/decks/550e8400-e29b-41d4-a716-446655440000/words"),
+            "/api/decks/:id/words"
+        );
+        assert_eq!(normalize_metric_route("/a/b/c/d/e/f/g"), "/a/b/c/d/e/f/*");
+    }
+
+    #[test]
+    fn metric_host_label_rejects_unknown_hosts() {
+        assert_eq!(metrics_host_label("moyan.0x81.uk"), "moyan.0x81.uk");
+        assert_eq!(metrics_host_label("attacker.example"), "unknown");
+    }
+
+    #[tokio::test]
+    async fn metrics_endpoint_exposes_request_latency() {
+        record_http_request(
+            "moyan.0x81.uk",
+            "GET",
+            "/api/rehearse/scenarios/123",
+            StatusCode::OK,
+            Duration::from_millis(25),
+        );
+
+        let response = metrics().await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let content_type = response
+            .headers()
+            .get("content-type")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("");
+        assert!(content_type.starts_with("text/plain"));
+
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("metrics body");
+        let text = String::from_utf8(body.to_vec()).expect("utf-8 metrics");
+        assert!(text.contains("website_rs_http_requests_total"));
+        assert!(text.contains("website_rs_http_request_duration_seconds_bucket"));
+        assert!(text.contains("route=\"/api/rehearse/scenarios/:id\""));
+        assert!(text.contains("status=\"200\""));
     }
 
     /// h1：`Host` 头可能带端口，纯数字端口要剥掉。

@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: website-rs
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["website-rs:9100"]
