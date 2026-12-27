@@ -1,0 +1,10 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
+#include "Generated.xcconfig"
+
+// Flutter 3.24's tool calls `lipo -verify_arch` with multiple architectures,
+// which Xcode 27's lipo rejects. The project is developed on Apple Silicon, so
+// build the arm64 simulator slice only.
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64
+
+// Flutter 3.24 predates Xcode 27's debug dylib layout; keep classic linking.
+ENABLE_DEBUG_DYLIB = NO
