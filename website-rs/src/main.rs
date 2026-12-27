@@ -129,6 +129,9 @@ fn resolve_upstream(host: &str) -> Option<(&'static str, u16)> {
         // rust-micro 的 gRPC transport 服务，不能被 website-rs 的普通 HTTP 反代直连；
         // 由 micro-gateway 把 HTTP `/api/v1` 转成 gRPC 后再转发给 agent-api。
         "agent.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_AGENT", 8080)),
+        // rust-micro 产品站（`micro-web`，Astro 静态站，监听 4326）。
+        // 一层子域，被 Universal SSL 的 *.0x81.uk 覆盖。
+        "rust-micro.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_MICRO", 4326)),
         "0x81.uk" | "www.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_INDEX", 4320)),
         _ => None,
     }
@@ -431,6 +434,8 @@ mod tests {
             ("docker.0x81.uk", "PROXY_UPSTREAM_HOST_DOCKER", 9000),
             // Agent API（micro-gateway 的 HTTP → gRPC 入口，内部监听 8080）
             ("agent.0x81.uk", "PROXY_UPSTREAM_HOST_AGENT", 8080),
+            // rust-micro 产品站（micro-web，内部监听 4326）
+            ("rust-micro.0x81.uk", "PROXY_UPSTREAM_HOST_MICRO", 4326),
             ("0x81.uk", "PROXY_UPSTREAM_HOST_INDEX", 4320),
             ("www.0x81.uk", "PROXY_UPSTREAM_HOST_INDEX", 4320),
         ] {

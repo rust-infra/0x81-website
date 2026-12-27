@@ -1,0 +1,352 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const w = t.wire;
+
+const tabs = [
+  { id: "rpc", label: w.tabs.rpc },
+  { id: "error", label: w.tabs.error },
+  { id: "registry", label: w.tabs.registry },
+  { id: "mdns", label: w.tabs.mdns },
+];
+---
+
+<section class="wire" id="wire">
+  <div class="wire-grid-bg" aria-hidden="true"></div>
+
+  <div class="container">
+    <div class="section-head section-head--split reveal">
+      <div>
+        <p class="eyebrow eyebrow--light">{w.eyebrow}</p>
+        <h2 class="section-title" style="margin-top: 18px">{w.title}</h2>
+      </div>
+      <p class="section-desc wire-desc">{w.desc}</p>
+    </div>
+
+    <div class="wire-board reveal" data-wire>
+      <div class="wire-tabs" role="tablist" aria-label={t.a11y.wireTabs}>
+        {
+          tabs.map((tab, i) => (
+            <button
+              type="button"
+              class="wire-tab"
+              id={`wire-tab-${tab.id}`}
+              data-wire-tab={tab.id}
+              role="tab"
+              aria-selected={i === 0 ? "true" : "false"}
+              aria-controls={`wire-panel-${tab.id}`}
+              tabindex={i === 0 ? 0 : -1}
+            >
+              {tab.label}
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="wire-panel" id="wire-panel-rpc" data-wire-panel="rpc" role="tabpanel" aria-labelledby="wire-tab-rpc">
+        <pre><code><span class="tok-prompt">→</span> <span class="tok-fn">POST</span> / HTTP/1.1
+<span class="tok-key">Host</span>: greeter
+<span class="tok-key">Micro-Service</span>: greeter
+<span class="tok-key">Micro-Method</span>: Greeter.Hello
+<span class="tok-key">Micro-Id</span>: 8c1f2a7e-6d4b-4f0e-9a3b-1e7d2c9f5a10
+<span class="tok-key">Micro-Auth</span>: Bearer eyJhbGciOiJSUzI1NiIs…
+<span class="tok-key">Timeout</span>: 5s
+<span class="tok-key">Content-Type</span>: application/json
+
+<span class="tok-str">&#123;"name": "rust"&#125;</span>
+
+<span class="tok-prompt">←</span> <span class="tok-fn">200 OK</span>
+<span class="tok-key">Micro-Id</span>: 8c1f2a7e-6d4b-4f0e-9a3b-1e7d2c9f5a10
+<span class="tok-key">Content-Type</span>: application/json
+
+<span class="tok-str">&#123;"greeting": "hello rust"&#125;</span></code></pre>
+        <p class="wire-caption">{w.captions.rpc}</p>
+      </div>
+
+      <div class="wire-panel" id="wire-panel-error" data-wire-panel="error" role="tabpanel" aria-labelledby="wire-tab-error" hidden>
+        <pre><code><span class="tok-prompt">←</span> <span class="tok-fn">HTTP/1.1</span> 404 Not Found
+<span class="tok-key">Micro-Id</span>: 8c1f2a7e-6d4b-4f0e-9a3b-1e7d2c9f5a10
+<span class="tok-key">Content-Type</span>: application/json
+
+&#123;
+  <span class="tok-key">"id"</span>: <span class="tok-str">"go.micro.server"</span>,
+  <span class="tok-key">"code"</span>: <span class="tok-prompt">404</span>,
+  <span class="tok-key">"detail"</span>: <span class="tok-str">"greeter: endpoint not found"</span>,
+  <span class="tok-key">"status"</span>: <span class="tok-str">"Not Found"</span>
+&#125;
+
+<span class="tok-comment">// transport-level failures use the same envelope:</span>
+<span class="tok-comment">//   errors::Error::timeout, ::bad_request, ::internal_server_error, …</span>
+<span class="tok-comment">// stream errors travel as Micro-Error on the ERROR frame / EOS marker.</span></code></pre>
+        <p class="wire-caption">{w.captions.error}</p>
+      </div>
+
+      <div class="wire-panel" id="wire-panel-registry" data-wire-panel="registry" role="tabpanel" aria-labelledby="wire-tab-registry" hidden>
+        <pre><code>&#123;
+  <span class="tok-key">"name"</span>: <span class="tok-str">"greeter"</span>,
+  <span class="tok-key">"version"</span>: <span class="tok-str">"1.0.0"</span>,
+  <span class="tok-key">"metadata"</span>: &#123; <span class="tok-key">"server"</span>: <span class="tok-str">"grpc"</span>, <span class="tok-key">"protocol"</span>: <span class="tok-str">"mucp"</span> &#125;,
+  <span class="tok-key">"endpoints"</span>: [
+    &#123;
+      <span class="tok-key">"name"</span>: <span class="tok-str">"Greeter.Hello"</span>,
+      <span class="tok-key">"request"</span>:  &#123; <span class="tok-key">"name"</span>: <span class="tok-str">"HelloRequest"</span>, <span class="tok-key">"type"</span>: <span class="tok-str">"HelloRequest"</span>,
+                      <span class="tok-key">"values"</span>: [&#123; <span class="tok-key">"name"</span>: <span class="tok-str">"name"</span>, <span class="tok-key">"type"</span>: <span class="tok-str">"string"</span> &#125;] &#125;,
+      <span class="tok-key">"response"</span>: &#123; <span class="tok-key">"name"</span>: <span class="tok-str">"HelloResponse"</span>, <span class="tok-key">"type"</span>: <span class="tok-str">"HelloResponse"</span>,
+                      <span class="tok-key">"values"</span>: [&#123; <span class="tok-key">"name"</span>: <span class="tok-str">"greeting"</span>, <span class="tok-key">"type"</span>: <span class="tok-str">"string"</span> &#125;] &#125;
+    &#125;
+  ],
+  <span class="tok-key">"nodes"</span>: [
+    &#123;
+      <span class="tok-key">"id"</span>: <span class="tok-str">"greeter-7f3c9a10"</span>,
+      <span class="tok-key">"address"</span>: <span class="tok-str">"10.0.0.4:4321"</span>,
+      <span class="tok-key">"metadata"</span>: &#123; <span class="tok-key">"server"</span>: <span class="tok-str">"grpc"</span>, <span class="tok-key">"protocol"</span>: <span class="tok-str">"mucp"</span> &#125;
+    &#125;
+  ]
+&#125;</code></pre>
+        <p class="wire-caption">{w.captions.registry}</p>
+      </div>
+
+      <div class="wire-panel" id="wire-panel-mdns" data-wire-panel="mdns" role="tabpanel" aria-labelledby="wire-tab-mdns" hidden>
+        <pre><code><span class="tok-comment"># go-micro encodes mdnsTxt as: JSON → zlib → lowercase hex → TXT chunks</span>
+<span class="tok-prompt">PTR</span>  greeter.default.  →  greeter-7f3c9a10.default.
+<span class="tok-prompt">SRV</span>  greeter-7f3c9a10.default.  →  host: 10.0.0.4, port: 4321
+<span class="tok-prompt">TXT</span>  greeter-7f3c9a10.default.  →  <span class="tok-str">"mdnsTxt"</span>: "78daed9c4b8f…"  (≤255 bytes per chunk)
+<span class="tok-prompt">A</span>    host.  →  10.0.0.4
+
+<span class="tok-comment"># decoded mdnsTxt</span>
+&#123; <span class="tok-key">"service"</span>: <span class="tok-str">"greeter"</span>, <span class="tok-key">"version"</span>: <span class="tok-str">"1.0.0"</span>,
+  <span class="tok-key">"endpoints"</span>: [<span class="tok-str">"Greeter.Hello"</span>], <span class="tok-key">"metadata"</span>: &#123; … &#125; &#125;
+
+<span class="tok-comment"># query names use go-micro's &lt;service&gt;.&lt;domain&gt; shape, not DNS-SD _tcp.</span>
+<span class="tok-comment"># 100ms query window · TTL 0 goodbye removes the node and emits delete.</span></code></pre>
+        <p class="wire-caption">{w.captions.mdns}</p>
+      </div>
+    </div>
+
+    <div class="wire-facts">
+      {
+        w.facts.map((fact: any, i: number) => (
+          <article class="wire-fact reveal" style={`--reveal-delay: ${i * 60}ms`}>
+            <span class="wire-fact-num">0{i + 1}</span>
+            <h3>{fact.term}</h3>
+            <p>{fact.detail}</p>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-wire]");
+  if (root) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-wire-tab]")];
+    const panels = [...root.querySelectorAll<HTMLElement>("[data-wire-panel]")];
+
+    const setActive = (id: string) => {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.wireTab === id;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.wirePanel !== id;
+      });
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => setActive(tab.dataset.wireTab ?? "rpc"));
+      tab.addEventListener("keydown", (event) => {
+        let next = -1;
+        if (event.key === "ArrowRight") next = (i + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        if (next < 0) return;
+        event.preventDefault();
+        tabs[next].focus();
+        setActive(tabs[next].dataset.wireTab ?? "rpc");
+      });
+    });
+  }
+</script>
+
+<style>
+  .wire {
+    overflow: hidden;
+    background:
+      linear-gradient(150deg, #071b2f 0%, #0a2238 48%, #071522 100%);
+    color: #e6eff8;
+  }
+
+  .wire-grid-bg {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(ellipse 82% 80% at 30% 10%, #000 10%, transparent 82%);
+    mask-image: radial-gradient(ellipse 82% 80% at 30% 10%, #000 10%, transparent 82%);
+  }
+
+  .wire .container {
+    position: relative;
+    z-index: 1;
+  }
+
+  .wire .section-title {
+    color: #fff;
+  }
+
+  .wire-desc {
+    color: #b7c8da;
+  }
+
+  .wire-board {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    background: rgba(4, 15, 26, 0.62);
+    overflow: hidden;
+  }
+
+  .wire-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.03);
+    overflow-x: auto;
+  }
+
+  .wire-tab {
+    flex: 0 0 auto;
+    padding: 8px 15px;
+    border-radius: 8px;
+    color: #93a9c0;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    line-height: 1.3;
+    cursor: pointer;
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease;
+  }
+
+  .wire-tab:hover {
+    color: #fff;
+  }
+
+  .wire-tab[aria-selected="true"] {
+    background: rgba(255, 154, 92, 0.18);
+    color: #ffc79f;
+  }
+
+  .wire-tab:focus-visible {
+    outline: 2px solid var(--blue-bright);
+    outline-offset: 1px;
+  }
+
+  .wire-panel {
+    padding: 20px 22px 18px;
+  }
+
+  .wire-panel[hidden] {
+    display: none;
+  }
+
+  .wire-panel pre {
+    margin: 0;
+    overflow-x: auto;
+    font-size: 0.76rem;
+    line-height: 1.76;
+    tab-size: 2;
+    color: #d9e6f4;
+  }
+
+  .wire-panel code {
+    font-size: inherit;
+    color: inherit;
+  }
+
+  .wire-caption {
+    margin-top: 14px;
+    color: #8ea5bc;
+    font-size: 0.78rem;
+    line-height: 1.6;
+  }
+
+  .wire-facts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    margin-top: 26px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+
+  .wire-fact {
+    padding: 20px 20px 22px;
+    background: #071a2c;
+    min-width: 0;
+  }
+
+  .wire-fact-num {
+    display: inline-block;
+    margin-bottom: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    letter-spacing: 0.1em;
+    color: #ff9a5c;
+  }
+
+  .wire-fact h3 {
+    margin-bottom: 7px;
+    color: #fff;
+    font-size: 1rem;
+    letter-spacing: -0.02em;
+  }
+
+  .wire-fact p {
+    color: #a9bdd1;
+    font-size: 0.82rem;
+    line-height: 1.62;
+  }
+
+  @media (max-width: 940px) {
+    .wire-facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 600px) {
+    .wire-tabs {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
+
+    .wire-tab {
+      flex: 1 1 calc(50% - 2px);
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .wire-panel {
+      padding: 14px 13px 14px;
+    }
+
+    .wire-panel pre {
+      font-size: 0.64rem;
+    }
+
+    .wire-facts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

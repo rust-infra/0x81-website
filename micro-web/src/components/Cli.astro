@@ -1,0 +1,237 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const c = t.cli;
+const copySvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>`;
+---
+
+<section class="cli" id="cli">
+  <div class="container">
+    <div class="section-head section-head--split reveal">
+      <div>
+        <p class="eyebrow">{c.eyebrow}</p>
+        <h2 class="section-title" style="margin-top: 18px">{c.title}</h2>
+      </div>
+      <p class="section-desc">{c.desc}</p>
+    </div>
+
+    <div class="cli-grid">
+      <div class="cli-commands reveal">
+        <div class="panel-title">{c.commandsTitle}</div>
+        <div class="cmd-list">
+          {
+            c.commands.map((item: any) => {
+              const [first, ...rest] = item.cmd.split(" ");
+              return (
+                <div class="cmd-item">
+                  <code>
+                    <span class="cmd-bin">{first}</span> {rest.join(" ")}
+                  </code>
+                  <p>{item.desc}</p>
+                </div>
+              );
+            })
+          }
+        </div>
+      </div>
+
+      <aside class="cli-aside">
+        <article class="cli-card reveal">
+          <div class="panel-title">{c.flowTitle}</div>
+          <div class="code-shell">
+            <div class="code-head">
+              <span>shell</span>
+              <button
+                type="button"
+                class="copy-btn"
+                data-copy="cli-flow-cmd"
+                data-copied={t.hero.copied}
+                aria-label={t.hero.copy}
+              >
+                <Fragment set:html={copySvg} />
+                <span class="copy-label">{t.hero.copy}</span>
+              </button>
+            </div>
+            <pre><code id="cli-flow-cmd"><span class="tok-prompt">$</span> micro new greeter                  <span class="tok-comment"># project + AGENTS.md + skill</span>
+<span class="tok-prompt">$</span> cd greeter &amp;&amp; cargo run            <span class="tok-comment"># mDNS + HTTP on ephemeral port</span>
+
+<span class="tok-prompt">$</span> micro call greeter Greeter.Hello <span class="tok-str">'&#123;"name":"rust"&#125;'</span>
+<span class="tok-prompt">$</span> micro describe greeter --latest --json
+<span class="tok-prompt">$</span> micro services
+<span class="tok-prompt">$</span> micro health greeter
+<span class="tok-prompt">$</span> micro plugins                      <span class="tok-comment"># driver + feature + compiled-in</span>
+
+<span class="tok-prompt">$</span> micro generate proto/greeter.proto \
+    --out-dir src/generated \
+    --service-dir src/services --json
+<span class="tok-prompt">$</span> micro skill install                <span class="tok-comment"># .claude/skills/rust-micro/SKILL.md</span></code></pre>
+          </div>
+          <p class="cli-note">{c.flowNote}</p>
+        </article>
+
+        <div class="cli-pair">
+          <article class="cli-mini reveal">
+            <h3>{c.skillTitle}</h3>
+            <p>{c.skillDesc}</p>
+          </article>
+          <article class="cli-mini reveal" style="--reveal-delay: 70ms">
+            <h3>{c.libraryTitle}</h3>
+            <p>{c.libraryDesc}</p>
+          </article>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<style>
+  .cli {
+    padding-top: 0;
+  }
+
+  .cli-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .panel-title {
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .cli-commands {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+  }
+
+  .cli-commands .panel-title {
+    margin: 0;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .cmd-list {
+    display: grid;
+  }
+
+  .cmd-item {
+    padding: 13px 18px;
+    border-top: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .cmd-item:first-child {
+    border-top: 0;
+  }
+
+  .cmd-item code {
+    display: block;
+    font-size: 0.76rem;
+    line-height: 1.6;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .cmd-bin {
+    color: var(--rust-deep);
+    font-weight: 600;
+  }
+
+  .cmd-item p {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.55;
+  }
+
+  .cli-aside {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .cli-card,
+  .cli-mini {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+  }
+
+  .cli-card .panel-title {
+    margin-bottom: 12px;
+  }
+
+  .cli-card .code-shell pre {
+    padding: 13px 15px;
+    font-size: 0.66rem;
+    line-height: 1.68;
+  }
+
+  .cli-note {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.6;
+  }
+
+  .cli-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .cli-mini h3 {
+    margin-bottom: 7px;
+    font-size: 0.98rem;
+    letter-spacing: -0.02em;
+  }
+
+  .cli-mini p {
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.58;
+  }
+
+  @media (max-width: 960px) {
+    .cli-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 560px) {
+    .cmd-item {
+      padding: 11px 14px;
+    }
+
+    .cli-commands .panel-title {
+      padding: 10px 14px;
+    }
+
+    .cli-card,
+    .cli-mini {
+      padding: 16px;
+    }
+
+    .cli-card .code-shell pre {
+      font-size: 0.6rem;
+    }
+
+    .cli-pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

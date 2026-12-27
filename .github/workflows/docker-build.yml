@@ -54,6 +54,9 @@ jobs:
           - name: crab-web
             context: ./crab-web
             debian_image: debian:bookworm-slim
+          - name: micro-web
+            context: ./micro-web
+            debian_image: debian:bookworm-slim
           - name: moyan-web
             context: ./moyan-web
             debian_image: debian:bookworm-slim

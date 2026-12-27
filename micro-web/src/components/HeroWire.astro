@@ -1,0 +1,486 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const c = t.hero.wire;
+
+const tabs = [
+  { id: "service", label: c.tabs.service },
+  { id: "proto", label: c.tabs.proto },
+  { id: "wire", label: c.tabs.wire },
+];
+---
+
+<div class="console" data-console>
+  <div class="console-chrome">
+    <div class="console-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="console-brand">
+      <img src="/favicon.svg" width="17" height="17" alt="" />
+      <span>rust-micro</span>
+      <span class="console-repo">/ rust-infra/rust-micro</span>
+    </div>
+
+    <div class="console-tabs" role="tablist" aria-label={t.a11y.heroTabs}>
+      {
+        tabs.map((tab, i) => (
+          <button
+            type="button"
+            class="console-tab"
+            id={`hero-tab-${tab.id}`}
+            data-console-tab={tab.id}
+            role="tab"
+            aria-selected={i === 0 ? "true" : "false"}
+            aria-controls={`hero-panel-${tab.id}`}
+            tabindex={i === 0 ? 0 : -1}
+          >
+            {tab.label}
+          </button>
+        ))
+      }
+    </div>
+
+    <div class="console-local"><span aria-hidden="true"></span>v0.1</div>
+  </div>
+
+  <div class="console-viewport">
+    <!-- Service -->
+    <div
+      class="console-panel"
+      id="hero-panel-service"
+      data-console-panel="service"
+      role="tabpanel"
+      aria-labelledby="hero-tab-service"
+    >
+      <div class="file-bar">
+        <span>src/main.rs</span>
+        <span>greeter</span>
+      </div>
+      <pre><code><span class="tok-comment">// one struct, one impl block</span>
+<span class="tok-key">use</span> rust_micro::prelude::*;
+<span class="tok-key">use</span> serde::&#123;Deserialize, Serialize&#125;;
+
+#[derive(Debug, Serialize, Deserialize)]
+<span class="tok-key">pub struct</span> <span class="tok-fn">HelloRequest</span> &#123; <span class="tok-key">pub</span> name: String &#125;
+
+#[derive(Debug, Serialize, Deserialize)]
+<span class="tok-key">pub struct</span> <span class="tok-fn">HelloResponse</span> &#123; <span class="tok-key">pub</span> greeting: String &#125;
+
+#[derive(Default)]
+<span class="tok-key">pub struct</span> <span class="tok-fn">Greeter</span>;
+
+#[<span class="tok-macro">rust_micro::service</span>(name = <span class="tok-str">"greeter"</span>)]
+<span class="tok-key">impl</span> Greeter &#123;
+    <span class="tok-key">pub async fn</span> <span class="tok-macro">hello</span>(&amp;self, req: HelloRequest) -&gt; Result&lt;HelloResponse&gt; &#123;
+        Ok(HelloResponse &#123; greeting: format!(<span class="tok-str">"hello &#123;&#125;"</span>, req.name) &#125;)
+    &#125;
+&#125;
+
+#[tokio::main]
+<span class="tok-key">async fn</span> <span class="tok-fn">main</span>() -&gt; Result&lt;()&gt; &#123;
+    rust_micro::logger::init_from_env()?;
+    <span class="tok-key">let</span> service = Greeter::service_builder().build()?;
+    service.run().await
+&#125;</code></pre>
+    </div>
+
+    <!-- Proto -->
+    <div
+      class="console-panel"
+      id="hero-panel-proto"
+      data-console-panel="proto"
+      role="tabpanel"
+      aria-labelledby="hero-tab-proto"
+      hidden
+    >
+      <div class="file-bar">
+        <span>proto/greeter.proto</span>
+        <span>micro-build</span>
+      </div>
+      <pre><code><span class="tok-key">syntax</span> = <span class="tok-str">"proto3"</span>;
+
+<span class="tok-key">package</span> greeter;
+<span class="tok-key">option</span> go_package = <span class="tok-str">"example.com/greeter;greeter"</span>;
+
+<span class="tok-key">message</span> <span class="tok-fn">HelloRequest</span> &#123; <span class="tok-key">string</span> name = 1; &#125;
+<span class="tok-key">message</span> <span class="tok-fn">HelloResponse</span> &#123; <span class="tok-key">string</span> greeting = 1; &#125;
+
+<span class="tok-key">service</span> <span class="tok-fn">Greeter</span> &#123;
+  <span class="tok-key">rpc</span> <span class="tok-macro">Hello</span>(HelloRequest) <span class="tok-key">returns</span> (HelloResponse);
+  <span class="tok-key">rpc</span> <span class="tok-macro">Watch</span>(HelloRequest) <span class="tok-key">returns</span> (<span class="tok-key">stream</span> HelloResponse);
+&#125;
+
+<span class="tok-comment">// build.rs → prost types, server trait, typed client stub,</span>
+<span class="tok-comment">// streaming signatures, embedded proto3 JSON descriptor.</span>
+<span class="tok-comment">// Content-Type selects protobuf or canonical proto3 JSON.</span></code></pre>
+    </div>
+
+    <!-- Wire log -->
+    <div
+      class="console-panel"
+      id="hero-panel-wire"
+      data-console-panel="wire"
+      role="tabpanel"
+      aria-labelledby="hero-tab-wire"
+      hidden
+    >
+      <div class="file-bar">
+        <span>mucp · HTTP/1.1</span>
+        <span>greeter → greeter</span>
+      </div>
+      <div class="wire-log" role="log" aria-label="mucp wire exchange">
+        <div class="wire-line wire-line--out">
+          <span class="wire-arrow" aria-hidden="true">→</span>
+          <span class="wire-method">POST</span> <span class="wire-path">/</span>
+          <span class="wire-note">rust → rust (or Go)</span>
+        </div>
+        <div class="wire-hdrs">
+          <div><span class="tok-key">Micro-Service</span>: greeter</div>
+          <div><span class="tok-key">Micro-Method</span>: Greeter.Hello</div>
+          <div><span class="tok-key">Micro-Id</span>: 8c1f2a7e-6d4b-4f0e-9a3b-1e7d2c9f5a10</div>
+          <div><span class="tok-key">Content-Type</span>: application/json</div>
+          <div><span class="tok-key">Micro-Auth</span>: Bearer eyJhbGciOiJSUzI1…</div>
+        </div>
+        <div class="wire-body">&#123;"name": "rust"&#125;</div>
+        <div class="wire-sep" aria-hidden="true"></div>
+        <div class="wire-line wire-line--in">
+          <span class="wire-arrow" aria-hidden="true">←</span>
+          <span class="wire-status">200 OK</span>
+          <span class="wire-note">response</span>
+        </div>
+        <div class="wire-hdrs">
+          <div><span class="tok-key">Micro-Id</span>: 8c1f2a7e-6d4b-4f0e-9a3b-1e7d2c9f5a10</div>
+          <div><span class="tok-key">Content-Type</span>: application/json</div>
+        </div>
+        <div class="wire-body wire-body--ok">&#123;"greeting": "hello rust"&#125;</div>
+        <div class="wire-sep" aria-hidden="true"></div>
+        <div class="wire-line wire-line--err">
+          <span class="wire-arrow" aria-hidden="true">←</span>
+          <span class="wire-status wire-status--err">404</span>
+          <span class="wire-note">structured error</span>
+        </div>
+        <div class="wire-body wire-body--err">&#123;"id":"go.micro.server","code":404,"detail":"not found","status":"Not Found"&#125;</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="console-foot">
+    <span>{c.caption}</span>
+  </div>
+</div>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-console]");
+  if (root) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-console-tab]")];
+    const panels = [...root.querySelectorAll<HTMLElement>("[data-console-panel]")];
+
+    const setActive = (id: string) => {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.consoleTab === id;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.consolePanel !== id;
+      });
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => setActive(tab.dataset.consoleTab ?? "service"));
+      tab.addEventListener("keydown", (event) => {
+        let next = -1;
+        if (event.key === "ArrowRight") next = (i + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        if (next < 0) return;
+        event.preventDefault();
+        tabs[next].focus();
+        setActive(tabs[next].dataset.consoleTab ?? "service");
+      });
+    });
+  }
+</script>
+
+<style>
+  .console {
+    overflow: hidden;
+    border: 1px solid rgba(12, 26, 41, 0.16);
+    border-radius: 16px;
+    background: #071522;
+    color: #dce8f4;
+    box-shadow: 0 30px 80px rgba(7, 21, 34, 0.34), 0 4px 14px rgba(7, 21, 34, 0.18);
+  }
+
+  .console-chrome {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: #0b1f32;
+  }
+
+  .console-lights {
+    display: flex;
+    gap: 5px;
+    flex: none;
+  }
+
+  .console-lights i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  .console-brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #eaf2fb;
+    white-space: nowrap;
+  }
+
+  .console-brand img {
+    width: 17px;
+    height: 17px;
+    border-radius: 4px;
+  }
+
+  .console-repo {
+    color: #7f97af;
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 400;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .console-tabs {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+    padding: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .console-tab {
+    padding: 5px 10px;
+    border-radius: 6px;
+    color: #93a9bf;
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    line-height: 1.3;
+    cursor: pointer;
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease;
+  }
+
+  .console-tab:hover {
+    color: #fff;
+  }
+
+  .console-tab[aria-selected="true"] {
+    background: rgba(255, 154, 92, 0.16);
+    color: #ffc79f;
+  }
+
+  .console-tab:focus-visible {
+    outline: 2px solid var(--blue-bright);
+    outline-offset: 1px;
+  }
+
+  .console-local {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    color: #7f97af;
+  }
+
+  .console-local span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #5bc78a;
+  }
+
+  .console-viewport {
+    min-height: 392px;
+  }
+
+  .console-panel {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .console-panel[hidden] {
+    display: none;
+  }
+
+  .file-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: #8097ae;
+  }
+
+  .file-bar span:first-child {
+    color: #c2d3e4;
+  }
+
+  .console-panel pre {
+    margin: 0;
+    padding: 16px 18px 18px;
+    overflow-x: auto;
+    font-size: 0.72rem;
+    line-height: 1.72;
+    tab-size: 2;
+  }
+
+  .console-panel code {
+    font-size: inherit;
+    color: inherit;
+  }
+
+  /* Wire log */
+
+  .wire-log {
+    padding: 16px 18px 18px;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    line-height: 1.75;
+    overflow-x: auto;
+  }
+
+  .wire-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .wire-arrow {
+    width: 14px;
+    color: var(--rust-bright);
+  }
+
+  .wire-line--in .wire-arrow {
+    color: #6db6ff;
+  }
+
+  .wire-method {
+    color: #ffcf8f;
+  }
+
+  .wire-path {
+    color: #e2ebf4;
+  }
+
+  .wire-status {
+    color: #6ed49b;
+  }
+
+  .wire-status--err {
+    color: #ff8b8f;
+  }
+
+  .wire-note {
+    margin-left: auto;
+    color: #6f869e;
+    font-size: 0.62rem;
+  }
+
+  .wire-hdrs {
+    margin-top: 6px;
+    padding-left: 22px;
+    color: #c2d3e4;
+    white-space: nowrap;
+  }
+
+  .wire-body {
+    margin: 8px 0 0 22px;
+    padding: 9px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.035);
+    color: #e2ebf4;
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+
+  .wire-body--ok {
+    color: #a9ecc4;
+  }
+
+  .wire-body--err {
+    color: #ffb3b5;
+  }
+
+  .wire-sep {
+    height: 1px;
+    margin: 14px 0;
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  .console-foot {
+    padding: 11px 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: #0b1f32;
+    color: #8ea5bc;
+    font-size: 0.72rem;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 600px) {
+    .console-chrome {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .console-tabs {
+      order: 3;
+      margin-left: 0;
+      width: 100%;
+    }
+
+    .console-tab {
+      flex: 1;
+      text-align: center;
+    }
+
+    .console-local {
+      margin-left: auto;
+    }
+
+    .console-repo {
+      display: none;
+    }
+
+    .console-viewport {
+      min-height: 0;
+    }
+
+    .console-panel pre,
+    .wire-log {
+      font-size: 0.64rem;
+      padding: 13px 12px 15px;
+    }
+  }
+</style>

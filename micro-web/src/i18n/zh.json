@@ -1,0 +1,416 @@
+{
+  "site": {
+    "title": "rust-micro — go-micro v5 的地道 Rust 移植",
+    "description": "rust-micro 是 go-micro v5 的地道 Rust 移植（不含 agent 模块）：保留 Go 兼容的 Micro-* 头、编解码器、错误信封、注册中心记录与外部驱动，并用 Go ↔ Rust 互通测试套件逐条证明。v0.1 Alpha，Apache-2.0。"
+  },
+  "a11y": {
+    "skip": "跳到正文",
+    "menuOpen": "打开菜单",
+    "menuClose": "关闭菜单",
+    "heroTabs": "服务定义预览",
+    "wireTabs": "协议视图",
+    "defineTabs": "服务定义方式"
+  },
+  "nav": {
+    "homeAria": "rust-micro 首页",
+    "define": "定义",
+    "wire": "协议",
+    "architecture": "架构",
+    "drivers": "驱动",
+    "interop": "互通",
+    "cli": "CLI",
+    "install": "安装",
+    "github": "GitHub",
+    "menu": "菜单",
+    "switchLang": "EN",
+    "switchLangAria": "Switch to English"
+  },
+  "hero": {
+    "eyebrow": "go-micro v5 的地道 Rust 移植 · v0.1 Alpha",
+    "title1": "go-micro v5，",
+    "title2": "地道的 Rust 写法。",
+    "subtitle": "面向 Rust 的 Go 兼容 RPC 框架：保留 go-micro 的线级契约——Micro-* 头、编解码器、错误信封、注册中心记录——并用真实 Go 对端逐条验证声明的互通路径。API 这侧是地道的 Rust，线上字节与 go-micro 对齐。",
+    "installLabel": "把门面加入 Cargo.toml",
+    "installCmd": "cargo add rust-micro --features mdns",
+    "copy": "复制",
+    "copied": "已复制",
+    "github": "在 GitHub 上查看",
+    "docs": "阅读架构文档",
+    "meta": [
+      "Edition 2024 · Rust 1.90+",
+      "Go 兼容 mucp 协议",
+      "按 feature 启用的驱动",
+      "Apache-2.0 · v0.1 Alpha"
+    ],
+    "wire": {
+      "tabs": {
+        "service": "服务",
+        "proto": "Proto",
+        "wire": "协议日志"
+      },
+      "caption": "同一个注册中心，同一套线协议——Rust 与 Go 对端经 mDNS 互相发现并交换 mucp 帧。"
+    }
+  },
+  "define": {
+    "eyebrow": "01 / 定义",
+    "title": "两种服务定义方式。",
+    "desc": "零 proto 的 Rust struct + serde，或 protobuf 优先 + 生成强类型桩代码。两者接入同一个 server、registry 和 client。",
+    "macro": {
+      "label": "零 proto",
+      "title": "#[rust_micro::service]",
+      "desc": "标注一个 impl 块。每个 pub async 方法都成为 handler 端点，在编译期生成路由、JSON 编解码与端点 Schema。",
+      "tags": ["过程宏", "serde", "端点 Schema"]
+    },
+    "proto": {
+      "label": "Protobuf 优先",
+      "title": "micro-build",
+      "desc": "在 build.rs 里用 prost 与内嵌 protoc 编译 .proto 契约：得到消息类型、服务端 trait、强类型客户端桩、流式方法签名，以及可选的 JSON 描述符。",
+      "tags": ["prost + protoc", "强类型客户端", "流式桩代码"]
+    },
+    "codec": {
+      "title": "同一个 handler 同时支持 protobuf 与 proto3 JSON",
+      "desc": "生成的服务端与客户端两者都支持。请求 Content-Type 选择编解码器；JSON 通过内嵌描述符走标准 proto3 映射（接受 lowerCamelCase 或 proto 字段名，拒绝未知字段）。",
+      "points": [
+        {
+          "title": "按 Content-Type 分派",
+          "desc": "application/json（或任意 +json 类型）→ 标准 proto3 JSON；其它类型保持 protobuf，缺失该头时默认 protobuf。"
+        },
+        {
+          "title": "内嵌描述符",
+          "desc": "micro-build 把 rust_micro_descriptor.bin 嵌在生成代码旁；JSON 转码运行时不需要再调用 protoc。"
+        },
+        {
+          "title": "客户端默认 JSON",
+          "desc": "生成的客户端使用客户端配置的 content type（默认 JSON，与 go-micro 一致）；需要时按客户端切到 CONTENT_TYPE_PROTO。"
+        }
+      ]
+    }
+  },
+  "wire": {
+    "eyebrow": "02 / 协议",
+    "title": "线上字节必须对得上。",
+    "desc": "Rust API 可以很地道，但契约是 go-micro 的 wire。下面这些路径由互通测试套件对着真实 Go 对端钉住。",
+    "tabs": {
+      "rpc": "RPC 交换",
+      "error": "错误信封",
+      "registry": "注册记录",
+      "mdns": "mDNS TXT"
+    },
+    "captions": {
+      "rpc": "HTTP/1.1 一元调用：标准 POST /，携带 Micro-* 头并透传请求 ID。",
+      "error": "结构化 JSON 错误：id、code、detail、status。一元调用直接返回，流式响应挂在流上。",
+      "registry": "注册节点使用 go-micro 的 JSON 记录结构，包括端点的请求/响应 Schema。",
+      "mdns": "go-micro 把 mdnsTxt 编码为 JSON → zlib → 小写十六进制 → ≤255 字节的 DNS TXT 分片。PTR 名为 <service>.<domain>。"
+    },
+    "facts": [
+      {
+        "term": "Micro-* 头",
+        "detail": "Micro-Service、Micro-Method / Micro-Endpoint、Micro-Id、Micro-Error、Micro-Stream / Micro-Topic——保留规范的键名大小写。"
+      },
+      {
+        "term": "Context 元数据",
+        "detail": "用户 Metadata 作为传输头透明传播；类型化 Extensions 仅限进程内，永不序列化。"
+      },
+      {
+        "term": "Content-Type 映射",
+        "detail": "application/protobuf → proto · application/json → json · application/octet-stream → bytes · application/grpc* → gRPC transport。"
+      },
+      {
+        "term": "流",
+        "detail": "H2C 上的双向流与 Go 双向互通。HTTP/1.1 流仅在 Rust 之间使用长度前缀帧；官方 Go HTTP/1.1 流互通不在范围内。"
+      },
+      {
+        "term": "TLS / mTLS",
+        "detail": "HTTP transport 支持传入 PEM 或生成自签证书、ALPN h2 / HTTP/1.1、系统信任根加 webpki 兜底，以及客户端/服务端身份。"
+      }
+    ]
+  },
+  "arch": {
+    "eyebrow": "03 / 架构",
+    "title": "分层多 Crate，一个门面。",
+    "desc": "rust-micro 从一个小内核 1:1 重导出 go-micro 的模块路径（rust_micro::registry、rust_micro::client……），所有外部驱动都放在按 feature 启用的插件里。",
+    "board": {
+      "toolsLabel": "工具链",
+      "facadeLabel": "门面",
+      "kernelLabel": "内核",
+      "pluginsLabel": "按 feature 启用的驱动",
+      "infraLabel": "对端与基础设施",
+      "tools": [
+        { "name": "micro CLI", "tag": "new · generate · call · describe" },
+        { "name": "micro-build", "tag": ".proto → prost + 桩代码" },
+        { "name": "micro-macros", "tag": "#[service] · #[handler]" }
+      ],
+      "facade": {
+        "name": "rust-micro",
+        "tag": "1:1 模块路径 · Cargo feature · prelude"
+      },
+      "kernel": {
+        "name": "micro-core",
+        "tag": "trait、运行时、内置驱动"
+      },
+      "modules": [
+        "service",
+        "server",
+        "client",
+        "web::Service",
+        "api::Gateway",
+        "registry · selector",
+        "transport",
+        "codec",
+        "broker",
+        "store · cache",
+        "config · events",
+        "auth · debug"
+      ],
+      "plugins": [
+        { "name": "grpc", "tag": "transport" },
+        { "name": "etcd", "tag": "registry" },
+        { "name": "consul", "tag": "registry" },
+        { "name": "nats", "tag": "registry · broker · transport" },
+        { "name": "redis", "tag": "broker" },
+        { "name": "rabbitmq", "tag": "broker" },
+        { "name": "kafka", "tag": "broker" },
+        { "name": "sql", "tag": "store · Postgres / MySQL / SQLite" }
+      ],
+      "infra": ["Go go-micro v5 对端", "etcd · Consul", "NATS · Redis", "RabbitMQ · Kafka", "PostgreSQL · MySQL · SQLite"]
+    },
+    "cratesTitle": "工作区地图",
+    "crates": [
+      { "name": "rust-micro", "role": "门面 crate：1:1 模块路径与 feature 开关。" },
+      { "name": "micro-core", "role": "内核：核心模块与内置驱动。" },
+      { "name": "micro-macros", "role": "过程宏：#[service] 与 #[handler]。" },
+      { "name": "micro-build", "role": "面向 build.rs 与 micro generate 的 .proto 代码生成。" },
+      { "name": "micro-plugins", "role": "gRPC、etcd、Consul、NATS、Redis、RabbitMQ、Kafka、SQL。" },
+      { "name": "micro-cli", "role": "micro 二进制，同时是可复用的库。" }
+    ],
+    "note": "外部驱动不会渗入 micro-core：每个驱动都待在 micro-plugins 里、由各自的 Cargo feature 打开。解析 cmd::Config 驱动之前先调用 rust_micro::register_plugins()。"
+  },
+  "drivers": {
+    "eyebrow": "04 / 驱动",
+    "title": "内置驱动不需要外部进程。",
+    "desc": "开箱即可用 mDNS、memory/HTTP transport 与内存 broker 跑起完整服务；需要真实基础设施时再按 feature 打开外部驱动。",
+    "tableHead": {
+      "component": "组件",
+      "builtin": "内置（无需 feature）",
+      "external": "按 feature 启用"
+    },
+    "rows": [
+      {
+        "component": "Registry",
+        "builtin": "mdns（mdns feature）· memory",
+        "external": "etcd · consul · nats"
+      },
+      {
+        "component": "Transport",
+        "builtin": "http（HTTP/1.1 + H2C，可选 h2c-framed）· memory",
+        "external": "grpc · nats"
+      },
+      {
+        "component": "Broker",
+        "builtin": "http · memory",
+        "external": "nats · redis · rabbitmq · kafka"
+      },
+      {
+        "component": "Store",
+        "builtin": "memory · file（Go 记录 JSON）",
+        "external": "sql（Postgres / MySQL / SQLite）"
+      },
+      {
+        "component": "Cache",
+        "builtin": "memory · file（TTL）",
+        "external": "—"
+      },
+      {
+        "component": "Auth",
+        "builtin": "noop · HS256 JWT（jwt）· RS256 JWT（兼容 Go）",
+        "external": "—"
+      }
+    ],
+    "featureTitle": "门面上的 feature 开关",
+    "features": ["default = macros", "mdns", "http-transport", "jwt", "otel", "grpc", "etcd", "consul", "nats", "redis", "rabbitmq", "kafka", "sql", "plugins"],
+    "recoveryTitle": "为真实进程而设计",
+    "recovery": [
+      "etcd：lease 复用、原生 watch，断线重连并从上次 revision 续读。",
+      "Consul：按 hash 跳过未变更注册，阻塞式健康查询，基于 id 的节点 diff。",
+      "NATS：实时 responder 的广播式 registry，以及经服务器往返的订阅握手。",
+      "Kafka：幂等 producer、带已提交 offset 的 consumer group，producer/topic 缓存恢复。",
+      "Redis / RabbitMQ：断线后重连并重新订阅；发布通道恢复。"
+    ],
+    "note": "聚合插件 feature 会编译 etcd 的 protobuf 绑定，需要 protoc；本机没装时把 PROTOC 指向仓库内嵌的二进制。"
+  },
+  "interop": {
+    "eyebrow": "05 / 证据",
+    "title": "声明有边界，测试来钉住。",
+    "desc": "v0.1 Alpha 不宣称全量 go-micro 兼容。每条兼容性声明都对应一条有文档的路径和一项测试；其余明确列在 v0.2 路线图里。",
+    "stats": [
+      { "value": "24", "label": "Go ↔ Rust 互通叶子用例" },
+      { "value": "6", "label": "工作区 crate，一个门面" },
+      { "value": "11", "label": "面向 Agent 与人的任务配方" },
+      { "value": "8", "label": "按 feature 启用的外部驱动" }
+    ],
+    "tableHead": {
+      "path": "互通路径",
+      "evidence": "测试套件证明了什么"
+    },
+    "rows": [
+      {
+        "path": "核心矩阵 · go-micro v5.30.1",
+        "evidence": "JSON 与 protobuf 调用双向互通；请求头元数据（Timeout、Accept、Micro-Auth）双向互通。"
+      },
+      {
+        "path": "Debug 端点",
+        "evidence": "Debug.Health 双向；Go → Rust 的 Stats / Trace 走 HTTP/1.1；Log / MessageBus 流式端点走 H2C framed。"
+      },
+      {
+        "path": "mDNS 发现",
+        "evidence": "在配置的多播网卡上完成两节点发现，包括 go-micro 的 <service>.<domain> PTR 命名。"
+      },
+      {
+        "path": "流与 gRPC transport",
+        "evidence": "H2C 双向流双向互通；go-micro.dev/v5 的 gRPC transport 双向互通。"
+      },
+      {
+        "path": "JWT RS256",
+        "evidence": "与 Go JWT 插件双向签发与验签，包含 Go 的 claim 与规则语义。"
+      },
+      {
+        "path": "错误与 broker 事件",
+        "evidence": "结构化 403/404 一元错误；HTTP broker 事件双向互通。"
+      },
+      {
+        "path": "插件矩阵 · go-micro v5.2.0",
+        "evidence": "NATS、Redis、RabbitMQ、Kafka 的 broker 双向与跨语言 queue group；Consul、etcd、NATS 的 registry 双向。"
+      },
+      {
+        "path": "Proto 与 SQL",
+        "evidence": "micro-build 描述符与 protoc-gen-micro 对比；SQL store 在 Docker 插件套件里对接真实 Postgres、MySQL、SQLite。"
+      }
+    ],
+    "baselineTitle": "兼容性基线",
+    "baselines": [
+      "核心 wire 矩阵：go-micro.dev/v5 v5.30.1。",
+      "外部插件矩阵：go-micro v5.2.0 + 固定版本插件模块 v1.0.2。",
+      "SQL、HTTP 网关、CLI 与若干 Rust 原生模块有 Rust 测试，但没有 Go 对端。",
+      "Go net/rpc 的 jsonrpc/protorpc 编解码器有意不在范围内；现代 go-micro 节点协商 protocol=mucp。"
+    ],
+    "statusLink": "查看实时状态表 →"
+  },
+  "cli": {
+    "eyebrow": "06 / micro CLI",
+    "title": "脚手架、生成、调用、检查。",
+    "desc": "一个二进制覆盖整个服务循环；micro-cli 同时是可复用的库，团队可以在它上面构建自己的生成器与工具。",
+    "commandsTitle": "命令一览",
+    "commands": [
+      { "cmd": "micro new <name> [--dir <dir>]", "desc": "脚手架生成 #[service] 项目，附带 AGENTS.md 与 rust-micro Agent Skill。" },
+      { "cmd": "micro generate <proto>... [--out-dir] [--service-dir] [--json]", "desc": "生成 prost 绑定与可编辑的服务骨架；已有的服务文件永不被覆盖。" },
+      { "cmd": "micro call <service> <endpoint> [json]", "desc": "调用任意已注册服务的端点并打印 JSON 响应。" },
+      { "cmd": "micro stream <service> <endpoint> [json]", "desc": "对注册了流式 handler 的服务打开流式端点。" },
+      { "cmd": "micro describe <service> [--latest | --version] [--json]", "desc": "查看已注册的版本、端点、Schema 与节点。" },
+      { "cmd": "micro services", "desc": "列出当前配置的 registry 中的服务。" },
+      { "cmd": "micro health <service>", "desc": "查询服务的健康检查端点。" },
+      { "cmd": "micro plugins", "desc": "列出所有已知驱动、对应 feature 以及是否已编入。" },
+      { "cmd": "micro skill install [--dir] [--force]", "desc": "把 Agent Skill 装进当前项目，或用 --dir ~ 装到所有项目。" }
+    ],
+    "flowTitle": "完整闭环",
+    "flowNote": "全局参数 --registry、--transport、--broker、--server_address 与 TLS 选项都对应 MICRO_* 环境变量；命令行参数优先。",
+    "skillTitle": "默认面向 Agent",
+    "skillDesc": "micro new 会写出 AGENTS.md 与 rust-micro skill；已有项目一条命令即可安装同一份 skill——编码 Agent 由此了解 handler 规则、测试约定与常见错误。",
+    "libraryTitle": "可复用的库",
+    "libraryDesc": "micro_cli 暴露 generate、scaffold、describe、runtime、skill 模块，自定义工具不必再通过 shell 调用 micro 二进制。"
+  },
+  "principles": {
+    "eyebrow": "07 / 原则",
+    "title": "地道的 API，共享的字节，没有意外。",
+    "desc": "rust-micro 读起来像 Rust，而不是从 Go 逐行翻译：没有 get_ 前缀，用 builder 代替可变参数选项，热路径用 bytes，tracing 是唯一日志原语。",
+    "stats": [
+      { "value": "0", "label": "unsafe 代码——全工作区禁止" },
+      { "value": "0", "label": "库 crate 中的 panic——unwrap、expect、panic 均拒绝" },
+      { "value": "1:1", "label": "门面上的 go-micro 模块路径" },
+      { "value": "24", "label": "Go 到 Rust 的互通用例，零跳过" }
+    ],
+    "filesTitle": "塑造代码库的工作区 lint",
+    "files": [
+      { "path": "unsafe_code = \"forbid\"", "desc": "整个工作区零 unsafe，包括过程宏与驱动。" },
+      { "path": "clippy::all = deny", "desc": "pedantic 保持按需启用；must_use、missing docs 与 print 宏被钉住。" },
+      { "path": "unwrap_used · expect_used · panic", "desc": "库中全部拒绝；可失败的公共行为返回共享的 errors::Error。" },
+      { "path": "tracing + span 继承", "desc": "跨越 RPC 边界使用同一套日志底座，otel feature 可选导出 OTLP。" },
+      { "path": "Edition 2024 · rust-version 1.90", "desc": "稳定工具链，网络与存储优先使用纯 Rust 异步库。" }
+    ],
+    "footnote": "每次打 tag 都跑同一套门禁：fmt、全工作区的 clippy -D warnings（受控 crate 连同 --all-features）、工作区测试、cargo doc -D warnings，以及 Go 互通测试套件。"
+  },
+  "install": {
+    "eyebrow": "08 / 安装",
+    "title": "从零到一个跑起来的服务。",
+    "desc": "门面默认引入 micro-core 与过程宏；只有需要时才打开驱动 feature。",
+    "fromSource": {
+      "label": "从源码构建",
+      "title": "从仓库构建 CLI",
+      "desc": "micro 二进制就在工作区里。克隆仓库并带上全部插件 feature 构建。",
+      "cmd": "git clone https://github.com/rust-infra/rust-micro\ncd rust-micro\ncargo run -p micro-cli --features plugins -- --help"
+    },
+    "steps": {
+      "step1": {
+        "label": "依赖",
+        "title": "加入 rust-micro",
+        "desc": "引入门面、serde 与 tokio；按需启用 mdns、grpc 等 feature。",
+        "note": "使用按 feature 启用的驱动时，在构建 cmd::Config 之前先调用 rust_micro::register_plugins()。"
+      },
+      "step2": {
+        "label": "服务",
+        "title": "写一个 greeter",
+        "desc": "一个 struct、一个 impl 块；创建 service builder 并运行——它经 mDNS 注册，在临时端口上提供 HTTP。",
+        "note": "接收者必须实现 Default：每个请求都会新建一个接收者。共享状态放在持有 Arc 的自定义 Handler 里。"
+      },
+      "step3": {
+        "label": "运行与调用",
+        "title": "启动它，然后调用它",
+        "desc": "示例二进制与 CLI 共用默认的 mDNS registry，因此 Go 服务与这个二进制能互相发现。",
+        "note": "仓库里的 proto/greeter.proto 与 examples/greeter.rs 是覆盖一元、服务端流、客户端流、双向流的参考夹具。"
+      }
+    },
+    "resources": [
+      { "title": "GitHub 仓库", "desc": "源码、示例、Issue 与 Release。", "href": "https://github.com/rust-infra/rust-micro" },
+      { "title": "架构与协议", "desc": "精简架构、线级契约与代码风格规则。", "href": "https://github.com/rust-infra/rust-micro/blob/main/docs/ARCHITECTURE.md" },
+      { "title": "状态", "desc": "已实现什么、什么被阻塞，以及原因。", "href": "https://github.com/rust-infra/rust-micro/blob/main/docs/STATUS.md" },
+      { "title": "任务配方", "desc": "一元、流、发布订阅、中间件、鉴权、状态、测试、proto、插件、网关。", "href": "https://github.com/rust-infra/rust-micro/tree/main/docs/recipes" },
+      { "title": "Agent Skill", "desc": "面向 Claude Code、Codex 等 Agent CLI 的规范 SKILL.md。", "href": "https://github.com/rust-infra/rust-micro/blob/main/skills/rust-micro/SKILL.md" },
+      { "title": "API 文档与许可证", "desc": "docs.rs/rust-micro 与 Apache-2.0 LICENSE。", "href": "https://docs.rs/rust-micro" }
+    ]
+  },
+  "footer": {
+    "tagline": "go-micro v5 的地道 Rust 移植。API 是地道的 Rust，线上字节与 go-micro 对齐。",
+    "columns": [
+      {
+        "title": "站点",
+        "links": [
+          { "label": "定义", "href": "#define" },
+          { "label": "协议", "href": "#wire" },
+          { "label": "架构", "href": "#architecture" },
+          { "label": "驱动", "href": "#drivers" },
+          { "label": "安装", "href": "#install" }
+        ]
+      },
+      {
+        "title": "文档",
+        "links": [
+          { "label": "GitHub", "href": "https://github.com/rust-infra/rust-micro" },
+          { "label": "架构", "href": "https://github.com/rust-infra/rust-micro/blob/main/docs/ARCHITECTURE.md" },
+          { "label": "状态", "href": "https://github.com/rust-infra/rust-micro/blob/main/docs/STATUS.md" },
+          { "label": "任务配方", "href": "https://github.com/rust-infra/rust-micro/tree/main/docs/recipes" },
+          { "label": "Agent Skill", "href": "https://github.com/rust-infra/rust-micro/blob/main/skills/rust-micro/SKILL.md" }
+        ]
+      },
+      {
+        "title": "更多",
+        "links": [
+          { "label": "Issues", "href": "https://github.com/rust-infra/rust-micro/issues" },
+          { "label": "Apache-2.0 许可证", "href": "https://github.com/rust-infra/rust-micro/blob/main/LICENSE" },
+          { "label": "docs.rs", "href": "https://docs.rs/rust-micro" }
+        ]
+      }
+    ],
+    "parent": "ai.0x81",
+    "built": "Apache-2.0 许可 · 由 Rg0x80 用 Rust 构建",
+    "copyright": "© 2026 0x81"
+  }
+}

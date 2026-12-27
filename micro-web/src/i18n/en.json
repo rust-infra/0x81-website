@@ -1,0 +1,416 @@
+{
+  "site": {
+    "title": "rust-micro — go-micro v5, in idiomatic Rust",
+    "description": "rust-micro is an idiomatic Rust port of go-micro v5 (agent module excluded): Go-compatible Micro-* headers, codecs, error envelopes, registry records and external drivers — proven by a Go ↔ Rust interoperability suite. v0.1 Alpha, Apache-2.0."
+  },
+  "a11y": {
+    "skip": "Skip to content",
+    "menuOpen": "Open menu",
+    "menuClose": "Close menu",
+    "heroTabs": "Service definition preview",
+    "wireTabs": "Wire protocol views",
+    "defineTabs": "Service definition styles"
+  },
+  "nav": {
+    "homeAria": "rust-micro home",
+    "define": "Define",
+    "wire": "Wire",
+    "architecture": "Architecture",
+    "drivers": "Drivers",
+    "interop": "Interop",
+    "cli": "CLI",
+    "install": "Install",
+    "github": "GitHub",
+    "menu": "Menu",
+    "switchLang": "中文",
+    "switchLangAria": "切换到中文"
+  },
+  "hero": {
+    "eyebrow": "Idiomatic Rust port of go-micro v5 · v0.1 Alpha",
+    "title1": "go-micro v5,",
+    "title2": "in idiomatic Rust.",
+    "subtitle": "A Go-compatible RPC framework for Rust: preserve go-micro's wire — Micro-* headers, codecs, error envelopes, registry records — and prove every claimed path against real Go peers. Native APIs on this side, matching bytes on the wire.",
+    "installLabel": "Add the facade to Cargo.toml",
+    "installCmd": "cargo add rust-micro --features mdns",
+    "copy": "Copy",
+    "copied": "Copied",
+    "github": "View on GitHub",
+    "docs": "Read the architecture",
+    "meta": [
+      "Edition 2024 · Rust 1.90+",
+      "Go-compatible mucp wire",
+      "Feature-gated drivers",
+      "Apache-2.0 · v0.1 Alpha"
+    ],
+    "wire": {
+      "tabs": {
+        "service": "Service",
+        "proto": "Proto",
+        "wire": "Wire log"
+      },
+      "caption": "Same registry, same wire — Rust and Go peers discover each other over mDNS and exchange mucp frames."
+    }
+  },
+  "define": {
+    "eyebrow": "01 / Define",
+    "title": "Two ways to declare a service.",
+    "desc": "Zero-proto Rust structs with serde, or protobuf-first with generated stubs. Both feed the same server, registry, and client.",
+    "macro": {
+      "label": "Zero-proto",
+      "title": "#[rust_micro::service]",
+      "desc": "Annotate an impl block. Every public async method becomes a handler endpoint with JSON codecs, routing, and endpoint schemas generated at compile time.",
+      "tags": ["Proc-macro", "serde", "Endpoint schemas"]
+    },
+    "proto": {
+      "label": "Protobuf-first",
+      "title": "micro-build",
+      "desc": "Compile .proto contracts in build.rs with prost and a vendored protoc. You get message types, a server trait, typed client stubs, streaming signatures, and an optional JSON descriptor.",
+      "tags": ["prost + protoc", "Typed clients", "Streaming stubs"]
+    },
+    "codec": {
+      "title": "Protobuf and proto3 JSON on the same handler",
+      "desc": "Generated handlers and clients accept both. The request Content-Type selects the codec; JSON uses the canonical proto3 mapping through the embedded descriptor (lowerCamelCase or proto field names accepted, unknown fields rejected).",
+      "points": [
+        {
+          "title": "Content-Type dispatch",
+          "desc": "application/json (or any +json type) → canonical proto3 JSON. Any other type keeps protobuf, which is also the default when the header is missing."
+        },
+        {
+          "title": "Embedded descriptors",
+          "desc": "micro-build embeds rust_micro_descriptor.bin next to the bindings; JSON transcoding never shells out to protoc at runtime."
+        },
+        {
+          "title": "Clients default to JSON",
+          "desc": "Generated clients use the client's configured content type (JSON by default, matching go-micro). Switch to CONTENT_TYPE_PROTO per client."
+        }
+      ]
+    }
+  },
+  "wire": {
+    "eyebrow": "02 / Wire",
+    "title": "The bytes still have to match.",
+    "desc": "The Rust API can feel native, but the contract is go-micro's wire. These are the paths the interoperability suite pins against real Go peers.",
+    "tabs": {
+      "rpc": "RPC exchange",
+      "error": "Error envelope",
+      "registry": "Registry record",
+      "mdns": "mDNS TXT"
+    },
+    "captions": {
+      "rpc": "Unary call over HTTP/1.1: standard POST / with Micro-* headers and request-id propagation.",
+      "error": "Structured JSON errors: id, code, detail, status. Returned unary or attached to streams.",
+      "registry": "Registry nodes use go-micro's JSON record shape, including endpoint request/response schemas.",
+      "mdns": "go-micro encodes mdnsTxt as JSON → zlib → lowercase hex → DNS TXT chunks of ≤255 bytes. PTR names are <service>.<domain>."
+    },
+    "facts": [
+      {
+        "term": "Micro-* headers",
+        "detail": "Micro-Service, Micro-Method / Micro-Endpoint, Micro-Id, Micro-Error, Micro-Stream / Micro-Topic — canonical key casing preserved."
+      },
+      {
+        "term": "Context metadata",
+        "detail": "User metadata propagates transparently as transport headers; typed Extensions stay process-local and are never serialized."
+      },
+      {
+        "term": "Content-Type map",
+        "detail": "application/protobuf → proto · application/json → json · application/octet-stream → bytes · application/grpc* → gRPC transport."
+      },
+      {
+        "term": "Streams",
+        "detail": "Bidirectional streams over H2C in both directions with Go. HTTP/1.1 streams are Rust-to-Rust length-prefixed frames; official Go HTTP/1.1 stream interop is out of scope."
+      },
+      {
+        "term": "TLS / mTLS",
+        "detail": "HTTP transport supports provided PEM or generated self-signed certificates, ALPN h2 / HTTP/1.1, system trust roots with webpki fallback, and client/server identities."
+      }
+    ]
+  },
+  "arch": {
+    "eyebrow": "03 / Architecture",
+    "title": "Layered crates. One facade.",
+    "desc": "rust-micro re-exports go-micro's module paths 1:1 (rust_micro::registry, rust_micro::client, …) from a small kernel, and keeps every external driver out in feature-gated plugins.",
+    "board": {
+      "toolsLabel": "Tooling",
+      "facadeLabel": "Facade",
+      "kernelLabel": "Kernel",
+      "pluginsLabel": "Feature-gated drivers",
+      "infraLabel": "Peers & infrastructure",
+      "tools": [
+        { "name": "micro CLI", "tag": "new · generate · call · describe" },
+        { "name": "micro-build", "tag": ".proto → prost + stubs" },
+        { "name": "micro-macros", "tag": "#[service] · #[handler]" }
+      ],
+      "facade": {
+        "name": "rust-micro",
+        "tag": "1:1 module paths · Cargo feature flags · prelude"
+      },
+      "kernel": {
+        "name": "micro-core",
+        "tag": "traits, runtime, built-in drivers"
+      },
+      "modules": [
+        "service",
+        "server",
+        "client",
+        "web::Service",
+        "api::Gateway",
+        "registry · selector",
+        "transport",
+        "codec",
+        "broker",
+        "store · cache",
+        "config · events",
+        "auth · debug"
+      ],
+      "plugins": [
+        { "name": "grpc", "tag": "transport" },
+        { "name": "etcd", "tag": "registry" },
+        { "name": "consul", "tag": "registry" },
+        { "name": "nats", "tag": "registry · broker · transport" },
+        { "name": "redis", "tag": "broker" },
+        { "name": "rabbitmq", "tag": "broker" },
+        { "name": "kafka", "tag": "broker" },
+        { "name": "sql", "tag": "store · Postgres / MySQL / SQLite" }
+      ],
+      "infra": ["Go go-micro v5 peers", "etcd · Consul", "NATS · Redis", "RabbitMQ · Kafka", "PostgreSQL · MySQL · SQLite"]
+    },
+    "cratesTitle": "Workspace map",
+    "crates": [
+      { "name": "rust-micro", "role": "Facade crate: 1:1 module paths and feature flags." },
+      { "name": "micro-core", "role": "Kernel: core modules and built-in drivers." },
+      { "name": "micro-macros", "role": "Proc-macros: #[service] and #[handler]." },
+      { "name": "micro-build", "role": ".proto codegen for build.rs and micro generate." },
+      { "name": "micro-plugins", "role": "gRPC, etcd, Consul, NATS, Redis, RabbitMQ, Kafka, SQL." },
+      { "name": "micro-cli", "role": "The micro binary, plus a reusable library." }
+    ],
+    "note": "External drivers never leak into micro-core: each lives in micro-plugins behind its own Cargo feature. Call rust_micro::register_plugins() before resolving cmd::Config drivers."
+  },
+  "drivers": {
+    "eyebrow": "04 / Drivers",
+    "title": "Built-ins need no external process.",
+    "desc": "Run a full service with mDNS, memory or HTTP transport, and an in-memory broker out of the box. Turn on external drivers per feature when you need real infrastructure.",
+    "tableHead": {
+      "component": "Component",
+      "builtin": "Built-in (no feature)",
+      "external": "Feature-gated"
+    },
+    "rows": [
+      {
+        "component": "Registry",
+        "builtin": "mdns (with mdns feature) · memory",
+        "external": "etcd · consul · nats"
+      },
+      {
+        "component": "Transport",
+        "builtin": "http (HTTP/1.1 + H2C, optional h2c-framed) · memory",
+        "external": "grpc · nats"
+      },
+      {
+        "component": "Broker",
+        "builtin": "http · memory",
+        "external": "nats · redis · rabbitmq · kafka"
+      },
+      {
+        "component": "Store",
+        "builtin": "memory · file (Go record JSON)",
+        "external": "sql (Postgres / MySQL / SQLite)"
+      },
+      {
+        "component": "Cache",
+        "builtin": "memory · file (TTL)",
+        "external": "—"
+      },
+      {
+        "component": "Auth",
+        "builtin": "noop · HS256 JWT (jwt) · RS256 JWT (Go-compatible)",
+        "external": "—"
+      }
+    ],
+    "featureTitle": "Feature flags on the facade",
+    "features": ["default = macros", "mdns", "http-transport", "jwt", "otel", "grpc", "etcd", "consul", "nats", "redis", "rabbitmq", "kafka", "sql", "plugins"],
+    "recoveryTitle": "Built for real processes",
+    "recovery": [
+      "etcd: lease reuse, native watch with reconnect and resume from last revision.",
+      "Consul: hash-skipped registration, blocking health queries, id-based node diffs.",
+      "NATS: broadcast registry with live responders and a server-roundtrip subscription handshake.",
+      "Kafka: idempotent producer, consumer groups with committed offsets, producer/topic cache recovery.",
+      "Redis / RabbitMQ: reconnect and resubscribe after connection loss; publish channel recovery."
+    ],
+    "note": "Aggregate plugin features build etcd's protobuf bindings and need protoc. Point PROTOC at the vendored binary when it is not installed."
+  },
+  "interop": {
+    "eyebrow": "05 / Evidence",
+    "title": "Claims are scoped. Tests pin them.",
+    "desc": "v0.1 Alpha does not claim blanket go-micro parity. Every compatibility claim maps to a documented path and a test — the rest is listed in the v0.2 roadmap.",
+    "stats": [
+      { "value": "24", "label": "Go ↔ Rust interop leaf cases" },
+      { "value": "6", "label": "workspace crates, one facade" },
+      { "value": "11", "label": "task recipes for agents and humans" },
+      { "value": "8", "label": "feature-gated external drivers" }
+    ],
+    "tableHead": {
+      "path": "Interop path",
+      "evidence": "What the suite proves"
+    },
+    "rows": [
+      {
+        "path": "Core matrix · go-micro v5.30.1",
+        "evidence": "JSON and protobuf calls both directions; request-header metadata (Timeout, Accept, Micro-Auth) both directions."
+      },
+      {
+        "path": "Debug endpoints",
+        "evidence": "Debug.Health both ways; Go → Rust Stats / Trace over HTTP/1.1; Log / MessageBus stream endpoints over H2C framed."
+      },
+      {
+        "path": "mDNS discovery",
+        "evidence": "Two-node discovery on a configured multicast interface, including go-micro's <service>.<domain> PTR naming."
+      },
+      {
+        "path": "Streams & gRPC transport",
+        "evidence": "Bidirectional streaming over H2C both directions; the go-micro.dev/v5 gRPC transport both directions."
+      },
+      {
+        "path": "JWT RS256",
+        "evidence": "Issuance and verification in both directions against the Go JWT plugin, including Go claim and rule semantics."
+      },
+      {
+        "path": "Errors & broker events",
+        "evidence": "Structured 403/404 unary errors; HTTP broker events in both directions."
+      },
+      {
+        "path": "Plugin matrix · go-micro v5.2.0",
+        "evidence": "NATS, Redis, RabbitMQ, Kafka broker directions and cross-language queue groups; Consul, etcd, NATS registry directions."
+      },
+      {
+        "path": "Proto & SQL",
+        "evidence": "micro-build descriptors compared to protoc-gen-micro; SQL store against real Postgres, MySQL, SQLite in the Docker plugin suite."
+      }
+    ],
+    "baselineTitle": "Compatibility baselines",
+    "baselines": [
+      "Core wire matrix: go-micro.dev/v5 v5.30.1.",
+      "External plugin matrix: go-micro v5.2.0 with pinned plugin modules v1.0.2.",
+      "SQL, the HTTP gateway, the CLI, and several Rust-native modules have Rust tests but no Go counterpart.",
+      "Go net/rpc jsonrpc/protorpc codecs are intentionally out of scope; modern go-micro nodes negotiate protocol=mucp."
+    ],
+    "statusLink": "Read the live status table →"
+  },
+  "cli": {
+    "eyebrow": "06 / micro CLI",
+    "title": "Scaffold, generate, call, inspect.",
+    "desc": "One binary covers the whole service loop, and micro-cli is also a library so teams can build their own generators and tooling on top of it.",
+    "commandsTitle": "Command surface",
+    "commands": [
+      { "cmd": "micro new <name> [--dir <dir>]", "desc": "Scaffold a #[service] project with AGENTS.md and the rust-micro Agent Skill." },
+      { "cmd": "micro generate <proto>... [--out-dir] [--service-dir] [--json]", "desc": "Generate prost bindings and editable service skeletons; existing service files are never overwritten." },
+      { "cmd": "micro call <service> <endpoint> [json]", "desc": "Call any registered service endpoint and print the JSON response." },
+      { "cmd": "micro stream <service> <endpoint> [json]", "desc": "Open a stream endpoint on a service that registers a stream handler." },
+      { "cmd": "micro describe <service> [--latest | --version] [--json]", "desc": "Inspect registered versions, endpoints, schemas, and nodes." },
+      { "cmd": "micro services", "desc": "List services in the configured registry." },
+      { "cmd": "micro health <service>", "desc": "Query a service's health endpoint." },
+      { "cmd": "micro plugins", "desc": "Show every known driver, its feature, and whether it is compiled in." },
+      { "cmd": "micro skill install [--dir] [--force]", "desc": "Install the Agent Skill into this project or ~/.claude/skills for every project." }
+    ],
+    "flowTitle": "The loop, end to end",
+    "flowNote": "Global flags --registry, --transport, --broker, --server_address and TLS options mirror MICRO_* environment variables; flags win.",
+    "skillTitle": "Agent-ready by default",
+    "skillDesc": "micro new writes an AGENTS.md and a rust-micro skill. Existing projects can install the same skill with one command — coding agents then know the handler rules, testing conventions, and common mistakes.",
+    "libraryTitle": "Reusable library",
+    "libraryDesc": "micro_cli exposes generate, scaffold, describe, runtime, and skill modules so custom tooling does not have to shell out to the micro binary."
+  },
+  "principles": {
+    "eyebrow": "07 / Principles",
+    "title": "Native APIs. Shared bytes. Zero surprises.",
+    "desc": "rust-micro is built to be read like Rust, not translated from Go: no get_ prefixes, builders over variadic options, bytes on the hot path, and tracing as the only logging primitive.",
+    "stats": [
+      { "value": "0", "label": "unsafe code — forbidden workspace-wide" },
+      { "value": "0", "label": "panics in library crates — unwrap, expect, panic denied" },
+      { "value": "1:1", "label": "go-micro module paths on the facade" },
+      { "value": "24", "label": "Go-to-Rust interop cases, no skips" }
+    ],
+    "filesTitle": "Workspace lints that shape the codebase",
+    "files": [
+      { "path": "unsafe_code = \"forbid\"", "desc": "No unsafe anywhere in the workspace, including proc-macros and drivers." },
+      { "path": "clippy::all = deny", "desc": "Pedantic stays opt-in; must_use, missing docs, and print macros are pinned." },
+      { "path": "unwrap_used · expect_used · panic", "desc": "Denied in libraries; fallible public behavior returns the shared errors::Error." },
+      { "path": "tracing + span inheritance", "desc": "One logging substrate across RPC boundaries, with optional OTLP export via the otel feature." },
+      { "path": "Edition 2024 · rust-version 1.90", "desc": "Stable toolchain, pure-Rust async libraries where practical." }
+    ],
+    "footnote": "Each tag release runs a documented gate: fmt, clippy -D warnings across the workspace (and all features on gated crates), the workspace test suite, cargo doc with -D warnings, and the Go interop harness."
+  },
+  "install": {
+    "eyebrow": "08 / Install",
+    "title": "From zero to a running service.",
+    "desc": "The facade pulls micro-core and the proc-macros by default. Add driver features only when you need them.",
+    "fromSource": {
+      "label": "From source",
+      "title": "Build the CLI from the repository",
+      "desc": "The micro binary lives in the workspace. Clone the repository and build with all plugin features enabled.",
+      "cmd": "git clone https://github.com/rust-infra/rust-micro\ncd rust-micro\ncargo run -p micro-cli --features plugins -- --help"
+    },
+    "steps": {
+      "step1": {
+        "label": "Dependency",
+        "title": "Add rust-micro",
+        "desc": "Add the facade, serde, and tokio. Enable features such as mdns or grpc as needed.",
+        "note": "Applications using a feature-gated driver call rust_micro::register_plugins() before building cmd::Config."
+      },
+      "step2": {
+        "label": "Service",
+        "title": "Write a greeter",
+        "desc": "One struct, one impl block. Create the service builder and run it — it registers over mDNS and serves HTTP on an ephemeral port.",
+        "note": "The receiver must implement Default: a fresh receiver is created per request. Keep shared state in a custom Handler holding an Arc."
+      },
+      "step3": {
+        "label": "Run & call",
+        "title": "Start it, then call it",
+        "desc": "The example binary and the CLI share the default mDNS registry, so a Go service and this binary can see each other.",
+        "note": "proto/greeter.proto and examples/greeter.rs in the repository are the reference fixture for unary, server-stream, client-stream, and bidirectional RPCs."
+      }
+    },
+    "resources": [
+      { "title": "GitHub repository", "desc": "Source, examples, issues, and releases.", "href": "https://github.com/rust-infra/rust-micro" },
+      { "title": "Architecture & protocol", "desc": "Condensed architecture, wire contract, and style rules.", "href": "https://github.com/rust-infra/rust-micro/blob/main/docs/ARCHITECTURE.md" },
+      { "title": "Status", "desc": "What is implemented, what is blocked, and why.", "href": "https://github.com/rust-infra/rust-micro/blob/main/docs/STATUS.md" },
+      { "title": "Task recipes", "desc": "Unary, stream, pub/sub, middleware, auth, state, testing, proto, plugins, gateway.", "href": "https://github.com/rust-infra/rust-micro/tree/main/docs/recipes" },
+      { "title": "Agent Skill", "desc": "The canonical SKILL.md for Claude Code, Codex, and other agent CLIs.", "href": "https://github.com/rust-infra/rust-micro/blob/main/skills/rust-micro/SKILL.md" },
+      { "title": "API docs & license", "desc": "docs.rs/rust-micro and Apache-2.0 LICENSE.", "href": "https://docs.rs/rust-micro" }
+    ]
+  },
+  "footer": {
+    "tagline": "go-micro v5, in idiomatic Rust. Native APIs, matching bytes on the wire.",
+    "columns": [
+      {
+        "title": "Site",
+        "links": [
+          { "label": "Define", "href": "#define" },
+          { "label": "Wire", "href": "#wire" },
+          { "label": "Architecture", "href": "#architecture" },
+          { "label": "Drivers", "href": "#drivers" },
+          { "label": "Install", "href": "#install" }
+        ]
+      },
+      {
+        "title": "Docs",
+        "links": [
+          { "label": "GitHub", "href": "https://github.com/rust-infra/rust-micro" },
+          { "label": "Architecture", "href": "https://github.com/rust-infra/rust-micro/blob/main/docs/ARCHITECTURE.md" },
+          { "label": "Status", "href": "https://github.com/rust-infra/rust-micro/blob/main/docs/STATUS.md" },
+          { "label": "Recipes", "href": "https://github.com/rust-infra/rust-micro/tree/main/docs/recipes" },
+          { "label": "Agent Skill", "href": "https://github.com/rust-infra/rust-micro/blob/main/skills/rust-micro/SKILL.md" }
+        ]
+      },
+      {
+        "title": "More",
+        "links": [
+          { "label": "Issues", "href": "https://github.com/rust-infra/rust-micro/issues" },
+          { "label": "Apache-2.0 License", "href": "https://github.com/rust-infra/rust-micro/blob/main/LICENSE" },
+          { "label": "docs.rs", "href": "https://docs.rs/rust-micro" }
+        ]
+      }
+    ],
+    "parent": "ai.0x81",
+    "built": "Apache-2.0 licensed · Built in Rust by Rg0x80",
+    "copyright": "© 2026 0x81"
+  }
+}

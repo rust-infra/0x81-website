@@ -1,0 +1,34 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Nav from "../../components/Nav.astro";
+import Hero from "../../components/Hero.astro";
+import Define from "../../components/Define.astro";
+import Wire from "../../components/Wire.astro";
+import Architecture from "../../components/Architecture.astro";
+import Drivers from "../../components/Drivers.astro";
+import Interop from "../../components/Interop.astro";
+import Cli from "../../components/Cli.astro";
+import Principles from "../../components/Principles.astro";
+import Install from "../../components/Install.astro";
+import Footer from "../../components/Footer.astro";
+
+import zh from "../../i18n/zh.json" with { type: "json" };
+
+const t = zh;
+---
+
+<BaseLayout title={t.site.title} description={t.site.description} lang="zh-CN">
+  <Nav t={t} currentLang="zh" />
+  <main id="main">
+    <Hero {t} />
+    <Define {t} />
+    <Wire {t} />
+    <Architecture {t} />
+    <Drivers {t} />
+    <Interop {t} />
+    <Cli {t} />
+    <Principles {t} />
+    <Install {t} />
+  </main>
+  <Footer {t} currentLang="zh" />
+</BaseLayout>
