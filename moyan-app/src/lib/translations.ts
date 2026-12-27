@@ -1,8 +1,8 @@
 export type Lang = 'zh-CN' | 'en';
 
 const zh: Record<string, string> = {
-  appName: '墨言单词',
-  appDesc: '水墨风格英语单词学习',
+  appName: 'InkSpeak',
+  appDesc: '英语单词与口语练习',
   tabHome: '首页',
   tabDecks: '词库',
   tabCoach: '陪练',
@@ -435,8 +435,8 @@ const zh: Record<string, string> = {
 };
 
 const en: Record<string, string> = {
-  appName: 'Moyan',
-  appDesc: 'Ink-style English vocabulary learning',
+  appName: 'InkSpeak',
+  appDesc: 'English vocabulary & speaking practice',
   tabHome: 'Home',
   tabDecks: 'Decks',
   tabCoach: 'Coach',
