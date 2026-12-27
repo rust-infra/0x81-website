@@ -49,8 +49,13 @@ String _journalDate(DateTime date, String lang) {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.onSelectTab});
+  const HomeScreen({
+    super.key,
+    this.podcastEnabled = true,
+    this.onSelectTab,
+  });
 
+  final bool podcastEnabled;
   final ValueChanged<String>? onSelectTab;
 
   @override
@@ -202,10 +207,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           SectionHeading(
                             title: tr('coachWaysToPractice'),
-                            meta: tr('coachPracticeWaysCount', {'count': 3}),
+                            meta: tr('coachPracticeWaysCount', {
+                              'count': widget.podcastEnabled ? 3 : 2,
+                            }),
                             large: largeText,
                           ),
                           _ModeRow(
+                            showPodcast: widget.podcastEnabled,
                             onCoach: () => _selectTab('coach'),
                             onDecks: () => unawaited(_openDecks()),
                             onPodcast: () => _selectTab('podcast'),
@@ -695,11 +703,13 @@ class _HeroCta extends StatelessWidget {
 
 class _ModeRow extends StatelessWidget {
   const _ModeRow({
+    required this.showPodcast,
     required this.onCoach,
     required this.onDecks,
     required this.onPodcast,
   });
 
+  final bool showPodcast;
   final VoidCallback onCoach;
   final VoidCallback onDecks;
   final VoidCallback onPodcast;
@@ -729,16 +739,17 @@ class _ModeRow extends StatelessWidget {
         desc: tr('homeDecksDesc'),
         onTap: onDecks,
       ),
-      ModeTile(
-        wide: large,
-        icon: Icons.headphones_rounded,
-        iconBg: c.violetSoft,
-        iconColor: c.violetDeep,
-        background: c.mode3Bg,
-        title: tr('podcastTitle'),
-        desc: tr('coachModePodcastShort'),
-        onTap: onPodcast,
-      ),
+      if (showPodcast)
+        ModeTile(
+          wide: large,
+          icon: Icons.headphones_rounded,
+          iconBg: c.violetSoft,
+          iconColor: c.violetDeep,
+          background: c.mode3Bg,
+          title: tr('podcastTitle'),
+          desc: tr('coachModePodcastShort'),
+          onTap: onPodcast,
+        ),
     ];
     if (large) {
       return Column(

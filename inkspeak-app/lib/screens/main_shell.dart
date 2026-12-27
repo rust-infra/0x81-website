@@ -21,7 +21,10 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   String _selected = 'home';
-  bool _podcastEnabled = false;
+  // The Rehearse podcast library is bundled in the app. Keep it available
+  // while the remote feature flag loads, otherwise a slow/failed /api/config
+  // leaves a visible but unclickable Podcast entry on Home.
+  bool _podcastEnabled = true;
 
   @override
   void initState() {
@@ -33,9 +36,14 @@ class _MainShellState extends State<MainShell> {
     try {
       final config = await context.read<InkApi>().getAppConfig();
       if (!mounted) return;
-      setState(() => _podcastEnabled = config.podcast.appEnabled);
+      setState(() {
+        _podcastEnabled = config.podcast.appEnabled;
+        if (!_podcastEnabled && _selected == 'podcast') {
+          _selected = 'home';
+        }
+      });
     } catch (_) {
-      // Podcast stays hidden when config cannot be loaded.
+      // Keep the bundled podcast available when config cannot be loaded.
     }
   }
 
@@ -72,7 +80,10 @@ class _MainShellState extends State<MainShell> {
       case 'settings':
         return const SettingsScreen();
       default:
-        return HomeScreen(onSelectTab: _selectTab);
+        return HomeScreen(
+          podcastEnabled: _podcastEnabled,
+          onSelectTab: _selectTab,
+        );
     }
   }
 
