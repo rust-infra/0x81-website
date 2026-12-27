@@ -7,8 +7,8 @@ interface TranslationSet {
 export const translations: Record<Language, TranslationSet> = {
   'zh-CN': {
     // Common
-    'app.name': '墨言单词',
-    'app.desc': '水墨风格英语单词学习应用',
+    'app.name': 'InkSpeak',
+    'app.desc': '英语单词与口语练习应用',
     'cancel': '取消',
     'save': '保存',
     'delete': '删除',
@@ -340,8 +340,8 @@ export const translations: Record<Language, TranslationSet> = {
 
   'en': {
     // Common
-    'app.name': 'Moyan Words',
-    'app.desc': 'Ink-style English Vocabulary Learning',
+    'app.name': 'InkSpeak',
+    'app.desc': 'English Vocabulary & Speaking Practice',
     'cancel': 'Cancel',
     'save': 'Save',
     'delete': 'Delete',

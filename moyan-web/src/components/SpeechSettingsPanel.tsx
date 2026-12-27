@@ -48,7 +48,7 @@ export default function SpeechSettingsPanel() {
   const handleTestZh = async () => {
     setTestResult(null);
     try {
-      await speak('你好，欢迎使用墨言单词。');
+      await speak('你好，欢迎使用 InkSpeak。');
       setTestResult('success');
     } catch {
       setTestResult('error');

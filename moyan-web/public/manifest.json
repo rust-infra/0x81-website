@@ -1,7 +1,7 @@
 {
-  "name": "墨言单词",
-  "short_name": "墨言",
-  "description": "水墨风格英语单词学习应用",
+  "name": "InkSpeak",
+  "short_name": "InkSpeak",
+  "description": "英语单词与口语练习应用",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5F0E8",
