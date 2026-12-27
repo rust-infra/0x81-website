@@ -377,6 +377,17 @@
       { "title": "API docs & license", "desc": "docs.rs/rust-micro and Apache-2.0 LICENSE.", "href": "https://docs.rs/rust-micro" }
     ]
   },
+  "shareFab": {
+    "label": "Share",
+    "title": "Share this page",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "native": "Share…",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "Weibo",
+    "close": "Close share menu"
+  },
   "footer": {
     "tagline": "go-micro v5, in idiomatic Rust. Native APIs, matching bytes on the wire.",
     "columns": [

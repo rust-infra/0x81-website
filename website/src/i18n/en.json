@@ -836,6 +836,17 @@
       }
     ]
   },
+  "shareFab": {
+    "label": "Share",
+    "title": "Share this page",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "native": "Share…",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "Weibo",
+    "close": "Close share menu"
+  },
   "footer": {
     "tagline": "A terminal-first agent runtime, under your control.",
     "columns": [

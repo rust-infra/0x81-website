@@ -9,6 +9,7 @@ import Agents from "../../components/Agents.astro";
 import Local from "../../components/Local.astro";
 import Install from "../../components/Install.astro";
 import Footer from "../../components/Footer.astro";
+import ShareFab from "../../components/ShareFab.astro";
 
 import zh from "../../i18n/zh.json" with { type: "json" };
 
@@ -27,4 +28,5 @@ const t = zh;
     <Install {t} />
   </main>
   <Footer {t} currentLang="zh" />
+  <ShareFab {t} />
 </BaseLayout>

@@ -11,6 +11,7 @@ import Cli from "../../components/Cli.astro";
 import Principles from "../../components/Principles.astro";
 import Install from "../../components/Install.astro";
 import Footer from "../../components/Footer.astro";
+import ShareFab from "../../components/ShareFab.astro";
 
 import zh from "../../i18n/zh.json" with { type: "json" };
 
@@ -31,4 +32,5 @@ const t = zh;
     <Install {t} />
   </main>
   <Footer {t} currentLang="zh" />
+  <ShareFab {t} />
 </BaseLayout>

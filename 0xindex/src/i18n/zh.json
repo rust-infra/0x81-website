@@ -27,6 +27,17 @@
     "coming_soon": "孵化中 — 尚未公开。",
     "terminal_soon": "$ waiting for release"
   },
+  "shareFab": {
+    "label": "分享",
+    "title": "分享此页面",
+    "copy": "复制链接",
+    "copied": "已复制",
+    "native": "系统分享",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "微博",
+    "close": "关闭分享菜单"
+  },
   "footer": {
     "line": "ai.0x81 · 0x81.uk"
   },

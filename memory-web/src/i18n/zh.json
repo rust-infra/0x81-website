@@ -438,6 +438,17 @@
       "url": "https://memory.0x81.uk/zh"
     }
   },
+  "shareFab": {
+    "label": "分享",
+    "title": "分享此页面",
+    "copy": "复制链接",
+    "copied": "已复制",
+    "native": "系统分享",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "微博",
+    "close": "关闭分享菜单"
+  },
   "footer": {
     "tagline": "本地优先的 AI Agent 记忆库。",
     "parent": "ai.0x81",

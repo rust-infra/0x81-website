@@ -86,6 +86,17 @@
     "window_title": "crabbridge-desktop",
     "alt": "CrabBridge desktop app in dark mode: running status, Start Bridge / Stop / Admin, Current setup for DeepSeek, and ready checklist"
   },
+  "shareFab": {
+    "label": "Share",
+    "title": "Share this page",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "native": "Share…",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "Weibo",
+    "close": "Close share menu"
+  },
   "footer": {
     "github": "GitHub",
     "issues": "Issues",

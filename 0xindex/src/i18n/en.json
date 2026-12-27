@@ -27,6 +27,17 @@
     "coming_soon": "Incubating — not public yet.",
     "terminal_soon": "$ waiting for release"
   },
+  "shareFab": {
+    "label": "Share",
+    "title": "Share this page",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "native": "Share…",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "Weibo",
+    "close": "Close share menu"
+  },
   "footer": {
     "line": "ai.0x81 · 0x81.uk"
   },

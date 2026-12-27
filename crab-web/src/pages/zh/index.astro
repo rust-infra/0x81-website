@@ -8,6 +8,7 @@ import Features from "../../components/Features.astro";
 import Install from "../../components/Install.astro";
 import BridgePreview from "../../components/BridgePreview.astro";
 import Footer from "../../components/Footer.astro";
+import ShareFab from "../../components/ShareFab.astro";
 
 import zh from "../../i18n/zh.json" with { type: "json" };
 
@@ -23,6 +24,7 @@ const t = zh;
   <Install {t} />
   <BridgePreview {t} />
   <Footer slot="footer" {t} />
+  <ShareFab slot="fab" {t} />
 </BaseLayout>
 
 <script>

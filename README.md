@@ -136,6 +136,17 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 ⚠️ `DEBIAN_IMAGE` 不要跨服务统一覆盖：`moyan-backend` 用 `rust:latest` 编出的二进制要求 **GLIBC ≥ 2.39**，而 `bookworm` 只有 2.36 —— 镜像能构建成功，一启动就 `version 'GLIBC_2.39' not found`。`.github/workflows/docker-build.yml` 因此是按服务分别传这个参数的。
 
+### 产品站分享按钮约定（默认）
+
+新建或重做任何前端站时，默认加一个悬浮分享按钮（除非明确不做）：
+
+- 固定在右下角，移动端避开 safe-area；点击打开分享面板。
+- 面板包含复制当前页面链接、系统分享（`navigator.share` 可用时）、X / Telegram / 微博；支持点击外部与 Esc 关闭，打开后聚焦首个操作，关闭后焦点回到按钮。
+- 按钮与面板沿用站点自己的视觉语言；文案放在 i18n 的 `shareFab` 键，中英文同步。
+- 验收：1440 / 390 / 320 不遮挡关键操作、不横向溢出，复制、社交链接、原生分享与关闭交互正常。
+
+参考实现：`memory-web`、`website`、`crab-web`、`micro-web`、`0xindex` 的 `ShareFab.astro`。
+
 ### `0xindex`（产品索引）
 
 ```

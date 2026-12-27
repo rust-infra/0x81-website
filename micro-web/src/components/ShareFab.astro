@@ -1,0 +1,265 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const s = t.shareFab;
+---
+
+<div class="share-fab" data-share-fab>
+  <div class="share-fab__panel" id="share-fab-panel" role="dialog" aria-modal="false" aria-labelledby="share-fab-title" data-share-panel hidden>
+    <div class="share-fab__head">
+      <strong id="share-fab-title">{s.title}</strong>
+      <button type="button" class="share-fab__close" data-share-close aria-label={s.close}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+      </button>
+    </div>
+    <button type="button" class="share-fab__copy" data-share-copy data-copy-label={s.copy} data-copied-label={s.copied}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>
+      <span data-share-copy-label aria-live="polite">{s.copy}</span>
+    </button>
+    <button type="button" class="share-fab__native" data-share-native hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="18" cy="5" r="2.5"></circle><circle cx="6" cy="12" r="2.5"></circle><circle cx="18" cy="19" r="2.5"></circle><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"></path></svg>
+      <span>{s.native}</span>
+    </button>
+    <div class="share-fab__social">
+      <a href="#" data-share-x target="_blank" rel="noopener">{s.x}</a>
+      <a href="#" data-share-telegram target="_blank" rel="noopener">{s.telegram}</a>
+      <a href="#" data-share-weibo target="_blank" rel="noopener">{s.weibo}</a>
+    </div>
+  </div>
+  <button type="button" class="share-fab__trigger" data-share-trigger aria-haspopup="dialog" aria-expanded="false" aria-controls="share-fab-panel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="18" cy="5" r="2.5"></circle><circle cx="6" cy="12" r="2.5"></circle><circle cx="18" cy="19" r="2.5"></circle><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"></path></svg>
+    <span>{s.label}</span>
+  </button>
+</div>
+
+<script>
+  const fab = document.querySelector<HTMLElement>("[data-share-fab]");
+  if (fab) {
+    const trigger = fab.querySelector<HTMLButtonElement>("[data-share-trigger]");
+    const panel = fab.querySelector<HTMLElement>("[data-share-panel]");
+    const closeButton = fab.querySelector<HTMLButtonElement>("[data-share-close]");
+    const copyButton = fab.querySelector<HTMLButtonElement>("[data-share-copy]");
+    const copyLabel = fab.querySelector<HTMLElement>("[data-share-copy-label]");
+    const nativeButton = fab.querySelector<HTMLButtonElement>("[data-share-native]");
+    const xLink = fab.querySelector<HTMLAnchorElement>("[data-share-x]");
+    const telegramLink = fab.querySelector<HTMLAnchorElement>("[data-share-telegram]");
+    const weiboLink = fab.querySelector<HTMLAnchorElement>("[data-share-weibo]");
+
+    const pageUrl = () => window.location.href.split("#")[0];
+    const pageText = () => document.querySelector<HTMLMetaElement>('meta[name="description"]')?.content ?? document.title;
+    const fallbackShareCopy = (text: string) => {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand("copy"); } catch {}
+      document.body.removeChild(area);
+    };
+    const updateLinks = () => {
+      const url = encodeURIComponent(pageUrl());
+      const text = encodeURIComponent(pageText());
+      if (xLink) xLink.href = `https://twitter.com/intent/tweet?url=${url}&text=${text}`;
+      if (telegramLink) telegramLink.href = `https://t.me/share/url?url=${url}&text=${text}`;
+      if (weiboLink) weiboLink.href = `https://service.weibo.com/share/share.php?url=${url}&title=${text}%20${url}`;
+    };
+    const setOpen = (open: boolean) => {
+      if (!trigger || !panel) return;
+      trigger.setAttribute("aria-expanded", String(open));
+      panel.hidden = !open;
+      if (open) {
+        updateLinks();
+        if (copyLabel && copyButton) copyLabel.textContent = copyButton.dataset.copyLabel ?? "";
+        copyButton?.focus();
+      } else {
+        trigger.focus();
+      }
+    };
+    trigger?.addEventListener("click", () => panel && setOpen(panel.hidden));
+    closeButton?.addEventListener("click", () => setOpen(false));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && panel && !panel.hidden) setOpen(false);
+    });
+    document.addEventListener("click", (event) => {
+      if (panel && !panel.hidden && !fab.contains(event.target as Node)) setOpen(false);
+    });
+    let copyTimer = 0;
+    copyButton?.addEventListener("click", async () => {
+      const text = pageUrl();
+      try { await navigator.clipboard.writeText(text); } catch { fallbackShareCopy(text); }
+      if (copyLabel && copyButton) {
+        copyLabel.textContent = copyButton.dataset.copiedLabel ?? "";
+        copyButton.classList.add("is-copied");
+        window.clearTimeout(copyTimer);
+        copyTimer = window.setTimeout(() => {
+          copyLabel.textContent = copyButton.dataset.copyLabel ?? "";
+          copyButton.classList.remove("is-copied");
+        }, 1800);
+      }
+    });
+    if (nativeButton && "share" in navigator) {
+      nativeButton.hidden = false;
+      nativeButton.addEventListener("click", async () => {
+        try { await navigator.share({ title: document.title, text: pageText(), url: pageUrl() }); } catch {}
+      });
+    }
+  }
+</script>
+
+<style>
+  .share-fab {
+    position: fixed;
+    right: 20px;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    z-index: 95;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-family: var(--font-sans);
+  }
+
+  .share-fab__trigger {
+    display: inline-flex;
+    min-height: 46px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 16px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    background: var(--rust);
+    color: #fff;
+    font-size: 0.86rem;
+    font-weight: 600;
+    line-height: 1;
+    box-shadow: 0 12px 30px rgba(194, 90, 34, 0.3);
+    cursor: pointer;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s var(--ease);
+  }
+
+  .share-fab__trigger:hover {
+    background: var(--rust-deep);
+    box-shadow: 0 16px 36px rgba(194, 90, 34, 0.36);
+    transform: translateY(-2px);
+  }
+
+  .share-fab__trigger svg { width: 16px; height: 16px; flex: none; }
+
+  .share-fab__panel {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    width: min(310px, calc(100vw - 32px));
+    max-height: calc(100vh - 110px);
+    overflow: auto;
+    padding: 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 22px 60px rgba(12, 26, 41, 0.24);
+    animation: share-panel-in 0.18s var(--ease);
+  }
+
+  .share-fab__panel[hidden] { display: none; }
+
+  @keyframes share-panel-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .share-fab__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .share-fab__head strong {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+  }
+
+  .share-fab__close {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .share-fab__close:hover { border-color: var(--rust); color: var(--rust-deep); }
+  .share-fab__close svg { width: 14px; height: 14px; }
+
+  .share-fab__copy,
+  .share-fab__native {
+    display: flex;
+    width: 100%;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .share-fab__copy svg,
+  .share-fab__native svg { width: 14px; height: 14px; flex: none; }
+  .share-fab__copy { background: var(--rust); color: #fff; }
+  .share-fab__copy:hover { background: var(--rust-deep); }
+  .share-fab__copy.is-copied { background: var(--green); color: #fff; }
+  .share-fab__native { margin-top: 8px; border-color: var(--line-strong); background: rgba(255, 255, 255, 0.45); color: var(--ink); }
+  .share-fab__native:hover { border-color: var(--rust); color: var(--rust-deep); }
+  .share-fab__native[hidden] { display: none; }
+
+  .share-fab__social {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .share-fab__social a {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.42);
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    text-align: center;
+  }
+
+  .share-fab__social a:hover { border-color: var(--rust); color: var(--rust-deep); text-decoration: none; }
+
+  @media (max-width: 480px) {
+    .share-fab { right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); }
+    .share-fab__trigger { min-height: 44px; padding: 0 13px; font-size: 0.8rem; }
+    .share-fab__panel { width: min(300px, calc(100vw - 28px)); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .share-fab__panel { animation: none; }
+    .share-fab__trigger { transition: none; }
+  }
+</style>

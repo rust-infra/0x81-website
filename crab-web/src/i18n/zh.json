@@ -86,6 +86,17 @@
     "window_title": "crabbridge-desktop",
     "alt": "CrabBridge 深色桌面应用：running 状态、Start Bridge / Stop / Admin、DeepSeek 当前配置与就绪说明"
   },
+  "shareFab": {
+    "label": "分享",
+    "title": "分享此页面",
+    "copy": "复制链接",
+    "copied": "已复制",
+    "native": "系统分享",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "微博",
+    "close": "关闭分享菜单"
+  },
   "footer": {
     "github": "GitHub",
     "issues": "问题反馈",

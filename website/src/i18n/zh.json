@@ -836,6 +836,17 @@
       }
     ]
   },
+  "shareFab": {
+    "label": "分享",
+    "title": "分享此页面",
+    "copy": "复制链接",
+    "copied": "已复制",
+    "native": "系统分享",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "微博",
+    "close": "关闭分享菜单"
+  },
   "footer": {
     "tagline": "终端优先的智能体运行时，始终握在你手里。",
     "columns": [

@@ -438,6 +438,17 @@
       "url": "https://memory.0x81.uk/"
     }
   },
+  "shareFab": {
+    "label": "Share",
+    "title": "Share this page",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "native": "Share…",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "Weibo",
+    "close": "Close share menu"
+  },
   "footer": {
     "tagline": "Local-first memory for AI agents.",
     "parent": "ai.0x81",

@@ -377,6 +377,17 @@
       { "title": "API 文档与许可证", "desc": "docs.rs/rust-micro 与 Apache-2.0 LICENSE。", "href": "https://docs.rs/rust-micro" }
     ]
   },
+  "shareFab": {
+    "label": "分享",
+    "title": "分享此页面",
+    "copy": "复制链接",
+    "copied": "已复制",
+    "native": "系统分享",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "微博",
+    "close": "关闭分享菜单"
+  },
   "footer": {
     "tagline": "go-micro v5 的地道 Rust 移植。API 是地道的 Rust，线上字节与 go-micro 对齐。",
     "columns": [
