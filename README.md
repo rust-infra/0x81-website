@@ -14,7 +14,7 @@ Host 分流网关 + 多个产品站点与服务：
 | `auth.0x81.uk` | `moyan-backend` | **统一登录入口**。跨产品的能力域名，直连后端 `:4323`（不经前端）。与 `moyan.0x81.uk` 现在指向同一个后端，但语义不同——前者是「登录」这个能力，后者是墨言这个产品。客户端只认前者，所以将来 auth 抽成独立服务时只改网关一条路由，App 不用发版。设计见 `docs/superpowers/specs/2026-10-02-gateway-auth-design.md` |
 | `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/rehearse/*` 反代到 `rehearse-backend:4324`，其余路径是 Expo Web 产物（Telegram Mini App）。App 的生产 `API_URL` 仍是它，路径不变，设计见 `docs/superpowers/specs/2026-10-02-rehearse-design.md` |
 | `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
-| `grafana.0x81.uk` | `grafana` | 监控面板（Grafana，容器内 HTTP `:3000`，不对外发布宿主机端口）。Prometheus 只在 Compose 内网抓 `website-rs:9100`，不对外暴露；Grafana 经 `website-rs` 反代，**必须套 Cloudflare Access** |
+| `prometheus.0x81.uk` | `prometheus` | 监控查询 UI（Prometheus 自带页面，容器内 HTTP `:9090`，不对外发布宿主机端口）。抓取 `website-rs:9100`；UI 经 `website-rs` 反代，**必须套 Cloudflare Access** |
 | `agent.0x81.uk` | `micro-gateway` → `agent-api` | **Agent API**。`micro-gateway` 暴露 HTTP `ANY /api/v1`（`Micro-Service` / `Micro-Method` header 路由），经 rust-micro gRPC transport 转发给 `agent-api`（Tact agent，内部 `:4325`）。两者都不发布宿主机端口 |
 
 ## 架构
@@ -36,7 +36,7 @@ website-rs :80/:443     Axum 网关
       ├─ Host: auth.0x81.uk           →  moyan-backend :4323（统一登录入口，不经前端）
       ├─ Host: rehearse.0x81.uk       →  rehearse-web :4324（/api → rehearse-backend :4324；其余为 Expo Web / Telegram Mini App）
       ├─ Host: docker.0x81.uk         →  portainer :9000（Docker 管理面板；必须 Cloudflare Access）
-      ├─ Host: grafana.0x81.uk        →  grafana :3000（监控面板；必须 Cloudflare Access）
+      ├─ Host: prometheus.0x81.uk     →  prometheus :9090（监控查询 UI；必须 Cloudflare Access）
       ├─ Host: agent.0x81.uk          →  micro-gateway :8080（/api/v1 → gRPC → agent-api :4325）
       └─ 其它 Host                      →  本地路由（/health 等）
               │
@@ -64,7 +64,7 @@ website-rs :80/:443     Axum 网关
 ├── rehearse-app/     # 职演 App（Expo / React Native；设计稿在 design/）
 ├── agent-api/        # Agent API（rust-micro gRPC transport + Tact agent；内部 :4325）
 ├── micro-gateway/    # HTTP /api/v1 → gRPC 协议网关（内部 :8080）
-├── monitoring/       # Prometheus 抓取配置 + Grafana 数据源/看板 provisioning
+├── monitoring/       # Prometheus 抓取配置
 ├── archive/          # 已退役项目归档（含旧 Expo 版 moyan-app）
 ├── docs/             # 设计稿与实现计划
 └── docker-compose.yml
@@ -74,7 +74,7 @@ website-rs :80/:443     Axum 网关
 
 1. 流量进入 `website-rs:80`
 2. `proxy_or_next` 按 `Host` 反代到对应上游
-3. 转发时默认将 `Host` 改写为 `localhost:<port>`；Portainer / Grafana 保留原始 `Host`
+3. 转发时默认将 `Host` 改写为 `localhost:<port>`；Portainer / Prometheus 保留原始 `Host`
 4. 最外层 `log_request` 记录每个请求的 `host`、`method`、`path`、`status`、`duration_ms`
 5. 回写响应时注入 `Cache-Control`，并经 gzip（`CompressionLayer`）与 CORS（`CorsLayer`）
 
@@ -88,7 +88,7 @@ Compose 环境变量：
 - `PROXY_UPSTREAM_AUTH=moyan-backend`（统一登录入口，直连后端）
 - `PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web`（职演 Web/API 入口；容器内部监听 4324，`/api` 再反代到后端）
 - `PROXY_UPSTREAM_HOST_DOCKER=portainer`（Docker 管理面板；端口写死 9000，不发布宿主机端口）
-- `PROXY_UPSTREAM_HOST_GRAFANA=grafana`（Grafana 监控面板；端口写死 3000，不发布宿主机端口）
+- `PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus`（Prometheus UI/API；端口写死 9090，不发布宿主机端口）
 - `METRICS_PORT=9100`（website-rs 的内网 `/metrics` 端口，仅供 Prometheus 抓取）
 - `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`（Agent API 入口；HTTP `/api/v1` 由 micro-gateway 转成 gRPC 再打给 agent-api）
 - `PROXY_UPSTREAM_HOST_MICRO=micro-web`（rust-micro 产品站；端口写死 4326）
@@ -98,7 +98,7 @@ Compose 环境变量：
 
 | 能力 | 说明 |
 |------|------|
-| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**，**`docker` → 9000（portainer，内部 HTTP）**，**`grafana` → 3000（监控面板）**，**`agent` → 8080（micro-gateway → agent-api）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
+| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`agent` → 8080（micro-gateway → agent-api）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
 | TLS | rustls 监听 443（`TLS_CERT_PATH` / `TLS_KEY_PATH`，Cloudflare Origin Certificate）；未配置则仅 HTTP |
 | 压缩 | `CompressionLayer` |
 | CORS | `CorsLayer::permissive()` |
@@ -304,7 +304,7 @@ Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建�
 
    凭证按用户保存在 `~/.docker/config.json`；root 登录的凭证不会被普通用户复用。
 2. 仓库根 `.env` 与 `certs/` 仍只手工放在服务器上（不进 git、不进镜像、部署 workflow 也不会上传）。
-   `AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN` / `GRAFANA_ADMIN_PASSWORD` 缺一不可，否则 compose 在 `:?` 处直接失败。
+   `AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN` 缺一不可，否则 compose 在 `:?` 处直接失败。
 3. 部署目录需有 `docker-compose.prod.yml`、`monitoring/` 与 `scripts/{deploy-images.sh,rollback-images.sh,prune-images.sh,check-tls.sh}`；
    可用下面的 Deploy Production workflow 自动同步，也可手动 `git pull` / scp。
 
@@ -376,14 +376,14 @@ scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
   正常；容器终端、实时日志等 WebSocket 功能可能不可用，需要时改走 Cloudflare Tunnel 直连
   `localhost:9443`。管理面板响应在本路由下固定 `Cache-Control: no-store`，不参与缓存。
 
-### 监控与接口耗时（Prometheus + Grafana）
+### 监控与接口耗时（Prometheus UI）
 
-- `prometheus`（`prom/prometheus:v3.15.1`）与 `grafana`（`grafana/grafana:13.2.6`）同时在两份
-  Compose 里，**都不发布宿主机端口**。Prometheus 只从 Compose 内网抓
-  `website-rs:9100/metrics`；Grafana 经 `website-rs` 的 `grafana.0x81.uk` 暴露。
-- `grafana.0x81.uk` 需要 Cloudflare DNS 记录（一层子域，现有 `*.0x81.uk` 证书可直接覆盖），
-  并且**必须像 `docker.0x81.uk` 一样配置 Cloudflare Access**。Grafana 自身登录再叠一层：
-  `.env` 的 `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`，密码必填（compose 用 `:?`）。
+- 只运行 `prometheus`（`prom/prometheus:v3.15.1`），**不部署 Grafana**，不发布宿主机端口。
+  Prometheus 只从 Compose 内网抓 `website-rs:9100/metrics`；自带查询 UI 经 `website-rs` 的
+  `prometheus.0x81.uk` 暴露，同时校验原始 Host 并禁用缓存。
+- `prometheus.0x81.uk` 需要 Cloudflare DNS 记录（一层子域，现有 `*.0x81.uk` 证书可直接覆盖），
+  并且**必须像 `docker.0x81.uk` 一样配置 Cloudflare Access**：Prometheus UI 自身没有登录鉴权，
+  这是唯一访问控制层。本地 HTTP 调试用 `.env` 的 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
 - `website-rs` 会把每个请求的单次耗时写进日志（不再只记录 `/health`）：
 
   ```text
@@ -397,22 +397,29 @@ scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
   ```
 
   日志只记 URL path，不记 query string，避免把登录回调 code / token 打进日志。
-  `path` 是单请求的精确路径；Grafana 指标里的 `route` 会把纯数字、UUID、长十六进制段
+  `path` 是单请求的精确路径；指标里的 `route` 会把纯数字、UUID、长十六进制段
   归一化成 `:id`，并最多保留 6 段，避免高基数拖垮 Prometheus。
 - Prometheus 抓取间隔 15 秒，保留 `15d` 且硬上限 `512MB`（`prometheus-data` 卷）。
-  Grafana 数据在 `grafana-data` 卷；`monitoring/grafana` 里的数据源和看板由 provisioning 自动加载。
-- 预置看板：**website-rs 接口耗时**（`monitoring/grafana/dashboards/website-rs-latency.json`），
-  包含按域名 P95、Top 10 慢接口 P95、按域名请求速率、按状态码请求速率。
 - 指标名：`website_rs_http_requests_total{host,method,route,status}` 与
-  `website_rs_http_request_duration_seconds{host,method,route}`。直接在 Grafana Explore 里查：
+  `website_rs_http_request_duration_seconds{host,method,route}`。打开 `https://prometheus.0x81.uk`
+  的 Query 页面执行：
 
   ```promql
-  histogram_quantile(0.95, sum by (le, host, route) (rate(website_rs_http_request_duration_seconds_bucket[5m])))
+  # 按域名 P95
+  histogram_quantile(0.95, sum by (le, host) (rate(website_rs_http_request_duration_seconds_bucket[5m])))
+
+  # Top 10 慢接口 P95
+  topk(10, histogram_quantile(0.95, sum by (le, host, route) (rate(website_rs_http_request_duration_seconds_bucket[5m]))))
+
+  # 按域名 + 状态码的请求速率
+  sum by (host, status) (rate(website_rs_http_requests_total[1m]))
   ```
 
+  Prometheus UI 没有可保存的多面板 Dashboard，但支持查询历史、URL 收藏、Graph/Table 与
+  Targets/Rules/TSDB 状态等页面；对当前单个 `website-rs` 指标场景足够。
 - `monitoring/` 是 Compose 的 bind mount 依赖：Deploy Production workflow 会同步到 VPS；
   手工部署时也要把 `monitoring/` 放到部署目录。改 `prometheus.yml` 后重启 Prometheus：
-  `docker compose -f docker-compose.prod.yml restart prometheus`；Grafana provisioning 会自动重读。
+  `docker compose -f docker-compose.prod.yml restart prometheus`。
 
 ### Agent API（agent.0x81.uk）
 
@@ -724,7 +731,7 @@ moyan-db-backup --force          # 即使数据没变化也生成一份新备份
 ```bash
 cd /root/Projects/0x81-website
 cp .env.example .env          # 模板在仓库根，列了 compose 会插值的全部键
-$EDITOR .env                  # 至少填 AUTH_ADMIN_TOKEN / AUTH_JWT_SECRET / GRAFANA_ADMIN_PASSWORD
+$EDITOR .env                  # 至少填 AUTH_ADMIN_TOKEN / AUTH_JWT_SECRET
 chmod 600 .env
 docker compose config | grep -i admin_token   # 能打出非空值 = 插值读到了
 docker compose up -d                          # 改完 .env 要重建，只 restart 不够
@@ -737,8 +744,6 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
 - **前缀按归属分**：`AUTH_*` 是两个后端共用的认证件（`AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN`，
   compose 用 `:?` 强制，缺了直接启动失败）；`MOYAN_*` 只喂墨言；`REHEARSE_*` 只喂职演。
   compose 里写的是 `JWT_SECRET=${AUTH_JWT_SECRET:?...}` 这种映射，直接写 `JWT_SECRET=` 不会进容器。
-- **`GRAFANA_ADMIN_PASSWORD` 必填**（Compose 用 `:?`）：Grafana 首次启动时用它创建管理员；
-  之后改 `.env` 不会自动更新已初始化数据卷里的密码（需在 Grafana 内改，或按需重建 `grafana-data` 卷）。
 - **`AUTH_JWT_SECRET` 与 `AUTH_ADMIN_TOKEN` 必须 ASCII**，且两个后端读到的必须是同一个值
   （职演只验签，换值会让所有已发出的 token 立即失效）。旧键名 `MOYAN_JWT_SECRET` / `MOYAN_ADMIN_TOKEN`
   已在 2026-11-02 改名：服务器 `.env` 里的键要跟着改，**值原样搬**。
@@ -799,10 +804,9 @@ docker compose up -d --build
 | `moyan-web` | `5000` | 墨言前端（Caddy；`/api` 反代到 backend） |
 | `moyan-admin` | `5001` | 墨言管理后台（Caddy；`/api` 反代到 backend，职演设置走单独分流） |
 | `rehearse-backend` | `4324` | 职演 API（Go；默认 SQLite，可用 Postgres） |
-| `grafana` | 无（经网关） | 监控面板；经 `grafana.0x81.uk` → `website-rs` → `grafana:3000` |
-| `prometheus` | 无（仅内网） | 指标库；抓 `website-rs:9100/metrics`，不对外暴露 |
+| `prometheus` | 无（经网关） | 监控查询 UI；经 `prometheus.0x81.uk` → `website-rs` → `prometheus:9090`；抓 `website-rs:9100/metrics` |
 
-本地按 Host 访问时，需把 `0x81.uk` / `tact.0x81.uk` / `crab.0x81.uk` / `rust-micro.0x81.uk` / `memory.0x81.uk` / `moyan.0x81.uk` / `admin-moyan.0x81.uk` / `auth.0x81.uk` / `rehearse.0x81.uk` / `grafana.0x81.uk` 指到本机（`/etc/hosts` 或本地 DNS）。本地若经 HTTP 访问 Grafana，在 `.env` 设 `GRAFANA_ROOT_URL=http://grafana.0x81.uk`。
+本地按 Host 访问时，需把 `0x81.uk` / `tact.0x81.uk` / `crab.0x81.uk` / `rust-micro.0x81.uk` / `memory.0x81.uk` / `moyan.0x81.uk` / `admin-moyan.0x81.uk` / `auth.0x81.uk` / `rehearse.0x81.uk` / `prometheus.0x81.uk` 指到本机（`/etc/hosts` 或本地 DNS）。本地若经 HTTP 访问 Prometheus，在 `.env` 设 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
 
 单独开发前端：
 

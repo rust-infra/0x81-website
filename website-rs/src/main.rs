@@ -275,8 +275,8 @@ fn resolve_upstream(host: &str) -> Option<(&'static str, u16)> {
         // 等于宿主机 root）。website-rs 只做普通 HTTP 反代，WebSocket 终端/实时
         // 日志不经过这里（镜像/容器管理与删除走 REST，正常可用）。
         "docker.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_DOCKER", 9000)),
-        // 监控面板（Grafana）。只经 website-rs 暴露，Prometheus 留在内网。
-        "grafana.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_GRAFANA", 3000)),
+        // Prometheus 自带 UI / API。抓取仍走内网 website-rs:9100，页面由网关暴露。
+        "prometheus.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_PROMETHEUS", 9090)),
         // Agent API（`micro-gateway` 的 HTTP `/api/v1` 入口）。`agent-api` 本身是
         // rust-micro 的 gRPC transport 服务，不能被 website-rs 的普通 HTTP 反代直连；
         // 由 micro-gateway 把 HTTP `/api/v1` 转成 gRPC 后再转发给 agent-api。
@@ -297,7 +297,7 @@ async fn proxy_or_next(req: Request, next: middleware::Next) -> Response {
 
     if let Some((env_key, port)) = resolve_upstream(&host) {
         let upstream = proxy_upstream_host(env_key);
-        // 管理面板要保留原始 Host（Portainer / Grafana 用 Host 生成同源链接与校验），
+        // 管理面板要保留原始 Host（Portainer / Prometheus 用 Host 生成同源链接与校验），
         // 并且它们的响应不能进任何缓存。
         let preserve_host = should_preserve_host(&host).then_some(host.as_str());
         let no_store = is_no_store_host(&host);
@@ -319,7 +319,7 @@ fn proxy_upstream_host(up_stream_host: &'static str) -> String {
 }
 
 fn should_preserve_host(host: &str) -> bool {
-    matches!(host, "docker.0x81.uk" | "grafana.0x81.uk")
+    matches!(host, "docker.0x81.uk" | "prometheus.0x81.uk")
 }
 
 async fn proxy_request(
@@ -427,7 +427,10 @@ fn cache_control_for(path: &str, status: StatusCode, no_store: bool) -> &'static
 
 /// Hosts whose responses must never enter any cache: admin UI and API endpoints.
 fn is_no_store_host(host: &str) -> bool {
-    matches!(host, "docker.0x81.uk" | "grafana.0x81.uk" | "agent.0x81.uk")
+    matches!(
+        host,
+        "docker.0x81.uk" | "prometheus.0x81.uk" | "agent.0x81.uk"
+    )
 }
 
 fn is_hop_by_hop_header(name: &str) -> bool {
@@ -607,8 +610,8 @@ mod tests {
             ("rehearse.0x81.uk", "PROXY_UPSTREAM_HOST_REHEARSE", 4324),
             // Docker 管理面板（Portainer 内部 HTTP 9000）
             ("docker.0x81.uk", "PROXY_UPSTREAM_HOST_DOCKER", 9000),
-            // 监控面板（Grafana 内部 HTTP 3000）
-            ("grafana.0x81.uk", "PROXY_UPSTREAM_HOST_GRAFANA", 3000),
+            // Prometheus UI / API（内部 HTTP 9090）
+            ("prometheus.0x81.uk", "PROXY_UPSTREAM_HOST_PROMETHEUS", 9090),
             // Agent API（micro-gateway 的 HTTP → gRPC 入口，内部监听 8080）
             ("agent.0x81.uk", "PROXY_UPSTREAM_HOST_AGENT", 8080),
             // rust-micro 产品站（micro-web，内部监听 4326）
@@ -674,14 +677,14 @@ mod tests {
             "no-store"
         );
         assert!(is_no_store_host("docker.0x81.uk"));
-        assert!(is_no_store_host("grafana.0x81.uk"));
+        assert!(is_no_store_host("prometheus.0x81.uk"));
         assert!(!is_no_store_host("moyan.0x81.uk"));
     }
 
     #[test]
     fn admin_panels_preserve_original_host() {
         assert!(should_preserve_host("docker.0x81.uk"));
-        assert!(should_preserve_host("grafana.0x81.uk"));
+        assert!(should_preserve_host("prometheus.0x81.uk"));
         assert!(!should_preserve_host("moyan.0x81.uk"));
     }
 

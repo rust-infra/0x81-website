@@ -318,7 +318,8 @@ services:
     logging: *default-logging
 
   prometheus:
-    # 指标抓取：只从 compose 内网抓 website-rs:9100，不发布宿主机端口。
+    # 指标抓取 + 自带 UI：只从 compose 内网抓 website-rs:9100；页面经
+    # website-rs 的 prometheus.0x81.uk 暴露，不发布宿主机端口。
     # 15 天 / 512MB 双上限，避免监控自身把磁盘吃满。
     image: ${PROMETHEUS_IMAGE:-prom/prometheus:v3.15.1}
     volumes:
@@ -329,6 +330,7 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=15d
       - --storage.tsdb.retention.size=512MB
+      - --web.external-url=${PROMETHEUS_EXTERNAL_URL:-https://prometheus.0x81.uk}
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
@@ -337,34 +339,6 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
-
-  grafana:
-    # 监控面板：只经 website-rs 的 grafana.0x81.uk 暴露，必须套 Cloudflare Access。
-    image: ${GRAFANA_IMAGE:-grafana/grafana:13.2.6}
-    environment:
-      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}
-      - GF_USERS_ALLOW_SIGN_UP=false
-      - GF_AUTH_ANONYMOUS_ENABLED=false
-      - GF_ANALYTICS_REPORTING_ENABLED=false
-      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
-      - GF_SERVER_DOMAIN=${GRAFANA_DOMAIN:-grafana.0x81.uk}
-      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-https://grafana.0x81.uk}
-    volumes:
-      - grafana-data:/var/lib/grafana
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro,Z
-      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro,Z
-    depends_on:
-      prometheus:
-        condition: service_healthy
-    restart: unless-stopped
-    logging: *default-logging
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
 
   website-rs:
     # 同上：runtime stage 只装 ca-certificates/curl，二进制由 fetch-rust.sh 拉取后挂载。
@@ -395,8 +369,8 @@ services:
       - PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web
       # Docker 管理面板：docker.0x81.uk → portainer:9000（必须在 Cloudflare Access 后面）
       - PROXY_UPSTREAM_HOST_DOCKER=portainer
-      # 监控面板：grafana.0x81.uk → grafana:3000（必须在 Cloudflare Access 后面）
-      - PROXY_UPSTREAM_HOST_GRAFANA=grafana
+      # Prometheus UI：prometheus.0x81.uk → prometheus:9090（必须在 Cloudflare Access 后面）
+      - PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus
       # Prometheus 抓取端口；只在 compose 内网监听，不映射到宿主机。
       - METRICS_PORT=9100
       # Agent API：agent.0x81.uk → micro-gateway:8080（HTTP /api/v1 → gRPC）
@@ -424,7 +398,7 @@ services:
       - rehearse-web
       - micro-gateway
       - portainer
-      - grafana
+      - prometheus
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
@@ -439,4 +413,3 @@ volumes:
   rehearse-data:
   portainer-data:
   prometheus-data:
-  grafana-data:
