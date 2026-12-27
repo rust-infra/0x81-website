@@ -397,12 +397,14 @@ class InkApi {
     return '${_asMap(data)['text'] ?? ''}';
   }
 
-  /// 服务端语音合成：把文本交给服务端（管理端已配置阿里云百炼 TTS），
-  /// 返回音频字节（qwen3-tts-flash 为 WAV）。未配置时服务端返回 503。
+  /// 服务端语音合成：把文本交给服务端（阿里云百炼 / Edge TTS），返回音频字节
+  /// （阿里云为 WAV，Edge 为 MP3）。`provider` 缺省时使用管理端默认配置。
   Future<Uint8List> synthesizeSpeech(
     String text, {
     String? language,
     String? voice,
+    String? provider,
+    int? rate,
     Duration timeout = const Duration(seconds: 90),
   }) async {
     return client.requestBytes(
@@ -413,6 +415,9 @@ class InkApi {
         if (language != null && language.trim().isNotEmpty)
           'language': language.trim(),
         if (voice != null && voice.trim().isNotEmpty) 'voice': voice.trim(),
+        if (provider != null && provider.trim().isNotEmpty)
+          'provider': provider.trim(),
+        if (rate != null) 'rate': rate,
       },
       timeout: timeout,
     );

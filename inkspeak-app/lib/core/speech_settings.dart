@@ -21,6 +21,8 @@ class SpeechSettings {
     this.aliyunKey = '',
     this.aliyunVoice = 'Cherry',
     this.aliyunModel = 'qwen3-tts-flash',
+    this.edgeVoice = 'en-US-AriaNeural',
+    this.edgeZhVoice = 'zh-CN-XiaoxiaoNeural',
     this.sttProvider = 'system',
     this.googleCloudServiceAccountJson = '',
     this.googleCloudProjectId = '',
@@ -49,6 +51,8 @@ class SpeechSettings {
   final String aliyunKey;
   final String aliyunVoice;
   final String aliyunModel;
+  final String edgeVoice;
+  final String edgeZhVoice;
   final String sttProvider;
   final String googleCloudServiceAccountJson;
   final String googleCloudProjectId;
@@ -91,6 +95,8 @@ class SpeechSettings {
         final raw = strOr(json['aliyunModel'], d.aliyunModel);
         return raw == 'qwen-tts' ? d.aliyunModel : raw;
       }(),
+      edgeVoice: strOr(json['edgeVoice'], d.edgeVoice),
+      edgeZhVoice: strOr(json['edgeZhVoice'], d.edgeZhVoice),
       sttProvider: strOr(json['sttProvider'], d.sttProvider),
       googleCloudServiceAccountJson: strOr(
         json['googleCloudServiceAccountJson'],
@@ -128,6 +134,8 @@ class SpeechSettings {
         'aliyunKey': aliyunKey,
         'aliyunVoice': aliyunVoice,
         'aliyunModel': aliyunModel,
+        'edgeVoice': edgeVoice,
+        'edgeZhVoice': edgeZhVoice,
         'sttProvider': sttProvider,
         'googleCloudServiceAccountJson': googleCloudServiceAccountJson,
         'googleCloudProjectId': googleCloudProjectId,
@@ -157,6 +165,8 @@ class SpeechSettings {
     String? aliyunKey,
     String? aliyunVoice,
     String? aliyunModel,
+    String? edgeVoice,
+    String? edgeZhVoice,
     String? sttProvider,
     String? googleCloudServiceAccountJson,
     String? googleCloudProjectId,
@@ -185,6 +195,8 @@ class SpeechSettings {
         aliyunKey: aliyunKey ?? this.aliyunKey,
         aliyunVoice: aliyunVoice ?? this.aliyunVoice,
         aliyunModel: aliyunModel ?? this.aliyunModel,
+        edgeVoice: edgeVoice ?? this.edgeVoice,
+        edgeZhVoice: edgeZhVoice ?? this.edgeZhVoice,
         sttProvider: sttProvider ?? this.sttProvider,
         googleCloudServiceAccountJson:
             googleCloudServiceAccountJson ?? this.googleCloudServiceAccountJson,

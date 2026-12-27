@@ -440,7 +440,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 8),
-                                  SegmentedControl(
+                                  ChipSelector(
                                     options: [
                                       for (final spec in VoiceCatalog.providers)
                                         (

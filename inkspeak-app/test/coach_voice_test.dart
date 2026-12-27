@@ -64,6 +64,8 @@ void main() {
       ('googleZh', googleZhVoices),
       ('elevenlabs', elevenLabsVoices),
       ('aliyun', aliyunVoices),
+      ('edge', edgeVoices),
+      ('edgeZh', edgeZhVoices),
     ];
     for (final (label, voices) in providers) {
       final genders = voices.map((voice) => voice.gender).toSet();
@@ -181,7 +183,30 @@ void main() {
       expect(VoiceCatalog.showsZhVoice('webspeech'), isTrue);
       expect(VoiceCatalog.isSystem('webspeech'), isTrue);
       expect(VoiceCatalog.supportsPrefetch('aliyun'), isTrue);
+      expect(VoiceCatalog.supportsPrefetch('edge'), isTrue);
       expect(VoiceCatalog.supportsPrefetch('google'), isFalse);
+
+      const edge = SpeechSettings(provider: 'edge');
+      expect(VoiceCatalog.needsCredential('edge'), isFalse);
+      expect(VoiceCatalog.ttsCredentialMissing(edge), isFalse);
+      expect(VoiceCatalog.currentVoice('edge', edge, false),
+          'en-US-AriaNeural');
+      expect(VoiceCatalog.currentVoice('edge', edge, true),
+          'zh-CN-XiaoxiaoNeural');
+      expect(
+        VoiceCatalog.setVoice('edge', edge, false, 'en-US-AndrewNeural')
+            .edgeVoice,
+        'en-US-AndrewNeural',
+      );
+      expect(
+        VoiceCatalog.setVoice('edge', edge, true, 'zh-CN-YunxiNeural')
+            .edgeZhVoice,
+        'zh-CN-YunxiNeural',
+      );
+      expect(
+        VoiceCatalog.genderVoice(edge, zh: false, gender: 'male'),
+        'en-US-AndrewNeural',
+      );
     });
 
     test('optionsFor filters system voices and lists cloud voices', () {

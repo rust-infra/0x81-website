@@ -177,7 +177,7 @@ class _SpeechSettingsScreenState extends State<SpeechSettingsScreen> {
         SectionLabel(tr('ttsLabel')),
         InkGroup(
           children: [
-            if (VoiceCatalog.isSystem(ttsProvider))
+            if (!VoiceCatalog.needsCredential(ttsProvider))
               _hint(tr('noKeyNeeded'))
             else ...[
               if (VoiceCatalog.isServerManaged(ttsProvider))

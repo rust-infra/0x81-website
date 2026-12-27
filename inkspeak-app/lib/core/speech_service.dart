@@ -43,6 +43,7 @@ class SpeechService {
       );
 
   String _aliyunKey(String voice, String text) => 'aliyun-$voice-$text';
+  String _edgeKey(String voice, String text) => 'edge-$voice-$text';
 
   Future<File> _ttsCacheFile(String cacheKey, String extension) async {
     final dir = await getTemporaryDirectory();
@@ -57,7 +58,7 @@ class SpeechService {
     _prefetchCache[key] = bytes;
   }
 
-  /// 预热下一句语音（仅 Aliyun）。播客在上一句播放期间调用，下一句播放时
+  /// 预热下一句语音（Aliyun / Edge）。播客在上一句播放期间调用，下一句播放时
   /// 直接命中内存/磁盘缓存，避免句间等待合成的空档。
   Future<void> prefetchSpeech(
     String text, {
@@ -68,17 +69,24 @@ class SpeechService {
     if (trimmed.isEmpty) return;
     final settings = await SpeechSettingsStore.load();
     if (!VoiceCatalog.supportsPrefetch(settings.provider)) return;
-    final voiceName = VoiceCatalog.synthVoice(settings, false, override: voice);
     final lang = language ?? 'en-US';
+    final isEdge = settings.provider == 'edge';
     for (final segment in _splitByLanguage(trimmed)) {
       final languageCode = segment.lang == 'zh' ? 'zh-CN' : lang;
-      final key = _aliyunKey(voiceName, segment.text);
+      final voiceName = VoiceCatalog.synthVoice(
+        settings,
+        segment.lang == 'zh',
+        override: voice,
+      );
+      final key =
+          isEdge ? _edgeKey(voiceName, segment.text) : _aliyunKey(voiceName, segment.text);
       if (_prefetchCache.containsKey(key) ||
           _prefetchInFlight.containsKey(key)) {
         continue;
       }
-      final future =
-          _fetchAliyunAudio(segment.text, languageCode, voiceName, settings);
+      final future = isEdge
+          ? _fetchEdgeAudio(segment.text, languageCode, voiceName, settings)
+          : _fetchAliyunAudio(segment.text, languageCode, voiceName, settings);
       _prefetchInFlight[key] = future;
       unawaited(() async {
         try {
@@ -163,6 +171,36 @@ class SpeechService {
       return null;
     }
     return audioResponse.bodyBytes;
+  }
+
+  Future<Uint8List?> _fetchEdgeAudio(
+    String text,
+    String languageCode,
+    String voice,
+    SpeechSettings settings,
+  ) async {
+    final cacheKey = _edgeKey(voice, text);
+    if (settings.cacheEnabled) {
+      try {
+        final file = await _ttsCacheFile(cacheKey, 'mp3');
+        if (await file.exists()) {
+          final bytes = await file.readAsBytes();
+          if (bytes.isNotEmpty) return bytes;
+        }
+      } catch (_) {}
+    }
+    try {
+      final bytes = await _serverApi().synthesizeSpeech(
+        text,
+        language: languageCode,
+        voice: voice,
+        provider: 'edge',
+      );
+      if (bytes.isNotEmpty) return bytes;
+    } catch (_) {
+      // 服务端不可达 / 未登录 / Edge 失败时交给调用方回退系统 TTS。
+    }
+    return null;
   }
 
   Future<List<VoiceOption>> getSystemVoices() async {
@@ -505,6 +543,35 @@ class SpeechService {
           token,
           speed: speed,
           extension: 'wav',
+          onStart: onStart,
+        );
+      case 'edge':
+        final voice = VoiceCatalog.synthVoice(
+          settings,
+          lang == 'zh',
+          override: voiceOverride,
+        );
+        final languageCode = lang == 'zh' ? 'zh-CN' : 'en-US';
+        final cacheKey = _edgeKey(voice, text);
+        Uint8List? bytes = _prefetchCache.remove(cacheKey);
+        if (bytes == null) {
+          final inFlight = _prefetchInFlight[cacheKey];
+          if (inFlight != null) {
+            try {
+              bytes = await inFlight;
+            } catch (_) {}
+            _prefetchCache.remove(cacheKey);
+          }
+        }
+        bytes ??= await _fetchEdgeAudio(text, languageCode, voice, settings);
+        if (bytes == null || bytes.isEmpty) return false;
+        return _playBytes(
+          bytes,
+          cacheKey,
+          settings.cacheEnabled,
+          token,
+          speed: speed,
+          extension: 'mp3',
           onStart: onStart,
         );
       default:

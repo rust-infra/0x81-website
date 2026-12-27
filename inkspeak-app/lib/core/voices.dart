@@ -400,6 +400,108 @@ const aliyunVoices = <VoiceOption>[
   ),
 ];
 
+const edgeVoices = <VoiceOption>[
+  VoiceOption(
+    id: 'en-US-AriaNeural',
+    name: 'Aria (Female)',
+    language: 'en-US',
+    gender: 'female',
+  ),
+  VoiceOption(
+    id: 'en-US-AndrewNeural',
+    name: 'Andrew (Male)',
+    language: 'en-US',
+    gender: 'male',
+  ),
+  VoiceOption(
+    id: 'en-US-AvaNeural',
+    name: 'Ava (Female)',
+    language: 'en-US',
+    gender: 'female',
+  ),
+  VoiceOption(
+    id: 'en-US-BrianNeural',
+    name: 'Brian (Male)',
+    language: 'en-US',
+    gender: 'male',
+  ),
+  VoiceOption(
+    id: 'en-US-EmmaNeural',
+    name: 'Emma (Female)',
+    language: 'en-US',
+    gender: 'female',
+  ),
+  VoiceOption(
+    id: 'en-US-GuyNeural',
+    name: 'Guy (Male)',
+    language: 'en-US',
+    gender: 'male',
+  ),
+  VoiceOption(
+    id: 'en-US-JennyNeural',
+    name: 'Jenny (Female)',
+    language: 'en-US',
+    gender: 'female',
+  ),
+  VoiceOption(
+    id: 'en-GB-SoniaNeural',
+    name: 'Sonia (Female, British)',
+    language: 'en-GB',
+    gender: 'female',
+  ),
+  VoiceOption(
+    id: 'en-GB-RyanNeural',
+    name: 'Ryan (Male, British)',
+    language: 'en-GB',
+    gender: 'male',
+  ),
+];
+
+const edgeZhVoices = <VoiceOption>[
+  VoiceOption(
+    id: 'zh-CN-XiaoxiaoNeural',
+    name: '晓晓 (女声)',
+    language: 'zh-CN',
+    gender: 'female',
+  ),
+  VoiceOption(
+    id: 'zh-CN-XiaoyiNeural',
+    name: '晓伊 (女声)',
+    language: 'zh-CN',
+    gender: 'female',
+  ),
+  VoiceOption(
+    id: 'zh-CN-YunxiNeural',
+    name: '云希 (男声)',
+    language: 'zh-CN',
+    gender: 'male',
+  ),
+  VoiceOption(
+    id: 'zh-CN-YunjianNeural',
+    name: '云健 (男声)',
+    language: 'zh-CN',
+    gender: 'male',
+  ),
+  VoiceOption(
+    id: 'zh-CN-YunyangNeural',
+    name: '云扬 (男声)',
+    language: 'zh-CN',
+    gender: 'male',
+  ),
+  VoiceOption(
+    id: 'zh-CN-liaoning-XiaobeiNeural',
+    name: '晓北 (东北女声)',
+    language: 'zh-CN',
+    gender: 'female',
+  ),
+  VoiceOption(
+    id: 'zh-CN-shaanxi-XiaoniNeural',
+    name: '晓妮 (陕西女声)',
+    language: 'zh-CN',
+    gender: 'female',
+  ),
+];
+
 List<VoiceOption> voicesForProvider(String? provider, bool zh) {
   switch (provider) {
     case 'google':
@@ -408,6 +510,8 @@ List<VoiceOption> voicesForProvider(String? provider, bool zh) {
       return elevenLabsVoices;
     case 'aliyun':
       return aliyunVoices;
+    case 'edge':
+      return zh ? edgeZhVoices : edgeVoices;
     default:
       return const [];
   }
@@ -447,6 +551,8 @@ String? voiceLabelForId(String? provider, String id) {
     googleVoices,
     googleZhVoices,
     aliyunVoices,
+    edgeVoices,
+    edgeZhVoices,
   ]) {
     for (final voice in list) {
       if (voice.id == id) return voice.name;
@@ -482,6 +588,11 @@ String _aliyunVoiceOf(SpeechSettings s, bool zh) => s.aliyunVoice;
 SpeechSettings _withAliyunVoice(SpeechSettings s, bool zh, String id) =>
     s.copyWith(aliyunVoice: id);
 
+String _edgeVoiceOf(SpeechSettings s, bool zh) =>
+    zh ? s.edgeZhVoice : s.edgeVoice;
+SpeechSettings _withEdgeVoice(SpeechSettings s, bool zh, String id) =>
+    zh ? s.copyWith(edgeZhVoice: id) : s.copyWith(edgeVoice: id);
+
 String _noCredential(SpeechSettings s) => '';
 SpeechSettings _withNoCredential(SpeechSettings s, String value) => s;
 
@@ -489,6 +600,7 @@ List<VoiceOption> _googleVoiceList(bool zh) =>
     zh ? googleZhVoices : googleVoices;
 List<VoiceOption> _elevenVoiceList(bool zh) => elevenLabsVoices;
 List<VoiceOption> _aliyunVoiceList(bool zh) => aliyunVoices;
+List<VoiceOption> _edgeVoiceList(bool zh) => zh ? edgeZhVoices : edgeVoices;
 List<VoiceOption> _noVoices(bool zh) => const [];
 
 String _googleCredentialOf(SpeechSettings s) => s.googleKey;
@@ -597,6 +709,20 @@ const _aliyunSpec = TtsProviderSpec(
   serverManaged: true,
 );
 
+const _edgeSpec = TtsProviderSpec(
+  id: 'edge',
+  labelKey: 'segEdge',
+  voices: _edgeVoiceList,
+  readVoice: _edgeVoiceOf,
+  writeVoice: _withEdgeVoice,
+  defaultEnVoice: 'en-US-AriaNeural',
+  defaultZhVoice: 'zh-CN-XiaoxiaoNeural',
+  credentialOf: _noCredential,
+  withCredential: _withNoCredential,
+  needsCredential: false,
+  requiresClientCredential: false,
+);
+
 /// Hints used to pick a system voice by gender/role when the provider is
 /// `webspeech` (the OS voices expose no structured gender field).
 const kMaleVoiceHints = <String>[
@@ -656,6 +782,7 @@ class VoiceCatalog {
     _googleSpec,
     _elevenLabsSpec,
     _aliyunSpec,
+    _edgeSpec,
   ];
 
   static TtsProviderSpec? specOf(String? provider) {
@@ -669,9 +796,10 @@ class VoiceCatalog {
 
   static bool isSystem(String? provider) => provider == 'webspeech';
 
-  /// Only the server-backed Aliyun provider exposes an async synth endpoint
-  /// that benefits from prefetching the next sentence.
-  static bool supportsPrefetch(String? provider) => provider == 'aliyun';
+  /// Server-backed providers expose an async synth endpoint that benefits
+  /// from prefetching the next sentence.
+  static bool supportsPrefetch(String? provider) =>
+      provider == 'aliyun' || provider == 'edge';
 
   static List<String> get providerIds =>
       providers.map((spec) => spec.id).toList(growable: false);
