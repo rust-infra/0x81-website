@@ -373,10 +373,12 @@ scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
 
 `fmt → clippy -D warnings → test → release build`，与 tact 上的本地推送门禁同一顺序。
 
-**目前只覆盖 `website-rs`。** 它是全部流量的入口，而 `resolve_upstream` 出错**不会报错**——
-只会静默把请求丢到占位路由（`/` 返回 200 的 `{"status":"ok"}`，其它路径 404）。这种代码
-最需要门禁，所以它的 6 个测试（路由表、未知 Host、`auth` 与 `moyan` 不共用上游、Host 头
-剥端口、IPv6 字面量、h2 走 URI authority）是硬门槛。
+目前覆盖 `website-rs`、`agent-api`、`micro-gateway` 三个 crate，改动任一目录都会触发：
+
+- `website-rs`：8 个路由/缓存/请求 Host 测试；它是全部流量的入口，`resolve_upstream`
+  出错**不会报错**，只会静默把请求丢到占位路由。
+- `agent-api`：14 个 JSON/protobuf/`common.v1.Result`/流式/真实 gRPC transport 测试。
+- `micro-gateway`：7 个单元 + 9 个真实 gRPC 转发集成测试。
 
 ⚠️ **`moyan-backend` 暂未纳入**，因为它现在过不了：`cargo fmt --check` 有 **213 处**差异
 （整个 crate 没跑过 rustfmt），`cargo clippy -- -D warnings` 有 **23 个**错误。这些全是卫生

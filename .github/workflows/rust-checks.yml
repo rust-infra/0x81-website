@@ -1,14 +1,14 @@
 name: Rust Checks
 
-# `website-rs` 的门禁：fmt → clippy -D warnings → test → release build。
+# Rust 服务的门禁（`website-rs` / `agent-api` / `micro-gateway`）：
+# fmt → clippy -D warnings → test → release build。
 #
-# **为什么需要它**：这个 crate 此前**没有任何 CI 门禁**——`docker-build.yml` 只验证
-# 镜像能否构建（编得过就行，不看告警），`release-rust-binaries.yml` 只发布二进制资产。
+# **为什么需要它**：`docker-build.yml` 只验证镜像能否构建（编得过就行，不看告警）。
 # 于是 fmt 漂移、clippy 告警、测试挂掉这三类问题只会在部署时（或永远不）暴露。
-# 而 `website-rs` 是**全部流量的入口**，它的 `resolve_upstream` 出错不会报错、
-# 只会静默把请求丢到占位路由——这种代码最需要门禁。
+# `website-rs` 是**全部流量的入口**，它的 `resolve_upstream` 出错不会报错、只会静默把
+# 请求丢到占位路由；`agent-api` / `micro-gateway` 是 Agent API 的核心 Rust 服务。
 #
-# 顺序与 tact 上的本地推送门禁一致：fmt → clippy → build → test。
+# 顺序与 tact 上的本地推送门禁一致：fmt → clippy → test → release build。
 #
 # ⚠️ **`moyan-backend` 暂未纳入**：它现在过不了这道门禁——
 #      · `cargo fmt --check` 报 **213 处**差异（整个 crate 没跑过 rustfmt）
@@ -28,10 +28,14 @@ on:
     # 不匹配的 PR 永远停在 "Expected — waiting"；那时要把 paths 去掉。
     paths:
       - "website-rs/**"
+      - "agent-api/**"
+      - "micro-gateway/**"
       - ".github/workflows/rust-checks.yml"
   pull_request:
     paths:
       - "website-rs/**"
+      - "agent-api/**"
+      - "micro-gateway/**"
       - ".github/workflows/rust-checks.yml"
   workflow_dispatch:
 
@@ -39,18 +43,22 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  website-rs:
-    name: website-rs
+  checks:
+    name: ${{ matrix.crate }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [website-rs, agent-api, micro-gateway]
     defaults:
       run:
-        working-directory: website-rs
+        working-directory: ${{ matrix.crate }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # edition 2024 需要 Rust ≥ 1.85。
+      # edition 2024 需要 Rust ≥ 1.85；agent-api / micro-gateway 声明 rust-version = 1.99。
       - name: Install toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -59,7 +67,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: website-rs
+          workspaces: ${{ matrix.crate }}
 
       - name: Format
         run: cargo fmt --all -- --check
@@ -69,8 +77,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- --deny warnings
 
-      # 当前 6 个测试：路由表、未知 Host、auth 与 moyan 不共用上游、
-      # Host 头剥端口、IPv6 字面量、h2 走 URI authority。
+      # 三个 crate 的单元/集成测试：
+      #   - website-rs：8 个路由/缓存/请求 Host 测试
+      #   - agent-api：14 个 JSON/protobuf/Result/流式/真实 gRPC transport 测试
+      #   - micro-gateway：7 个单元 + 9 个真实 gRPC 转发集成测试
       - name: Test
         run: cargo test --all-targets
 
