@@ -2,6 +2,7 @@ import { useAdminAuth } from "@/auth/AdminAuthContext";
 import {
   BookOutlined,
   CloudDownloadOutlined,
+  DatabaseOutlined,
   ImportOutlined,
   LockOutlined,
   SettingOutlined,
@@ -34,6 +35,11 @@ const menuItems = [
     label: "设置",
   },
   {
+    key: "/configs",
+    icon: <DatabaseOutlined />,
+    label: "配置管理",
+  },
+  {
     key: "/users",
     icon: <UserOutlined />,
     label: "用户管理",
@@ -52,6 +58,9 @@ function selectedMenuKey(pathname: string): string {
   }
   if (pathname.startsWith("/settings")) {
     return "/settings";
+  }
+  if (pathname.startsWith("/configs")) {
+    return "/configs";
   }
   if (pathname.startsWith("/users")) {
     return "/users";

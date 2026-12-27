@@ -1,5 +1,6 @@
 import { AdminAuthProvider } from "@/auth/AdminAuthContext";
 import AdminLayout from "@/layouts/AdminLayout";
+import ConfigsPage from "@/pages/ConfigsPage";
 import CollectJobDetailPage from "@/pages/collect/CollectJobDetailPage";
 import CollectJobsPage from "@/pages/collect/CollectJobsPage";
 import DeckCardsPage from "@/pages/DeckCardsPage";
@@ -24,6 +25,7 @@ export default function App() {
             <Route path="/import" element={<ImportExportPage />} />
             <Route path="/collect" element={<CollectJobsPage />} />
             <Route path="/collect/:jobId" element={<CollectJobDetailPage />} />
+            <Route path="/configs" element={<ConfigsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/users" element={<UsersPage />} />
             <Route path="/users/:id" element={<UserDetailPage />} />

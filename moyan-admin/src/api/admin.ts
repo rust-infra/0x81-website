@@ -411,6 +411,42 @@ export interface UpdateLlmSettingsInput {
   clear_api_key?: boolean;
 }
 
+export interface SttSettings {
+  provider: string;
+  model: string;
+  base_url: string;
+  api_key_set: boolean;
+  api_key_masked: string | null;
+  configured: boolean;
+}
+
+export interface UpdateSttSettingsInput {
+  provider?: string;
+  api_key?: string;
+  base_url?: string;
+  model?: string;
+  clear_api_key?: boolean;
+}
+
+export interface TtsSettings {
+  provider: string;
+  model: string;
+  base_url: string;
+  voice: string;
+  api_key_set: boolean;
+  api_key_masked: string | null;
+  configured: boolean;
+}
+
+export interface UpdateTtsSettingsInput {
+  provider?: string;
+  api_key?: string;
+  base_url?: string;
+  model?: string;
+  voice?: string;
+  clear_api_key?: boolean;
+}
+
 export interface PodcastConfig {
   app_enabled: boolean;
   web_enabled: boolean;
@@ -588,6 +624,38 @@ export async function getLlmSettings(): Promise<LlmSettings> {
   return parseEnvelope<LlmSettings>(res);
 }
 
+export async function getSttSettings(): Promise<SttSettings> {
+  const res = await adminFetch("/api/admin/settings/stt");
+  return parseEnvelope<SttSettings>(res);
+}
+
+export async function updateSttSettings(
+  input: UpdateSttSettingsInput,
+): Promise<SttSettings> {
+  const res = await adminFetch("/api/admin/settings/stt", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseEnvelope<SttSettings>(res);
+}
+
+export async function getTtsSettings(): Promise<TtsSettings> {
+  const res = await adminFetch("/api/admin/settings/tts");
+  return parseEnvelope<TtsSettings>(res);
+}
+
+export async function updateTtsSettings(
+  input: UpdateTtsSettingsInput,
+): Promise<TtsSettings> {
+  const res = await adminFetch("/api/admin/settings/tts", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseEnvelope<TtsSettings>(res);
+}
+
 export async function getPodcastConfig(): Promise<PodcastConfig> {
   const res = await adminFetch("/api/admin/settings/podcast");
   return parseEnvelope<PodcastConfig>(res);
@@ -602,6 +670,54 @@ export async function updatePodcastConfig(
     body: JSON.stringify(input),
   });
   return parseEnvelope<PodcastConfig>(res);
+}
+
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+export interface ConfigEntry {
+  key: string;
+  value: JsonValue;
+  updated_at: string;
+}
+
+export interface ConfigListResult {
+  items: ConfigEntry[];
+  total: number;
+}
+
+export async function listConfigs(): Promise<ConfigListResult> {
+  const res = await adminFetch("/api/admin/configs");
+  return parseEnvelope<ConfigListResult>(res);
+}
+
+export async function getConfig(key: string): Promise<ConfigEntry> {
+  const res = await adminFetch(`/api/admin/configs/${encodeURIComponent(key)}`);
+  return parseEnvelope<ConfigEntry>(res);
+}
+
+export async function upsertConfig(
+  key: string,
+  value: JsonValue,
+): Promise<ConfigEntry> {
+  const res = await adminFetch(`/api/admin/configs/${encodeURIComponent(key)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value }),
+  });
+  return parseEnvelope<ConfigEntry>(res);
+}
+
+export async function deleteConfig(key: string): Promise<void> {
+  const res = await adminFetch(`/api/admin/configs/${encodeURIComponent(key)}`, {
+    method: "DELETE",
+  });
+  await parseEnvelope<null>(res);
 }
 
 export async function collectYoutubeCaptions(
