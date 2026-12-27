@@ -1,6 +1,6 @@
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 /// Runtime configuration.
 ///
@@ -22,6 +22,11 @@ class AppConfig {
 
   static String get apiBase {
     if (_apiUrl.isNotEmpty) return _apiUrl;
+    if (kReleaseMode) {
+      throw StateError(
+        'API_URL must be set via --dart-define for release builds',
+      );
+    }
     if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:4323';
     return 'http://localhost:4323';
   }
@@ -31,6 +36,11 @@ class AppConfig {
   /// Rehearse backend (course podcast translations/clips/poster, port 4324).
   static String get rehearseApiBase {
     if (_rehearseApiUrl.isNotEmpty) return _rehearseApiUrl;
+    if (kReleaseMode) {
+      throw StateError(
+        'REHEARSE_API_URL must be set via --dart-define for release builds',
+      );
+    }
     if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:4324';
     return 'http://localhost:4324';
   }

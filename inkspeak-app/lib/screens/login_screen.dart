@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -202,20 +203,22 @@ class _LoginScreenState extends State<LoginScreen> {
                               onPressed: _busy ? null : _startKimiLogin,
                               busy: _busy,
                             ),
-                            const SizedBox(height: 12),
-                            PrimaryButton(
-                              label: tr('loginGoogle'),
-                              accent: false,
-                              onPressed: _handleGoogleLogin,
-                            ),
-                            const SizedBox(height: 12),
-                            SecondaryButton(
-                              label: tr('loginToken'),
-                              onPressed: () => setState(() {
-                                _error = '';
-                                _mode = 'token';
-                              }),
-                            ),
+                            if (kDebugMode) ...[
+                              const SizedBox(height: 12),
+                              PrimaryButton(
+                                label: tr('loginGoogle'),
+                                accent: false,
+                                onPressed: _handleGoogleLogin,
+                              ),
+                              const SizedBox(height: 12),
+                              SecondaryButton(
+                                label: tr('loginToken'),
+                                onPressed: () => setState(() {
+                                  _error = '';
+                                  _mode = 'token';
+                                }),
+                              ),
+                            ],
                           ],
                           if (_mode == 'kimi' && _deviceInfo != null) ...[
                             Text(
@@ -267,7 +270,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ],
-                          if (_mode == 'token') ...[
+                          if (kDebugMode && _mode == 'token') ...[
                             TextField(
                               controller: _tokenController,
                               obscureText: true,

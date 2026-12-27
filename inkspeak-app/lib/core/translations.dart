@@ -457,7 +457,6 @@ const Map<String, Map<String, String>> _translations = {
     'loginArtTag': '先演一遍',
     'loginScopes': '面试 · 晋升答辩 · 汇报 · 高压沟通',
     'loginExistingAccount': '已有墨言账号？直接登，不用重新注册。',
-    'loginDevToken': '开发：粘贴 token',
     'coachCopyCustomize': '复制并改编场景',
     'coachCopiedToEditor': '已创建副本，可自由修改角色和开场白',
     'coachEditScenario': '编辑场景',
@@ -1139,7 +1138,6 @@ const Map<String, Map<String, String>> _translations = {
     'loginScopes': 'Interviews · Promotions · Reviews · Hard talks',
     'loginExistingAccount':
         'Already have a Moyan account? Sign in directly — no registration.',
-    'loginDevToken': 'Dev: paste a token',
     'coachCopyCustomize': 'Copy and customize scenario',
     'coachCopiedToEditor': 'Copy created — customize the role and opening line',
     'coachEditScenario': 'Edit scenario',
