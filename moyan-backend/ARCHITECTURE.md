@@ -49,6 +49,7 @@ src/
 |---|---|---|
 | `UserRepository` | 用户聚合 | 按第三方身份原子查找或创建用户、按 ID 查询 |
 | `LearningRepository` | 用户学习数据 | 上传、下载、同步状态和统计 |
+| `ConfigRepository` | 通用 JSON 配置 | 按 key 列出、读取、覆盖保存和删除配置 |
 | `HealthRepository` | 运行状态 | 数据库连通检查、返回当前后端名称 |
 
 启动时创建 `Arc<dyn Repository>` 并注入 `AppState`。`SqliteRepositories` 与 `MongoRepositories` 实现同一接口；运行时后端选择只发生在 `repositories::repository_from_env`。

@@ -650,6 +650,438 @@ mod tests {
         Ok(())
     }
 
+    /// 管理端 JSON 配置中心：鉴权、默认 `{}`、CRUD、非法 key 校验与持久化读回。
+    #[tokio::test]
+    async fn admin_configs_require_token_and_round_trip() -> anyhow::Result<()> {
+        let mut state = test_state(Arc::new(
+            SqliteRepositories::connect("sqlite::memory:").await?,
+        ));
+        state.admin_token = "test-admin-token".to_string();
+        let app = build_app(state);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/configs")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/configs")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["total"], 0);
+        assert_eq!(body["data"]["items"].as_array().map(Vec::len), Some(0));
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/configs/feature.rollout")
+                    .header("x-admin-token", "test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"value":{"enabled":true,"ratio":0.25}}"#,
+                    ))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["key"], "feature.rollout");
+        assert_eq!(body["data"]["value"]["enabled"], true);
+        assert_eq!(body["data"]["value"]["ratio"], 0.25);
+        assert!(body["data"]["updated_at"].is_string());
+
+        // 未显式传 value 时默认使用 JSON 空对象。
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/configs/ui.banner")
+                    .header("x-admin-token", "test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from("{}"))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["value"], serde_json::json!({}));
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/configs")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["total"], 2);
+        assert_eq!(body["data"]["items"][0]["key"], "feature.rollout");
+        assert_eq!(body["data"]["items"][1]["key"], "ui.banner");
+
+        // 覆盖为数组也可，value 允许任意合法 JSON。
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/configs/feature.rollout")
+                    .header("x-admin-token", "test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"value":[1,2,3]}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["value"], serde_json::json!([1, 2, 3]));
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/configs/feature.rollout")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["value"], serde_json::json!([1, 2, 3]));
+
+        // 非法 key 明确返回 400。
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/configs/bad%20key")
+                    .header("x-admin-token", "test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"value":{}}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/api/admin/configs/feature.rollout")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/configs/feature.rollout")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/api/admin/configs/feature.rollout")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        Ok(())
+    }
+
+    /// 管理端 STT 设置：需要 X-Admin-Token，默认未配置（provider=aliyun），写完能读回且密钥掩码。
+    #[tokio::test]
+    async fn admin_stt_settings_require_token_and_round_trip() -> anyhow::Result<()> {
+        let mut state = test_state(Arc::new(
+            SqliteRepositories::connect("sqlite::memory:").await?,
+        ));
+        state.admin_token = "test-admin-token".to_string();
+        let app = build_app(state);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/settings/stt")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/settings/stt")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["provider"], "aliyun");
+        assert_eq!(body["data"]["api_key_set"], false);
+        assert_eq!(body["data"]["configured"], false);
+        assert_eq!(body["data"]["model"], "qwen3-asr-flash");
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/settings/stt")
+                    .header("x-admin-token", "test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"api_key":"sk-test-123456789"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["api_key_set"], true);
+        assert_eq!(body["data"]["api_key_masked"], "sk-***6789");
+        assert_eq!(body["data"]["configured"], true);
+
+        // 读回确认落库
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/settings/stt")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["api_key_set"], true);
+
+        // 未知 provider 拒绝
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/settings/stt")
+                    .header("x-admin-token", "test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"provider":"google"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        Ok(())
+    }
+
+    /// 转写接口需要 JWT；未配置 STT 时返回 503（而不是消费配额）。
+    #[tokio::test]
+    async fn coach_transcribe_requires_auth_and_configured_stt() -> anyhow::Result<()> {
+        let state = test_state(Arc::new(
+            SqliteRepositories::connect("sqlite::memory:").await?,
+        ));
+        let sub = seed_test_user(&state).await;
+        let app = build_app(state);
+        let bearer = format!("Bearer {}", test_bearer_for(&sub));
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/transcribe")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        // 带 JWT 但缺 audio → 400
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/transcribe")
+                    .header("authorization", bearer.clone())
+                    .header("content-type", "multipart/form-data; boundary=XBOUND")
+                    .body(Body::from(
+                        "--XBOUND\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nen-US\r\n--XBOUND--\r\n",
+                    ))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        // 带 audio 但未配置 STT → 503
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/transcribe")
+                    .header("authorization", bearer)
+                    .header("content-type", "multipart/form-data; boundary=XBOUND")
+                    .body(Body::from(
+                        "--XBOUND\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"a.m4a\"\r\nContent-Type: audio/m4a\r\n\r\nAAAA\r\n--XBOUND--\r\n",
+                    ))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        Ok(())
+    }
+
+    /// 管理端 TTS 设置：需要 X-Admin-Token，默认未配置（provider=aliyun），写完能读回且密钥掩码。
+    #[tokio::test]
+    async fn admin_tts_settings_require_token_and_round_trip() -> anyhow::Result<()> {
+        let mut state = test_state(Arc::new(
+            SqliteRepositories::connect("sqlite::memory:").await?,
+        ));
+        state.admin_token = "tts-test-admin-token".to_string();
+        let app = build_app(state);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/settings/tts")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/settings/tts")
+                    .header("x-admin-token", "tts-test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["provider"], "aliyun");
+        assert_eq!(body["data"]["api_key_set"], false);
+        assert_eq!(body["data"]["configured"], false);
+        assert_eq!(body["data"]["model"], "qwen3-tts-flash");
+        assert_eq!(body["data"]["voice"], "Cherry");
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/settings/tts")
+                    .header("x-admin-token", "tts-test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"api_key":"dashscope-test-key-1234567890","voice":"Ethan"}"#,
+                    ))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["api_key_set"], true);
+        assert_eq!(body["data"]["configured"], true);
+        assert_eq!(body["data"]["voice"], "Ethan");
+
+        // 读回确认落库
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/settings/tts")
+                    .header("x-admin-token", "tts-test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["api_key_set"], true);
+        assert_eq!(body["data"]["voice"], "Ethan");
+
+        // 未知 provider 拒绝
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/settings/tts")
+                    .header("x-admin-token", "tts-test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"provider":"google"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        Ok(())
+    }
+
+    /// 合成接口需要 JWT；缺 text → 400；未配置 TTS → 503。
+    #[tokio::test]
+    async fn coach_tts_requires_auth_and_configured_tts() -> anyhow::Result<()> {
+        let state = test_state(Arc::new(
+            SqliteRepositories::connect("sqlite::memory:").await?,
+        ));
+        let sub = seed_test_user(&state).await;
+        let app = build_app(state);
+        let bearer = format!("Bearer {}", test_bearer_for(&sub));
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/tts")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"text":"hello"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/tts")
+                    .header("authorization", bearer.clone())
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"text":"   "}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/tts")
+                    .header("authorization", bearer)
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"text":"hello"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        Ok(())
+    }
+
     /// `GET /api/coach/scenarios` 需要 JWT；带合法 token 时按 locale 返回预置场景。
     /// 这一条替代了计划里的手工 curl 步骤——同样验证路由挂载与鉴权，但可重复执行。
     #[tokio::test]

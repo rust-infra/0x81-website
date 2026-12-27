@@ -14,16 +14,16 @@ use async_trait::async_trait;
 
 use crate::models::{
     AdminVocabularyImportCard, AdminVocabularyImportDeck, Card, CardData, CardExample, CardProgress,
-    CollectJob, CreateCardRequest, CreateDeckRequest, CreateReviewLogRequest, Deck, DeckData,
-    ImportMode, ImportResult, ReviewLog, ReviewLogData, StudyCard, StudyQueue, SyncData,
+    CollectJob, ConfigEntry, CreateCardRequest, CreateDeckRequest, CreateReviewLogRequest, Deck,
+    DeckData, ImportMode, ImportResult, ReviewLog, ReviewLogData, StudyCard, StudyQueue, SyncData,
     SyncStatusResponse, TypeDailyTrend, TypeDeckAccuracy, TypeEntry, TypeMasteryRow, TypeMistakeAdd,
     TypeMistakeRow, TypeResume, TypeSession, UpdateCardRequest, UpdateDeckRequest,
     UpsertCardProgressRequest, User,
     UserIdentity, UserSettings, UserStats, DailyTrendPoint, SYSTEM_OWNER_ID,
 };
 use crate::repositories::{
-    CoachRepository, HealthRepository, LearningRepository, RepositoryError, SettingsRepository, SyncCounts,
-    TypeRepository, UserRepository, VocabularyRepository,
+    CoachRepository, ConfigRepository, HealthRepository, LearningRepository, RepositoryError,
+    SettingsRepository, SyncCounts, TypeRepository, UserRepository, VocabularyRepository,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,6 +52,13 @@ struct UserSettingsDocument {
     user_id: String,
     #[serde(flatten)]
     settings: UserSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ConfigDocument {
+    key: String,
+    value: String,
+    updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -251,6 +258,15 @@ impl MongoRepositories {
             .create_index(
                 IndexModel::builder()
                     .keys(doc! { "owner_user_id": 1, "deck_id": 1 })
+                    .build(),
+            )
+            .await?;
+        self.database
+            .collection::<ConfigDocument>("app_configs")
+            .create_index(
+                IndexModel::builder()
+                    .keys(doc! { "key": 1 })
+                    .options(IndexOptions::builder().unique(true).build())
                     .build(),
             )
             .await?;
@@ -1575,6 +1591,70 @@ impl VocabularyRepository for MongoRepositories {
             "collect_jobs requires sqlite backend".into(),
         ))
     }
+}
+
+#[async_trait]
+impl ConfigRepository for MongoRepositories {
+    async fn config_list(&self) -> Result<Vec<ConfigEntry>, RepositoryError> {
+        let mut cursor = self
+            .database
+            .collection::<ConfigDocument>("app_configs")
+            .find(doc! {})
+            .sort(doc! { "key": 1 })
+            .await?;
+        let mut entries = Vec::new();
+        while let Some(document) = cursor.try_next().await? {
+            entries.push(config_entry_from_document(document)?);
+        }
+        Ok(entries)
+    }
+
+    async fn config_get(&self, key: &str) -> Result<Option<ConfigEntry>, RepositoryError> {
+        let document = self
+            .database
+            .collection::<ConfigDocument>("app_configs")
+            .find_one(doc! { "key": key })
+            .await?;
+        document.map(config_entry_from_document).transpose()
+    }
+
+    async fn config_put(&self, entry: &ConfigEntry) -> Result<(), RepositoryError> {
+        let value = serde_json::to_string(&entry.value)
+            .map_err(|err| RepositoryError::Persistence(format!("encode config value: {err}")))?;
+        self.database
+            .collection::<ConfigDocument>("app_configs")
+            .replace_one(
+                doc! { "key": &entry.key },
+                ConfigDocument {
+                    key: entry.key.clone(),
+                    value,
+                    updated_at: entry.updated_at,
+                },
+            )
+            .upsert(true)
+            .await?;
+        Ok(())
+    }
+
+    async fn config_delete(&self, key: &str) -> Result<bool, RepositoryError> {
+        let result = self
+            .database
+            .collection::<ConfigDocument>("app_configs")
+            .delete_one(doc! { "key": key })
+            .await?;
+        Ok(result.deleted_count > 0)
+    }
+}
+
+fn config_entry_from_document(document: ConfigDocument) -> Result<ConfigEntry, RepositoryError> {
+    let value = serde_json::from_str(&document.value).map_err(|err| {
+        RepositoryError::Persistence(format!("decode config '{}': {err}", document.key))
+    })?;
+    Ok(ConfigEntry {
+        key: document.key,
+        value,
+        updated_at: document.updated_at,
+    })
 }
 
 #[async_trait]

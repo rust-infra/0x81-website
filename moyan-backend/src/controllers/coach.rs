@@ -2,6 +2,8 @@
 
 use axum::Json;
 use axum::extract::{Query, State};
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
 use crate::middleware::error::{AppError, AppState};
@@ -32,6 +34,8 @@ pub async fn quota(
     } else {
         Some(limit.saturating_sub(used))
     };
+    let stt_configured = state.services.stt.is_configured().await;
+    let tts_configured = state.services.tts.is_configured().await;
     Ok(Json(serde_json::json!({
         "success": true,
         "data": {
@@ -41,6 +45,8 @@ pub async fn quota(
             "resets_at": resets_at,
             "enabled": settings.enabled,
             "llm_configured": llm.api_key_set && !llm.base_url.trim().is_empty() && !llm.model.trim().is_empty(),
+            "stt_configured": stt_configured,
+            "tts_configured": tts_configured,
         }
     })))
 }
@@ -159,4 +165,85 @@ pub async fn interview_profile(
     Ok(Json(
         serde_json::json!({ "success": true, "data": profile }),
     ))
+}
+
+/// 语音转写：客户端上传录音（multipart `audio` 文件 + `language` 语言码），
+/// 服务端用管理端配置的阿里云百炼 key 调用 ASR，回填文本。
+pub async fn transcribe(
+    State(state): State<AppState>,
+    axum::Extension(_claims): axum::Extension<crate::middleware::auth::Claims>,
+    mut multipart: axum::extract::Multipart,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let mut audio: Option<(Vec<u8>, String)> = None;
+    let mut language: Option<String> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| AppError::BadRequest(format!("invalid multipart: {e}")))?
+    {
+        let name = field.name().unwrap_or_default().to_string();
+        let content_type = field.content_type().unwrap_or_default().to_string();
+        match name.as_str() {
+            "audio" => {
+                let bytes = field
+                    .bytes()
+                    .await
+                    .map_err(|e| AppError::BadRequest(format!("read audio: {e}")))?
+                    .to_vec();
+                audio = Some((bytes, content_type));
+            }
+            "language" => {
+                let text = field
+                    .text()
+                    .await
+                    .map_err(|e| AppError::BadRequest(format!("read language: {e}")))?;
+                if !text.trim().is_empty() {
+                    language = Some(text.trim().to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let (bytes, content_type) =
+        audio.ok_or_else(|| AppError::BadRequest("audio is required".into()))?;
+    let result = state
+        .services
+        .stt
+        .transcribe(&bytes, &content_type, language.as_deref())
+        .await?;
+    Ok(Json(serde_json::json!({
+        "success": true,
+        "data": result,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TtsRequest {
+    pub text: String,
+    pub language: Option<String>,
+    pub voice: Option<String>,
+}
+
+/// 语音合成：客户端发文本，服务端用管理端配置的阿里云百炼 key 调 TTS，
+/// 直接返回音频字节（qwen3-tts-flash 输出 WAV）。
+pub async fn synthesize(
+    State(state): State<AppState>,
+    axum::Extension(_claims): axum::Extension<crate::middleware::auth::Claims>,
+    axum::Json(req): axum::Json<TtsRequest>,
+) -> Result<Response, AppError> {
+    let audio = state
+        .services
+        .tts
+        .synthesize(&req.text, req.language.as_deref(), req.voice.as_deref())
+        .await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, audio.content_type),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        audio.bytes,
+    )
+        .into_response())
 }

@@ -128,6 +128,20 @@ Kimi 自己**复核这份 token（我们本地不验签——Kimi 不暴露 JWKS
 |------|------|------|
 | GET | `/api/health` | 服务健康状态 |
 
+### 通用配置中心（Admin）
+
+| 方法 | 路径 | 描述 |
+|------|------|------|
+| GET | `/api/admin/configs` | 列出全部 key/value 配置（需 `X-Admin-Token`） |
+| GET | `/api/admin/configs/{key}` | 读取单个配置 |
+| PUT | `/api/admin/configs/{key}` | 新增或覆盖配置，请求体 `{"value": <JSON>}` |
+| DELETE | `/api/admin/configs/{key}` | 删除配置 |
+
+配置独立存放在 `app_configs` 表（MongoDB 为 `app_configs` 集合），不会暴露
+`admin_settings` 中的 LLM/STT/TTS 密钥。`value` 默认是 JSON 对象 `{}`，
+可以保存任意合法 JSON 值，序列化后上限 64 KB；管理后台「配置管理」页面支持
+搜索、查看、新增、修改与删除。
+
 ## 配置说明
 
 | 变量 | 必填 | 说明 |

@@ -49,6 +49,21 @@ pub fn routes() -> Router<AppState> {
             get(admin::get_podcast_config).put(admin::update_podcast_config),
         )
         .route(
+            "/settings/stt",
+            get(admin::get_stt_settings).put(admin::update_stt_settings),
+        )
+        .route(
+            "/settings/tts",
+            get(admin::get_tts_settings).put(admin::update_tts_settings),
+        )
+        .route("/configs", get(admin::list_configs))
+        .route(
+            "/configs/{key}",
+            get(admin::get_config)
+                .put(admin::upsert_config)
+                .delete(admin::delete_config),
+        )
+        .route(
             "/collect/youtube/captions",
             axum::routing::post(admin::collect_youtube_captions),
         )

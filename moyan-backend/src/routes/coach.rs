@@ -25,5 +25,11 @@ pub fn routes() -> Router<AppState> {
             axum::routing::post(coach::interview_text)
                 .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
+        .route(
+            "/transcribe",
+            axum::routing::post(coach::transcribe)
+                .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
+        .route("/tts", axum::routing::post(coach::synthesize))
         .layer(middleware::from_fn(jwt_middleware))
 }

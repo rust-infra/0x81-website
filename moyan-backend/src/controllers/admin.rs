@@ -199,6 +199,68 @@ pub async fn update_llm_settings(
     Ok(success(settings))
 }
 
+pub async fn get_stt_settings(
+    State(state): State<AppState>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let settings = state.services.stt.get_settings().await?;
+    Ok(success(settings))
+}
+
+pub async fn update_stt_settings(
+    State(state): State<AppState>,
+    axum::Json(req): axum::Json<crate::models::UpdateSttSettingsRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let settings = state.services.stt.update_settings(req).await?;
+    Ok(success(settings))
+}
+
+pub async fn get_tts_settings(
+    State(state): State<AppState>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let settings = state.services.tts.get_settings().await?;
+    Ok(success(settings))
+}
+
+pub async fn update_tts_settings(
+    State(state): State<AppState>,
+    axum::Json(req): axum::Json<crate::models::UpdateTtsSettingsRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let settings = state.services.tts.update_settings(req).await?;
+    Ok(success(settings))
+}
+
+pub async fn list_configs(
+    State(state): State<AppState>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let configs = state.services.configs.list().await?;
+    Ok(success(configs))
+}
+
+pub async fn get_config(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let config = state.services.configs.get(&key).await?;
+    Ok(success(config))
+}
+
+pub async fn upsert_config(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    axum::Json(req): axum::Json<crate::models::UpsertConfigRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let config = state.services.configs.upsert(&key, req).await?;
+    Ok(success(config))
+}
+
+pub async fn delete_config(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    state.services.configs.delete(&key).await?;
+    Ok(success(json!(null)))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct PodcastConfigUpdate {
     pub app_enabled: Option<bool>,

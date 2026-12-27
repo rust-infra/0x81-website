@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 本地开发启动脚本（不进 Docker）。
 # - 自动加载 .env（PORT/DATABASE_URL/ADMIN_TOKEN 等）
-# - 直接使用宿主机本地代理 127.0.0.1:7890（无需 Allow LAN / host-gateway）
+# - 不导出代理环境变量：出站默认直连；需要代理时用 MOYAN_YTDLP_PROXY / MOYAN_LLM_PROXY / 管理端 job.proxy
 # - 用法: ./dev-run.sh [cargo 参数...]，如 ./dev-run.sh（默认 release 构建）
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -19,16 +19,15 @@ fi
 # 线上/容器里一律默认关闭，见 middleware/auth.rs 的 legacy_token_auth_allowed。
 export ALLOW_LEGACY_TOKEN_AUTH="${ALLOW_LEGACY_TOKEN_AUTH:-1}"
 
-# 采集代理：本地运行 127.0.0.1 就是宿主机代理；已设 MOYAN_YTDLP_PROXY 则跳过
-export http_proxy="${http_proxy:-http://127.0.0.1:7890}"
-export https_proxy="${https_proxy:-http://127.0.0.1:7890}"
-export all_proxy="${all_proxy:-http://127.0.0.1:7890}"
-# 本地回环不走代理；Kimi auth 必须直连
+# 不在进程级导出 http(s)_proxy：reqwest 默认读取 env 代理，代理没开时会
+# 把所有出站请求（DashScope STT、LLM 等）直接搞挂。采集/LLM 需要代理时走
+# 显式配置：MOYAN_YTDLP_PROXY / MOYAN_LLM_PROXY / 管理端 job.proxy。
+# 本地回环始终直连；Kimi auth 必须直连。
 _DEV_NO_PROXY="auth.kimi.com,${no_proxy:-localhost,127.0.0.1,::1}"
 export no_proxy="$_DEV_NO_PROXY"
 export NO_PROXY="$_DEV_NO_PROXY"
 
 echo ">>> moyan-backend dev: PORT=${PORT:-4323} DATABASE_URL=${DATABASE_URL:-sqlite:data/local-dev.db}"
-echo ">>> proxy: ${MOYAN_YTDLP_PROXY:-$https_proxy}"
+echo ">>> proxy: ${MOYAN_YTDLP_PROXY:-（直连，未设 MOYAN_YTDLP_PROXY）}"
 
 exec cargo run --release "$@"

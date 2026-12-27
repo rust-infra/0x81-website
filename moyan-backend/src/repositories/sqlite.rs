@@ -7,17 +7,16 @@ use async_trait::async_trait;
 
 use crate::models::{
     AdminVocabularyImportCard, AdminVocabularyImportDeck, Card, CardData, CardExample, CardProgress,
-    CollectJob, CreateCardRequest, CreateDeckRequest, CreateReviewLogRequest, Deck, DeckData,
-    DraftCard, ImportMode, ImportResult, ReviewLog, ReviewLogData, StudyCard, StudyQueue, SyncData,
-    SyncStatusResponse, TypeDailyTrend, TypeDeckAccuracy, TypeEntry, TypeMasteryRow, TypeMistakeAdd,
-    TypeMistakeRow, TypeResume, TypeSession, UpdateCardRequest, UpdateDeckRequest,
+    CollectJob, ConfigEntry, CreateCardRequest, CreateDeckRequest, CreateReviewLogRequest, Deck,
+    DeckData, DraftCard, ImportMode, ImportResult, ReviewLog, ReviewLogData, StudyCard, StudyQueue,
+    SyncData, SyncStatusResponse, TypeDailyTrend, TypeDeckAccuracy, TypeEntry, TypeMasteryRow,
+    TypeMistakeAdd, TypeMistakeRow, TypeResume, TypeSession, UpdateCardRequest, UpdateDeckRequest,
     UpsertCardProgressRequest, User, UserIdentity, UserSettings, UserStats, DailyTrendPoint,
     SYSTEM_OWNER_ID,
 };
 use crate::repositories::{
-    CoachRepository,
-    HealthRepository, LearningRepository, RepositoryError, SettingsRepository, SyncCounts,
-    TypeRepository, UserRepository, VocabularyRepository,
+    CoachRepository, ConfigRepository, HealthRepository, LearningRepository, RepositoryError,
+    SettingsRepository, SyncCounts, TypeRepository, UserRepository, VocabularyRepository,
 };
 
 #[derive(Clone)]
@@ -2005,6 +2004,73 @@ impl TryFrom<TypeMistakeRowDb> for TypeMistakeRow {
             card,
             progress,
         })
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct AppConfigRow {
+    key: String,
+    value: String,
+    updated_at: DateTime<Utc>,
+}
+
+impl TryFrom<AppConfigRow> for ConfigEntry {
+    type Error = RepositoryError;
+
+    fn try_from(row: AppConfigRow) -> Result<Self, Self::Error> {
+        let value = serde_json::from_str(&row.value).map_err(|err| {
+            RepositoryError::Persistence(format!("decode config '{}': {err}", row.key))
+        })?;
+        Ok(Self {
+            key: row.key,
+            value,
+            updated_at: row.updated_at,
+        })
+    }
+}
+
+#[async_trait]
+impl ConfigRepository for SqliteRepositories {
+    async fn config_list(&self) -> Result<Vec<ConfigEntry>, RepositoryError> {
+        let rows = sqlx::query_as::<_, AppConfigRow>(
+            "SELECT key, value, updated_at FROM app_configs ORDER BY key ASC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
+    async fn config_get(&self, key: &str) -> Result<Option<ConfigEntry>, RepositoryError> {
+        let row = sqlx::query_as::<_, AppConfigRow>(
+            "SELECT key, value, updated_at FROM app_configs WHERE key = ?",
+        )
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(TryInto::try_into).transpose()
+    }
+
+    async fn config_put(&self, entry: &ConfigEntry) -> Result<(), RepositoryError> {
+        let value = serde_json::to_string(&entry.value)
+            .map_err(|err| RepositoryError::Persistence(format!("encode config value: {err}")))?;
+        sqlx::query(
+            "INSERT INTO app_configs (key, value, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        )
+        .bind(&entry.key)
+        .bind(value)
+        .bind(entry.updated_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn config_delete(&self, key: &str) -> Result<bool, RepositoryError> {
+        let result = sqlx::query("DELETE FROM app_configs WHERE key = ?")
+            .bind(key)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
     }
 }
 

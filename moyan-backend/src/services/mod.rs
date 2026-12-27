@@ -7,6 +7,7 @@ mod auth;
 mod coach;
 mod coach_quota;
 mod coach_settings;
+mod config;
 mod health;
 pub(crate) mod interview_docs;
 mod interview_ocr;
@@ -16,6 +17,8 @@ pub use interview_profile::InterviewProfileService;
 pub(crate) mod llm_client;
 mod podcast;
 mod settings;
+mod stt;
+mod tts;
 mod sync;
 mod system_decks;
 mod typing;
@@ -30,12 +33,15 @@ pub use admin::AdminService;
 pub use coach::CoachService;
 pub use coach_quota::{CoachQuotaService, CoachSettings};
 pub use coach_settings::CoachSettingsService;
+pub use config::ConfigService;
 pub mod coach_scenarios;
 pub use admin_collect::AdminCollectService;
 pub use auth::AuthService;
 pub use health::HealthService;
 pub use podcast::PodcastService;
 pub use settings::SettingsService;
+pub use stt::SttService;
+pub use tts::TtsService;
 pub use sync::SyncService;
 pub use system_decks::SystemDecksService;
 pub use typing::TypeService;
@@ -69,9 +75,12 @@ pub struct Services {
     pub coach_quota: CoachQuotaService,
     pub coach: CoachService,
     pub coach_settings: CoachSettingsService,
+    pub configs: ConfigService,
     pub interview_ocr: InterviewOcrService,
     pub interview_profile: InterviewProfileService,
     pub podcast: PodcastService,
+    pub stt: SttService,
+    pub tts: TtsService,
     pub typing: TypeService,
 }
 
@@ -106,9 +115,12 @@ impl Services {
             coach_quota,
             coach,
             coach_settings,
+            configs: ConfigService::new(Arc::clone(&repository)),
             interview_ocr,
             interview_profile,
             podcast: PodcastService::new(Arc::clone(&repository)),
+            stt: SttService::new(Arc::clone(&repository)),
+            tts: TtsService::new(Arc::clone(&repository)),
             typing: TypeService::new(Arc::clone(&repository)),
         }
     }

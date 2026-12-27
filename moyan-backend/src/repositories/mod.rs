@@ -14,8 +14,8 @@ use thiserror::Error;
 
 use crate::models::{
     AdminVocabularyImportCard, AdminVocabularyImportDeck, Card, CardExample, CardProgress,
-    CollectJob, CreateCardRequest, CreateDeckRequest, CreateReviewLogRequest, Deck, ImportMode,
-    ImportResult, ReviewLog, StudyCard, StudyQueue, SyncData, SyncStatusResponse,
+    CollectJob, ConfigEntry, CreateCardRequest, CreateDeckRequest, CreateReviewLogRequest, Deck,
+    ImportMode, ImportResult, ReviewLog, StudyCard, StudyQueue, SyncData, SyncStatusResponse,
     DailyTrendPoint, TypeDailyTrend, TypeDeckAccuracy, TypeEntry, TypeMasteryRow, TypeMistakeAdd,
     TypeMistakeRow,
     TypeResume, TypeSession, UpdateCardRequest, UpdateDeckRequest, UpsertCardProgressRequest, User,
@@ -144,6 +144,14 @@ pub trait SettingsRepository: Send + Sync {
         user_id: &str,
         settings: &UserSettings,
     ) -> Result<UserSettings, RepositoryError>;
+}
+
+#[async_trait]
+pub trait ConfigRepository: Send + Sync {
+    async fn config_list(&self) -> Result<Vec<ConfigEntry>, RepositoryError>;
+    async fn config_get(&self, key: &str) -> Result<Option<ConfigEntry>, RepositoryError>;
+    async fn config_put(&self, entry: &ConfigEntry) -> Result<(), RepositoryError>;
+    async fn config_delete(&self, key: &str) -> Result<bool, RepositoryError>;
 }
 
 #[async_trait]
@@ -355,6 +363,7 @@ pub trait Repository:
     + LearningRepository
     + CoachRepository
     + SettingsRepository
+    + ConfigRepository
     + VocabularyRepository
     + TypeRepository
     + HealthRepository
@@ -366,6 +375,7 @@ impl<T> Repository for T where
         + LearningRepository
         + CoachRepository
         + SettingsRepository
+        + ConfigRepository
         + VocabularyRepository
         + TypeRepository
         + HealthRepository
