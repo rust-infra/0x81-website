@@ -1,0 +1,460 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const a = t.agents;
+const copySvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>`;
+const checkSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"></path></svg>`;
+---
+
+<section class="agents" id="agents">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title">{a.title}</h2>
+      <p class="section-desc">{a.desc}</p>
+    </div>
+
+    <div class="agents-grid">
+      <div class="lifecycle-wrap">
+        <h3>{a.lifecycleTitle}</h3>
+        <ol class="lifecycle">
+          {
+            a.lifecycle.map((item: any) => (
+              <li>
+                <span class="life-step">{item.step}</span>
+                <div>
+                  <h4>{item.title}</h4>
+                  <p>{item.desc}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+
+      <div class="transport" data-transport>
+        <div class="transport-head">
+          <h3>{a.transportsTitle}</h3>
+          <div class="transport-tabs" role="tablist" aria-label={a.a11yTransports}>
+            {
+              a.transports.map((item: any, i: number) => (
+                <button
+                  type="button"
+                  class="transport-tab"
+                  id={`transport-tab-${item.id}`}
+                  data-transport-tab={item.id}
+                  role="tab"
+                  aria-selected={i === 0 ? "true" : "false"}
+                  aria-controls={`transport-panel-${item.id}`}
+                  tabindex={i === 0 ? 0 : -1}
+                >
+                  {item.label}
+                </button>
+              ))
+            }
+          </div>
+        </div>
+
+        {
+          a.transports.map((item: any, i: number) => (
+            <div
+              class="transport-panel"
+              id={`transport-panel-${item.id}`}
+              data-transport-panel={item.id}
+              role="tabpanel"
+              aria-labelledby={`transport-tab-${item.id}`}
+              hidden={i !== 0}
+            >
+              <p class="transport-desc">{item.desc}</p>
+              <div class="code-shell">
+                <div class="code-head">
+                  <span>shell</span>
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    data-copy={`transport-cmd-${item.id}`}
+                    data-copied={t.hero.copied}
+                    aria-label={t.hero.copy}
+                  >
+                    <Fragment set:html={copySvg} />
+                    <span class="copy-label">{t.hero.copy}</span>
+                  </button>
+                </div>
+                <pre><code id={`transport-cmd-${item.id}`}>{item.cmd}</code></pre>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+
+    <div class="agents-strip">
+      <div class="security">
+        <h3>{a.securityTitle}</h3>
+        <ul>
+          {
+            a.security.map((item: string) => (
+              <li>
+                <span class="check-mark" aria-hidden="true"><Fragment set:html={checkSvg} /></span>
+                <span>{item}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+
+      <div class="harnesses">
+        <h3>{a.harnessTitle}</h3>
+        <ul class="harness-list">
+          {a.harnesses.map((name: string) => <li>{name}</li>)}
+        </ul>
+        <p>{a.harnessNote}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const transportRoot = document.querySelector<HTMLElement>("[data-transport]");
+  if (transportRoot) {
+    const tabs = [...transportRoot.querySelectorAll<HTMLButtonElement>("[data-transport-tab]")];
+    const panels = [...transportRoot.querySelectorAll<HTMLElement>("[data-transport-panel]")];
+
+    const setActive = (id: string) => {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.transportTab === id;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.transportPanel !== id;
+      });
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => setActive(tab.dataset.transportTab ?? "stdio"));
+      tab.addEventListener("keydown", (event) => {
+        let next = -1;
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (i + 1) % tabs.length;
+        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (i - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        if (next < 0) return;
+        event.preventDefault();
+        tabs[next].focus();
+        setActive(tabs[next].dataset.transportTab ?? "stdio");
+      });
+    });
+  }
+</script>
+
+<style>
+  .agents {
+    overflow: hidden;
+    background: var(--iris);
+    color: #fff;
+  }
+
+  .agents::before {
+    position: absolute;
+    top: 52px;
+    right: -160px;
+    width: 520px;
+    height: 660px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 26px;
+    content: "";
+    pointer-events: none;
+    transform: rotate(8deg);
+  }
+
+  .agents::after {
+    position: absolute;
+    bottom: -240px;
+    left: -160px;
+    width: 520px;
+    height: 520px;
+    border-radius: 50%;
+    background: rgba(220, 255, 111, 0.12);
+    content: "";
+    pointer-events: none;
+  }
+
+  .agents .container {
+    position: relative;
+    z-index: 1;
+  }
+
+  .agents .section-title {
+    color: #fff;
+  }
+
+  .agents .section-desc {
+    color: #eee8ff;
+  }
+
+  .agents-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+    gap: 52px;
+    align-items: start;
+  }
+
+  .lifecycle-wrap > h3,
+  .transport-head h3,
+  .agents-strip h3 {
+    font-size: clamp(1.25rem, 2vw, 1.55rem);
+    line-height: 1.1;
+  }
+
+  .lifecycle-wrap > h3 {
+    margin-bottom: 28px;
+    color: #fff;
+  }
+
+  .lifecycle {
+    list-style: none;
+  }
+
+  .lifecycle li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 16px;
+    padding-bottom: 30px;
+  }
+
+  .lifecycle li:last-child {
+    padding-bottom: 0;
+  }
+
+  .lifecycle li:not(:last-child)::before {
+    position: absolute;
+    top: 31px;
+    bottom: 4px;
+    left: 15px;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.24);
+    content: "";
+  }
+
+  .life-step {
+    display: inline-flex;
+    width: 31px;
+    height: 31px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(220, 255, 111, 0.54);
+    border-radius: 50%;
+    background: rgba(26, 18, 37, 0.18);
+    color: var(--lime);
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+  }
+
+  .lifecycle h4 {
+    margin: 3px 0 7px;
+    color: #fff;
+    font-size: 1.14rem;
+    line-height: 1.1;
+  }
+
+  .lifecycle p {
+    max-width: 42ch;
+    color: #e6defa;
+    font-size: 0.89rem;
+    line-height: 1.56;
+  }
+
+  .transport {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 18px;
+    background: var(--dark);
+    box-shadow: 0 30px 80px rgba(26, 18, 37, 0.3);
+  }
+
+  .transport-head {
+    padding: 18px 18px 0;
+    border-bottom: 1px solid var(--dark-line);
+    background: var(--dark-2);
+  }
+
+  .transport-head h3 {
+    margin-bottom: 16px;
+    color: #fff;
+  }
+
+  .transport-tabs {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+  }
+
+  .transport-tab {
+    padding: 10px 14px 11px;
+    border-bottom: 2px solid transparent;
+    color: var(--dark-muted);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      border-color 0.18s ease,
+      color 0.18s ease,
+      background-color 0.18s ease;
+  }
+
+  .transport-tab:hover {
+    color: #fff;
+  }
+
+  .transport-tab[aria-selected="true"] {
+    border-bottom-color: var(--lime);
+    background: rgba(220, 255, 111, 0.06);
+    color: var(--lime);
+  }
+
+  .transport-panel {
+    padding: 20px;
+    animation: transport-in 0.3s var(--ease) both;
+  }
+
+  .transport-panel[hidden] {
+    display: none;
+  }
+
+  @keyframes transport-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .transport-desc {
+    max-width: 58ch;
+    margin-bottom: 16px;
+    color: var(--dark-muted);
+    font-size: 0.88rem;
+    line-height: 1.56;
+  }
+
+  .transport .code-shell {
+    border-color: var(--dark-line);
+    box-shadow: none;
+  }
+
+  .transport .code-shell pre {
+    font-size: 0.72rem;
+  }
+
+  .agents-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 48px;
+    margin-top: 72px;
+    padding-top: 42px;
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+  }
+
+  .agents-strip h3 {
+    margin-bottom: 20px;
+    color: #fff;
+  }
+
+  .security ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+    list-style: none;
+  }
+
+  .security li {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    color: #efe9fc;
+    font-size: 0.83rem;
+    line-height: 1.45;
+  }
+
+  .check-mark {
+    display: inline-flex;
+    width: 17px;
+    height: 17px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+    border-radius: 50%;
+    background: var(--lime);
+    color: var(--ink);
+  }
+
+  .check-mark svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .harness-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    list-style: none;
+  }
+
+  .harness-list li {
+    padding: 7px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.26);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.26);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 0.67rem;
+    line-height: 1.2;
+  }
+
+  .harness-list li:not(:last-child) {
+    border-right: 1px solid rgba(255, 255, 255, 0.26);
+  }
+
+  .harnesses p {
+    max-width: 62ch;
+    margin-top: 14px;
+    color: #e8e0fa;
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 920px) {
+    .agents-grid,
+    .agents-strip {
+      grid-template-columns: 1fr;
+      gap: 40px;
+    }
+
+    .agents-strip {
+      margin-top: 56px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .security ul {
+      grid-template-columns: 1fr;
+    }
+
+    .transport-panel {
+      padding: 15px;
+    }
+
+    .transport-head {
+      padding-inline: 14px;
+    }
+  }
+</style>

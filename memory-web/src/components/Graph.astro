@@ -1,0 +1,514 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const g = t.graph;
+const copySvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>`;
+
+const nodeOrder = ["simple", "alpha", "deep", "wikilinks", "relations", "ada"];
+const positions: Record<string, { x: number; y: number }> = {
+  simple: { x: 24, y: 46 },
+  alpha: { x: 54, y: 31 },
+  deep: { x: 14, y: 74 },
+  wikilinks: { x: 77, y: 18 },
+  relations: { x: 42, y: 76 },
+  ada: { x: 82, y: 66 },
+};
+
+const edges = [
+  { from: "simple", to: "alpha", d: "M24 46 Q39 32 54 31" },
+  { from: "alpha", to: "simple", d: "M54 31 Q38 40 24 46" },
+  { from: "deep", to: "simple", d: "M14 74 Q15 56 24 46" },
+  { from: "wikilinks", to: "alpha", d: "M77 18 Q67 20 54 31" },
+  { from: "wikilinks", to: "deep", d: "M77 18 Q42 30 14 74" },
+  { from: "wikilinks", to: "ada", d: "M77 18 Q88 38 82 66" },
+  { from: "relations", to: "alpha", d: "M42 76 Q45 52 54 31" },
+  { from: "relations", to: "ada", d: "M42 76 Q64 79 82 66" },
+  { from: "relations", to: "simple", d: "M42 76 Q28 68 24 46" },
+];
+---
+
+<section class="graph" id="graph">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title">{g.title}</h2>
+      <p class="section-desc">{g.desc}</p>
+    </div>
+
+    <div class="graph-layout" data-graph>
+      <div class="graph-canvas" role="group" aria-label={g.canvasLabel}>
+        <span class="graph-hint">{g.hint}</span>
+
+        <svg class="graph-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {
+            edges.map((edge) => (
+              <path
+                class="graph-edge"
+                d={edge.d}
+                data-from={edge.from}
+                data-to={edge.to}
+              />
+            ))
+          }
+        </svg>
+
+        {
+          nodeOrder.map((id, i) => {
+            const node = g.nodes[id];
+            const pos = positions[id];
+            return (
+              <button
+                type="button"
+                class={`graph-node${i === 0 ? " is-selected" : ""}`}
+                style={`--x:${pos.x}%;--y:${pos.y}%`}
+                data-graph-node={id}
+                aria-pressed={i === 0 ? "true" : "false"}
+                title={node.label}
+              >
+                <span class="node-dot" aria-hidden="true"></span>
+                <span class="node-label node-label--full">{node.label}</span>
+                <span class="node-label node-label--short">{node.label.split("/").pop()}</span>
+              </button>
+            );
+          })
+        }
+      </div>
+
+      <aside class="graph-detail" data-graph-detail aria-live="polite">
+        <div class="detail-head">
+          <span class="detail-path" data-detail-path>{g.nodes.simple.label}</span>
+          <h3 data-detail-title>{g.nodes.simple.title}</h3>
+          <p data-detail-summary>{g.nodes.simple.summary}</p>
+        </div>
+
+        <div class="detail-url">
+          <span>{g.permalinkLabel}</span>
+          <code data-detail-url>{g.nodes.simple.url}</code>
+        </div>
+
+        <div class="detail-links">
+          <div class="detail-link-group">
+            <h4>{g.outgoingTitle}</h4>
+            <ul data-detail-outgoing>
+              {g.nodes.simple.outgoing.map((item: string) => <li>{item}</li>)}
+            </ul>
+          </div>
+          <div class="detail-link-group">
+            <h4>{g.incomingTitle}</h4>
+            <ul data-detail-incoming>
+              {g.nodes.simple.incoming.map((item: string) => <li>{item}</li>)}
+            </ul>
+          </div>
+        </div>
+
+        <div class="detail-command">
+          <div class="detail-command-head">
+            <span>{g.commandLabel}</span>
+            <button
+              type="button"
+              class="copy-btn"
+              data-copy="graph-command"
+              data-copied={t.hero.copied}
+              aria-label={t.hero.copy}
+            >
+              <Fragment set:html={copySvg} />
+              <span class="copy-label">{t.hero.copy}</span>
+            </button>
+          </div>
+          <pre><code id="graph-command">{g.command}</code></pre>
+        </div>
+      </aside>
+
+      <script type="application/json" id="graph-data" set:html={JSON.stringify(g.nodes)}></script>
+    </div>
+
+    <p class="graph-caption">{g.caption}</p>
+  </div>
+</section>
+
+<script>
+  const graphRoot = document.querySelector<HTMLElement>("[data-graph]");
+  const dataEl = document.getElementById("graph-data");
+
+  if (graphRoot && dataEl) {
+    type NodeData = {
+      label: string;
+      title: string;
+      url: string;
+      summary: string;
+      outgoing: string[];
+      incoming: string[];
+    };
+    const nodes = JSON.parse(dataEl.textContent ?? "{}") as Record<string, NodeData>;
+    const buttons = [...graphRoot.querySelectorAll<HTMLButtonElement>("[data-graph-node]")];
+    const edges = [...graphRoot.querySelectorAll<SVGPathElement>(".graph-edge")];
+    const pathEl = graphRoot.querySelector<HTMLElement>("[data-detail-path]");
+    const titleEl = graphRoot.querySelector<HTMLElement>("[data-detail-title]");
+    const summaryEl = graphRoot.querySelector<HTMLElement>("[data-detail-summary]");
+    const urlEl = graphRoot.querySelector<HTMLElement>("[data-detail-url]");
+    const outgoingEl = graphRoot.querySelector<HTMLElement>("[data-detail-outgoing]");
+    const incomingEl = graphRoot.querySelector<HTMLElement>("[data-detail-incoming]");
+
+    const renderList = (el: HTMLElement | null, items: string[]) => {
+      if (!el) return;
+      el.replaceChildren();
+      if (!items.length) {
+        const li = document.createElement("li");
+        li.className = "is-empty";
+        li.textContent = "—";
+        el.append(li);
+        return;
+      }
+      items.forEach((item) => {
+        const li = document.createElement("li");
+        li.textContent = item;
+        el.append(li);
+      });
+    };
+
+    const selectNode = (id: string) => {
+      const node = nodes[id];
+      if (!node) return;
+
+      buttons.forEach((button) => {
+        const active = button.dataset.graphNode === id;
+        button.classList.toggle("is-selected", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+
+      edges.forEach((edge) => {
+        const isOut = edge.dataset.from === id;
+        const isIn = edge.dataset.to === id;
+        edge.classList.toggle("is-out", isOut);
+        edge.classList.toggle("is-in", isIn);
+        edge.classList.toggle("is-connected", isOut || isIn);
+      });
+
+      if (pathEl) pathEl.textContent = node.label;
+      if (titleEl) titleEl.textContent = node.title;
+      if (summaryEl) summaryEl.textContent = node.summary;
+      if (urlEl) urlEl.textContent = node.url;
+      renderList(outgoingEl, node.outgoing);
+      renderList(incomingEl, node.incoming);
+    };
+
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => selectNode(button.dataset.graphNode ?? "simple"));
+    });
+  }
+</script>
+
+<style>
+  .graph {
+    background: var(--paper);
+  }
+
+  .graph-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(300px, 0.72fr);
+    gap: 30px;
+    align-items: stretch;
+  }
+
+  .graph-canvas {
+    position: relative;
+    min-height: 540px;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    background-color: var(--white);
+    background-image: radial-gradient(rgba(24, 19, 33, 0.14) 1px, transparent 1px);
+    background-size: 22px 22px;
+    box-shadow: var(--shadow);
+  }
+
+  .graph-hint {
+    position: absolute;
+    top: 16px;
+    left: 18px;
+    z-index: 3;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.86);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.59rem;
+  }
+
+  .graph-edges {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .graph-edge {
+    fill: none;
+    opacity: 0.82;
+    stroke: rgba(24, 19, 33, 0.58);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+    transition:
+      opacity 0.2s ease,
+      stroke 0.2s ease,
+      stroke-width 0.2s ease;
+  }
+
+  .graph-edge.is-connected {
+    opacity: 1;
+    stroke-width: 1.8;
+  }
+
+  .graph-edge.is-out {
+    stroke: #789315;
+  }
+
+  .graph-edge.is-in {
+    stroke: var(--iris);
+  }
+
+  .graph-node {
+    position: absolute;
+    top: var(--y);
+    left: var(--x);
+    z-index: 2;
+    display: inline-flex;
+    max-width: 162px;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 9px 6px 7px;
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 5px 14px rgba(24, 19, 33, 0.08);
+    color: var(--ink);
+    cursor: pointer;
+    transform: translate(-50%, -50%);
+    transition:
+      border-color 0.18s ease,
+      background-color 0.18s ease,
+      box-shadow 0.18s ease,
+      transform 0.18s var(--ease);
+  }
+
+  .graph-node:hover {
+    border-color: var(--iris);
+    box-shadow: 0 8px 20px rgba(91, 53, 232, 0.15);
+    transform: translate(-50%, -50%) translateY(-2px);
+  }
+
+  .graph-node.is-selected {
+    border-color: var(--iris);
+    background: var(--iris);
+    box-shadow: 0 10px 24px rgba(91, 53, 232, 0.24);
+    color: #fff;
+  }
+
+  .node-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--lime-deep);
+    box-shadow: 0 0 0 3px rgba(182, 219, 60, 0.17);
+  }
+
+  .graph-node.is-selected .node-dot {
+    background: var(--lime);
+    box-shadow: 0 0 0 3px rgba(220, 255, 111, 0.2);
+  }
+
+  .node-label {
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .node-label--short {
+    display: none;
+  }
+
+  .graph-detail {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--paper-2);
+  }
+
+  .detail-path {
+    display: block;
+    margin-bottom: 10px;
+    color: var(--iris-deep);
+    font-family: var(--font-mono);
+    font-size: 0.63rem;
+    word-break: break-word;
+  }
+
+  .detail-head h3 {
+    font-size: clamp(1.6rem, 2.5vw, 2.15rem);
+    line-height: 1.04;
+  }
+
+  .detail-head p {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.55;
+  }
+
+  .detail-url {
+    display: grid;
+    gap: 5px;
+    margin-top: 20px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.5);
+  }
+
+  .detail-url span {
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+  }
+
+  .detail-url code {
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    line-height: 1.45;
+  }
+
+  .detail-links {
+    display: grid;
+    gap: 18px;
+    margin-top: 22px;
+  }
+
+  .detail-link-group h4 {
+    margin-bottom: 7px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+  }
+
+  .detail-link-group ul {
+    display: grid;
+    gap: 5px;
+    list-style: none;
+  }
+
+  .detail-link-group li {
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.46);
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+    font-size: 0.61rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .detail-link-group li.is-empty {
+    border-style: dashed;
+    color: var(--muted-2);
+    text-align: center;
+  }
+
+  .detail-command {
+    margin-top: auto;
+    padding-top: 24px;
+  }
+
+  .detail-command-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 8px 7px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    background: var(--dark-2);
+    color: var(--dark-muted);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+  }
+
+  .detail-command pre {
+    overflow-x: auto;
+    padding: 12px;
+    border-radius: 0 0 10px 10px;
+    background: var(--dark);
+    color: #e9e2f6;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .graph-caption {
+    margin-top: 18px;
+    color: var(--muted-2);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 980px) {
+    .graph-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .graph-detail {
+      min-height: 0;
+    }
+
+    .detail-command {
+      margin-top: 0;
+    }
+  }
+
+  @media (max-width: 620px) {
+    .graph-canvas {
+      min-height: 430px;
+    }
+
+    .graph-node {
+      max-width: 112px;
+      padding: 5px 7px 5px 6px;
+    }
+
+    .node-label {
+      font-size: 0.55rem;
+    }
+
+    .node-label--full {
+      display: none;
+    }
+
+    .node-label--short {
+      display: inline;
+    }
+
+    .graph-detail {
+      padding: 18px;
+    }
+  }
+</style>

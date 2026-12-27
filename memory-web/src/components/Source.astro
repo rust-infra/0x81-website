@@ -1,0 +1,399 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const s = t.source;
+---
+
+<section class="source" id="source">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title">{s.title}</h2>
+      <p class="section-desc">{s.desc}</p>
+    </div>
+
+    <div class="flow" aria-label={s.flowA11y}>
+      {
+        s.flow.map((node: any, i: number) => (
+          <article class={`flow-node flow-node--${node.id}`}>
+            <div class="node-top">
+              <span class="node-tag">{node.tag}</span>
+              <span class="node-index" aria-hidden="true">0{i + 1}</span>
+            </div>
+            <h3>{node.title}</h3>
+            <p>{node.desc}</p>
+
+            {node.id === "vault" && (
+              <div class="mini-doc" aria-hidden="true">
+                <div><span class="tok-comment">---</span></div>
+                <div><span class="doc-key">type</span>: decision</div>
+                <div><span class="doc-key">tags</span>: [sqlite, local]</div>
+                <div><span class="tok-comment">---</span></div>
+                <div class="doc-gap"></div>
+                <div>- [<span class="doc-obs">decision</span>] Markdown wins.</div>
+                <div>- depends_on [[<span class="doc-link">architecture/vault</span>]]</div>
+              </div>
+            )}
+
+            {node.id === "index" && (
+              <div class="mini-db" aria-hidden="true">
+                <div><span>entity</span><b>decisions/sqlite-index</b></div>
+                <div><span>observation</span><b>Markdown wins.</b></div>
+                <div><span>relation</span><b>depends_on</b></div>
+                <div><span>FTS5</span><b>search_index</b></div>
+                <div><span>vec0</span><b>384-d chunk</b></div>
+              </div>
+            )}
+
+            {node.id === "mcp" && (
+              <div class="mini-mcp" aria-hidden="true">
+                <div><span class="mcp-arrow">→</span> tools/call</div>
+                <div class="mcp-tool">search_notes</div>
+                <div><span class="mcp-arrow mcp-arrow--back">←</span> memory://...</div>
+              </div>
+            )}
+
+            <ul class="node-items">
+              {node.items.map((item: string) => <li>{item}</li>)}
+            </ul>
+          </article>
+        ))
+      }
+    </div>
+
+    <div class="contract">
+      <div class="contract-statement">
+        <p>{s.invariant}</p>
+        <a
+          class="contract-link"
+          href="https://github.com/rust-infra/auto-memory-rs/blob/main/docs/architecture-guide.md"
+          target="_blank"
+          rel="noopener"
+        >
+          architecture-guide.md <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+
+      <div class="ledger">
+        <h3 class="ledger-title">{s.ledgerTitle}</h3>
+        <dl>
+          {
+            s.ledger.map((row: any) => (
+              <div class="ledger-row">
+                <dt>{row.label}</dt>
+                <dd>{row.value}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .source {
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background: var(--paper-2);
+  }
+
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 34px;
+  }
+
+  .flow-node {
+    position: relative;
+    min-width: 0;
+    padding-top: 20px;
+    border-top: 2px solid var(--iris);
+  }
+
+  .flow-node--index {
+    border-top-color: var(--lime-deep);
+  }
+
+  .flow-node--mcp {
+    border-top-color: var(--ink);
+  }
+
+  .flow-node:not(:last-child)::after {
+    position: absolute;
+    top: -15px;
+    right: -25px;
+    color: var(--muted-2);
+    content: "→";
+    font-family: var(--font-mono);
+    font-size: 1rem;
+  }
+
+  .node-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 15px;
+  }
+
+  .node-tag {
+    color: var(--iris-deep);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    letter-spacing: 0.02em;
+  }
+
+  .flow-node--index .node-tag {
+    color: #667d16;
+  }
+
+  .flow-node--mcp .node-tag {
+    color: var(--ink-2);
+  }
+
+  .node-index {
+    color: var(--muted-2);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+  }
+
+  .flow-node h3 {
+    margin-bottom: 10px;
+    font-size: clamp(1.45rem, 2.2vw, 1.95rem);
+    line-height: 1.05;
+  }
+
+  .flow-node > p {
+    min-height: 4.9em;
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.58;
+  }
+
+  .mini-doc,
+  .mini-db,
+  .mini-mcp {
+    min-height: 166px;
+    margin-top: 20px;
+    border-radius: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    line-height: 1.6;
+  }
+
+  .mini-doc {
+    padding: 14px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    box-shadow: 0 8px 24px rgba(24, 19, 33, 0.06);
+    color: var(--ink-2);
+    overflow-x: auto;
+  }
+
+  .doc-key {
+    color: var(--iris-deep);
+  }
+
+  .doc-obs {
+    color: var(--iris-deep);
+  }
+
+  .doc-link {
+    color: #506411;
+    text-decoration: underline;
+    text-decoration-color: rgba(80, 100, 17, 0.35);
+    text-underline-offset: 2px;
+  }
+
+  .doc-gap {
+    height: 6px;
+  }
+
+  .mini-db {
+    display: grid;
+    align-content: start;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: var(--white);
+    box-shadow: 0 8px 24px rgba(24, 19, 33, 0.06);
+  }
+
+  .mini-db > div {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .mini-db > div:last-child {
+    border-bottom: 0;
+  }
+
+  .mini-db span {
+    color: var(--iris-deep);
+  }
+
+  .mini-db b {
+    overflow: hidden;
+    color: var(--ink-2);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mini-mcp {
+    display: grid;
+    align-content: center;
+    gap: 4px;
+    padding: 16px;
+    background: var(--dark);
+    box-shadow: 0 12px 30px rgba(26, 18, 37, 0.16);
+    color: var(--dark-muted);
+  }
+
+  .mcp-arrow {
+    color: var(--lime);
+  }
+
+  .mcp-arrow--back {
+    color: #82d9ff;
+  }
+
+  .mcp-tool {
+    padding: 5px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    color: #f2edfa;
+  }
+
+  .node-items {
+    display: grid;
+    gap: 0;
+    margin-top: 18px;
+    list-style: none;
+  }
+
+  .node-items li {
+    padding: 7px 0;
+    border-top: 1px solid var(--line);
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+  }
+
+  .contract {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 64px;
+    align-items: start;
+    margin-top: 92px;
+    padding-top: 48px;
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .contract-statement p {
+    max-width: 14ch;
+    font-family: var(--font-display);
+    font-size: clamp(2.05rem, 3.7vw, 3.25rem);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+  }
+
+  html[lang="zh-CN"] .contract-statement p {
+    max-width: 12ch;
+    letter-spacing: -0.025em;
+    line-height: 1.18;
+  }
+
+  .contract-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 22px;
+    color: var(--iris-deep);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+  }
+
+  .contract-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .ledger-title {
+    margin-bottom: 14px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+  }
+
+  .ledger dl {
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .ledger-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 0.34fr) minmax(0, 1fr);
+    gap: 24px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ledger-row dt {
+    color: var(--ink);
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+
+  .ledger-row dd {
+    color: var(--muted);
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 900px) {
+    .flow {
+      grid-template-columns: 1fr;
+      gap: 44px;
+    }
+
+    .flow-node:not(:last-child)::after {
+      top: auto;
+      right: auto;
+      bottom: -34px;
+      left: 0;
+      content: "↓";
+    }
+
+    .flow-node > p {
+      min-height: 0;
+    }
+
+    .mini-doc,
+    .mini-db,
+    .mini-mcp {
+      min-height: 0;
+    }
+
+    .contract {
+      grid-template-columns: 1fr;
+      gap: 42px;
+      margin-top: 72px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .ledger-row {
+      grid-template-columns: 1fr;
+      gap: 3px;
+    }
+  }
+</style>

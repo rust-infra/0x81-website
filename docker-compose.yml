@@ -24,6 +24,13 @@ services:
       - "4326:4326"
     restart: unless-stopped
 
+  memory-web:
+    # auto-memory-rs 产品站（memory.0x81.uk）。Astro 静态站 + Caddy，端口 4327。
+    build: ./memory-web
+    ports:
+      - "4327:4327"
+    restart: unless-stopped
+
   moyan-backend:
     # 服务器不编译：二进制由 CI（release workflow，打 tag 触发）编好并以 release
     # 资产发布，服务器用 scripts/fetch-rust.sh <tag> 拉到 ./bin/；这里只用
@@ -324,6 +331,8 @@ services:
       - PROXY_UPSTREAM_HOST_AGENT=micro-gateway
       # rust-micro 产品站：rust-micro.0x81.uk → micro-web:4326（Astro 静态站）
       - PROXY_UPSTREAM_HOST_MICRO=micro-web
+      # auto-memory-rs 产品站：memory.0x81.uk → memory-web:4327（Astro 静态站）
+      - PROXY_UPSTREAM_HOST_MEMORY=memory-web
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
@@ -337,6 +346,7 @@ services:
       - 0xindex
       - crab-web
       - micro-web
+      - memory-web
       - moyan-web
       - moyan-admin
       - rehearse-web

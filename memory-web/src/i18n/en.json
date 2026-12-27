@@ -1,0 +1,453 @@
+{
+  "site": {
+    "title": "auto-memory-rs — local-first memory for AI agents",
+    "description": "A Rust knowledge base for Obsidian Markdown: SQLite full-text, vector search and a knowledge graph exposed to AI agents over MCP."
+  },
+  "nav": {
+    "homeAria": "auto-memory-rs home",
+    "source": "Source",
+    "search": "Search",
+    "graph": "Graph",
+    "agents": "Agents",
+    "install": "Install",
+    "github": "GitHub",
+    "switchLang": "中文",
+    "switchLangAria": "Switch to Chinese",
+    "menu": "Open menu"
+  },
+  "hero": {
+    "title1": "Your notes stay Markdown.",
+    "title2": "Your agents get memory.",
+    "subtitle": "auto-memory-rs keeps an Obsidian vault as the only source of truth, derives a local SQLite index for full-text, vector and graph recall, and exposes it to AI agents over MCP.",
+    "installLabel": "inside the repository",
+    "installCmd": "./scripts/install.sh --with-embeddings",
+    "copy": "Copy",
+    "copied": "Copied",
+    "install": "Install",
+    "docs": "Read the docs",
+    "meta": ["Rust", "AGPL-3.0", "26 MCP tools", "Text / Vector / Hybrid"],
+    "lens": {
+      "url": "memory://studio/decisions/sqlite-index",
+      "a11yTabs": "Memory lens views",
+      "tabs": {
+        "source": "Markdown",
+        "index": "SQLite index",
+        "recall": "MCP recall"
+      },
+      "sourceFile": "decisions/sqlite-index.md",
+      "sourceMeta": "source of truth",
+      "sourceNote": "Obsidian opens the file. Nothing else owns it.",
+      "indexFile": "memory.db",
+      "indexMeta": "derived, disposable",
+      "indexNote": "Rows live outside the vault. Delete the database and rebuild.",
+      "recallFile": "tools/call · search_notes",
+      "recallMeta": "stdio · HTTP · SSE",
+      "recallNote": "An agent asks over MCP; the answer carries a permalink back to the note."
+    }
+  },
+  "source": {
+    "title": "Markdown is the source. Everything else is a projection.",
+    "desc": "Your vault is ordinary Markdown: frontmatter, headings, [category] observations and [[wikilinks]]. auto-memory-rs parses it into entities, observations and relations, then writes a SQLite index outside the vault.",
+    "flowA11y": "From the vault through the index to agents",
+    "flow": [
+      {
+        "id": "vault",
+        "title": "Obsidian vault",
+        "tag": "source of truth",
+        "desc": "Edit notes in Obsidian, your editor, or through MCP write tools. Files remain plain Markdown.",
+        "items": ["frontmatter", "[category] observations", "[[wikilinks]]", "relation [[target]]"]
+      },
+      {
+        "id": "index",
+        "title": "memory.db",
+        "tag": "derived index",
+        "desc": "One local SQLite file outside the vault holds the graph, full-text rows and optional vector chunks.",
+        "items": ["entities", "observations", "relations", "FTS5 + sqlite-vec"]
+      },
+      {
+        "id": "mcp",
+        "title": "MCP + CLI",
+        "tag": "interface",
+        "desc": "Agents read, search, write and walk context through one stable surface. Humans keep the CLI.",
+        "items": ["stdio", "Streamable HTTP", "SSE", "26 tools"]
+      }
+    ],
+    "ledgerTitle": "The contract",
+    "ledger": [
+      {
+        "label": "Source of truth",
+        "value": "Ordinary Markdown files in your vault."
+      },
+      {
+        "label": "Derived state",
+        "value": "One SQLite file kept outside the vault."
+      },
+      {
+        "label": "Write path",
+        "value": "Edit a note or call a write tool; the index updates immediately."
+      },
+      {
+        "label": "Recovery",
+        "value": "Delete memory.db and rebuild the same projection from Markdown."
+      },
+      {
+        "label": "Freshness",
+        "value": "Incremental reindex, a live watcher, and write-through MCP tools."
+      },
+      {
+        "label": "Lock-in",
+        "value": "No web UI and no cloud sync required. Obsidian remains the management interface."
+      }
+    ],
+    "invariant": "Delete memory.db. Rebuild it. Your memory is still there."
+  },
+  "search": {
+    "title": "Three ways to find what you meant.",
+    "desc": "Keyword search finds the line. Semantic search finds the idea. Hybrid search keeps both strengths. Add the optional cross-encoder reranker when precision matters.",
+    "queryLabel": "Fixture query",
+    "query": "rust",
+    "a11yTabs": "Search modes",
+    "tabs": [
+      {
+        "id": "keyword",
+        "label": "Keyword",
+        "tech": "FTS5 + BM25"
+      },
+      {
+        "id": "semantic",
+        "label": "Semantic",
+        "tech": "sqlite-vec · 384d"
+      },
+      {
+        "id": "hybrid",
+        "label": "Hybrid",
+        "tech": "max + 0.3 × min"
+      }
+    ],
+    "panels": {
+      "keyword": {
+        "cmd": "auto-memory search rust",
+        "scoreLabel": "BM25 score",
+        "explain": "SQLite FTS5 ranks exact terms with BM25. Scores are negative and better as they get more negative.",
+        "rows": [
+          { "score": "-2.269937", "title": "Frontmatter Demo", "kind": "entity" },
+          { "score": "-1.788002", "title": "simple", "kind": "entity" },
+          { "score": "-1.651127", "title": "Alpha Project", "kind": "entity" }
+        ]
+      },
+      "semantic": {
+        "cmd": "auto-memory search rust --vector",
+        "scoreLabel": "Cosine similarity",
+        "explain": "Chunks are embedded with bge-small-en-v1.5 at 384 dimensions; each row takes its best chunk score.",
+        "rows": [
+          { "score": "0.689145", "title": "simple", "kind": "entity" },
+          { "score": "0.680406", "title": "Frontmatter Demo", "kind": "entity" },
+          { "score": "0.676754", "title": "Alpha Project", "kind": "entity" }
+        ]
+      },
+      "hybrid": {
+        "cmd": "auto-memory search rust --hybrid",
+        "scoreLabel": "Fused score",
+        "explain": "The best channel leads, and a 0.3 bonus rewards agreement: max(fts, vector) + 0.3 × min(fts, vector).",
+        "rows": [
+          { "score": "1.204122", "title": "Frontmatter Demo", "kind": "entity" },
+          { "score": "0.994432", "title": "simple", "kind": "entity" },
+          { "score": "0.930415", "title": "Alpha Project", "kind": "entity" }
+        ]
+      }
+    },
+    "railTitle": "Filters and controls",
+    "filters": ["title", "permalink", "tag", "type", "category", "status", "date", "metadata", "pagination"],
+    "rerankerTitle": "Precision when you need it",
+    "rerankerDesc": "Add --reranker to rescore the candidate pool with a cross-encoder. It stays off by default so first-run latency and model download remain opt-in.",
+    "caption": "Fixture vault values from docs/search-pipeline-tutorial.md. Scores keep their native scales."
+  },
+  "graph": {
+    "title": "Your links already form a memory graph.",
+    "desc": "Every Markdown file is an entity. [fact] lines become observations. [[wikilinks]] and relation [[target]] lines become directed edges. memory:// URLs resolve notes and walk context without guessing.",
+    "canvasLabel": "Interactive knowledge graph",
+    "hint": "Select a node to inspect its links.",
+    "outgoingTitle": "Outgoing",
+    "incomingTitle": "Incoming",
+    "permalinkLabel": "Permalink",
+    "commandLabel": "Walk the graph",
+    "command": "auto-memory context memory://fixture/notes/simple --depth 2",
+    "caption": "Fixture vault from docs/knowledge-graph.md. Lines connect notes; select a node to inspect direction.",
+    "nodes": {
+      "simple": {
+        "label": "notes/simple",
+        "title": "Simple Note",
+        "url": "memory://fixture/notes/simple",
+        "summary": "A plain note without frontmatter. It links to projects/alpha and mentions rust.",
+        "outgoing": ["links_to → projects/alpha"],
+        "incoming": ["projects/alpha → links_to", "notes/deep-note → links_to"]
+      },
+      "alpha": {
+        "label": "projects/alpha",
+        "title": "Alpha Project",
+        "url": "memory://fixture/projects/alpha",
+        "summary": "The main fixture project. It links back to notes/simple, forming a cycle.",
+        "outgoing": ["links_to → notes/simple"],
+        "incoming": ["notes/simple → links_to", "notes/deep-note → links_to", "notes/wikilinks → links_to", "notes/relations → depends_on"]
+      },
+      "deep": {
+        "label": "notes/deep-note",
+        "title": "Deep Note",
+        "url": "memory://fixture/notes/deep-note",
+        "summary": "A nested note that points back to notes/simple.",
+        "outgoing": ["links_to → notes/simple"],
+        "incoming": ["notes/wikilinks → links_to"]
+      },
+      "wikilinks": {
+        "label": "notes/wikilinks",
+        "title": "Wikilinks Demo",
+        "url": "memory://fixture/notes/wikilinks",
+        "summary": "One note with four outgoing links: alpha, deep-note, beta and Ada Lovelace.",
+        "outgoing": ["links_to → projects/alpha", "links_to → notes/deep-note", "links_to → projects/beta", "links_to → people/ada-lovelace"],
+        "incoming": []
+      },
+      "relations": {
+        "label": "notes/relations",
+        "title": "Relations Demo",
+        "url": "memory://fixture/notes/relations",
+        "summary": "Typed relations show how a note depends on and relates to other entities.",
+        "outgoing": ["depends_on → projects/alpha", "implemented by → people/ada-lovelace", "relates_to → notes/simple"],
+        "incoming": []
+      },
+      "ada": {
+        "label": "people/ada-lovelace",
+        "title": "Ada Lovelace",
+        "url": "memory://fixture/people/ada-lovelace",
+        "summary": "A person note connected to the project and relation fixtures.",
+        "outgoing": [],
+        "incoming": ["notes/wikilinks → links_to", "notes/relations → implemented by"]
+      }
+    }
+  },
+  "agents": {
+    "title": "One memory server. Every agent you use.",
+    "desc": "Run auto-memory mcp over stdio, Streamable HTTP or legacy SSE. Agents can search, read, edit, move notes, validate schemas and build context through 26 MCP tools.",
+    "lifecycleTitle": "A session that remembers",
+    "lifecycle": [
+      {
+        "step": "01",
+        "title": "Session start",
+        "desc": "A hook injects a compact brief from the knowledge graph before the first turn."
+      },
+      {
+        "step": "02",
+        "title": "Work",
+        "desc": "The agent recalls with search_notes and build_context, then writes decisions back to Markdown."
+      },
+      {
+        "step": "03",
+        "title": "Compact",
+        "desc": "An extractive checkpoint or authored handoff lands in the vault."
+      },
+      {
+        "step": "04",
+        "title": "Resume",
+        "desc": "The next session starts from the same memory, with a memory:// path back to the source."
+      }
+    ],
+    "transportsTitle": "Choose a transport",
+    "a11yTransports": "MCP transports",
+    "transports": [
+      {
+        "id": "stdio",
+        "label": "stdio",
+        "desc": "The default for local MCP clients. JSON-RPC 2.0 over stdin and stdout, diagnostics on stderr.",
+        "cmd": "auto-memory mcp --vault ~/vault \\\n  --index ~/.local/share/auto-memory/memory.db \\\n  --project oracle"
+      },
+      {
+        "id": "http",
+        "label": "Streamable HTTP",
+        "desc": "Serve one endpoint for remote clients, reverse proxies or shared containers.",
+        "cmd": "auto-memory mcp --http --host 127.0.0.1 --port 8765 \\\n  --path /mcp --project oracle"
+      },
+      {
+        "id": "container",
+        "label": "Container",
+        "desc": "The image bundles ONNX Runtime and the embedding model, so semantic search needs nothing installed.",
+        "cmd": "docker run --rm -p 8765:8765 \\\n  -v ~/vault:/vault -v auto-memory-index:/index \\\n  ghcr.io/rust-infra/auto-memory-rs:latest"
+      }
+    ],
+    "securityTitle": "Built for exposure when you need it",
+    "security": [
+      "--read-only hides and refuses six mutating tools",
+      "--auth-token-file requires a bearer token on HTTP transports",
+      "--tls-cert / --tls-key serve HTTPS directly with rustls",
+      "--allow-host / --allow-origin support reverse proxies"
+    ],
+    "harnessTitle": "Plugins and hooks for",
+    "harnesses": ["Codex", "Claude Code", "Tact", "DeepSeek Harness", "Antigravity", "Pi", "omp"],
+    "harnessNote": "One package per host; each keeps its own mapping file, session note type and hook contract."
+  },
+  "local": {
+    "title": "Local-first is an architecture, not a setting.",
+    "desc": "No hosted database, no sync service, no hidden state. The vault is portable Markdown, the index is disposable SQLite, and the binary runs on your machine or in your own container.",
+    "invariant": "Markdown is the only durable state. memory.db is a projection.",
+    "layersTitle": "One crate, four layers",
+    "layers": [
+      {
+        "name": "adapters",
+        "desc": "CLI · MCP transports · harness hooks"
+      },
+      {
+        "name": "application",
+        "desc": "notes · search · context · schema · activity"
+      },
+      {
+        "name": "domain",
+        "desc": "markdown · graph · schema · permalinks — no IO"
+      },
+      {
+        "name": "infra",
+        "desc": "SQLite + FTS5 + sqlite-vec · indexing · optional ONNX runtime"
+      }
+    ],
+    "factsTitle": "What ships in the binary",
+    "facts": [
+      {
+        "label": "Search",
+        "value": "FTS5 keyword, 384-d vector, hybrid fusion, optional cross-encoder rerank."
+      },
+      {
+        "label": "Content",
+        "value": "Markdown, PDF import, OKF v0.2 export and Wiki navigation pages."
+      },
+      {
+        "label": "Schemas",
+        "value": "Picoschema validate, infer and diff with structured drift reports."
+      },
+      {
+        "label": "Recovery",
+        "value": "Incremental reindex, live watcher and deterministic rebuild from the vault."
+      },
+      {
+        "label": "Deployment",
+        "value": "Prebuilt Linux, macOS and Windows binaries; container bundles ONNX Runtime and the model."
+      },
+      {
+        "label": "License",
+        "value": "AGPL-3.0-or-later. Notes remain yours in plain Markdown."
+      }
+    ]
+  },
+  "install": {
+    "title": "Start with one vault.",
+    "desc": "Install the binary, point it at a folder of Markdown, and connect your agent. Text search, graph context and MCP work without the embedding runtime; add embeddings when you want semantic recall.",
+    "steps": [
+      {
+        "num": "01",
+        "label": "Install the binary",
+        "title": "Build or install from a release",
+        "desc": "The installer selects the asset for this platform, verifies its SHA-256 and places auto-memory in ~/.local/bin.",
+        "cmd": "git clone https://github.com/rust-infra/auto-memory-rs.git\ncd auto-memory-rs\n./scripts/install.sh",
+        "note": "Add --with-embeddings to install ONNX Runtime, the model cache and the vector index."
+      },
+      {
+        "num": "02",
+        "label": "Register a vault",
+        "title": "Point at the Markdown you already have",
+        "desc": "A project is a registered vault. The index lives outside it, so Obsidian never sees generated files.",
+        "cmd": "auto-memory project add oracle ~/vault \\\n  --index ~/.local/share/auto-memory/memory.db\nauto-memory doctor",
+        "note": "project add registers and indexes. reindex is incremental; watch keeps it current while Obsidian is open."
+      },
+      {
+        "num": "03",
+        "label": "Connect an agent",
+        "title": "Serve MCP over stdio or HTTP",
+        "desc": "Start the server locally or point your MCP client at the command.",
+        "cmd": "auto-memory mcp --project oracle",
+        "note": "Use --http for Streamable HTTP, or run the container image on port 8765."
+      }
+    ],
+    "configTitle": "Example MCP client config",
+    "config": "{\n  \"mcpServers\": {\n    \"auto-memory\": {\n      \"command\": \"auto-memory\",\n      \"args\": [\"mcp\", \"--project\", \"oracle\"]\n    }\n  }\n}",
+    "resourcesTitle": "Keep reading",
+    "resources": [
+      {
+        "label": "GitHub",
+        "desc": "Source, releases and issues",
+        "href": "https://github.com/rust-infra/auto-memory-rs"
+      },
+      {
+        "label": "Usage guide",
+        "desc": "Install, vaults, MCP clients and recovery",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/usage.md"
+      },
+      {
+        "label": "Architecture",
+        "desc": "Layers, storage, indexing and retrieval",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/architecture-guide.md"
+      },
+      {
+        "label": "MCP contract",
+        "desc": "Tool inventory and behavior",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/specs/mcp-spec.md"
+      },
+      {
+        "label": "Hooks",
+        "desc": "Harness lifecycle integration",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/hooks.md"
+      },
+      {
+        "label": "License",
+        "desc": "AGPL-3.0-or-later",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/LICENSE"
+      }
+    ],
+    "finalTitle": "Your vault is already the database.",
+    "finalDesc": "Keep writing in Obsidian. Let the index do the remembering.",
+    "finalGithub": "View on GitHub",
+    "finalDocs": "Read the docs"
+  },
+  "footer": {
+    "tagline": "Local-first memory for AI agents.",
+    "parent": "ai.0x81",
+    "columns": [
+      {
+        "title": "Product",
+        "links": [
+          { "label": "How it works", "href": "#source" },
+          { "label": "Search", "href": "#search" },
+          { "label": "Graph", "href": "#graph" },
+          { "label": "Agents", "href": "#agents" }
+        ]
+      },
+      {
+        "title": "Docs",
+        "links": [
+          {
+            "label": "GitHub",
+            "href": "https://github.com/rust-infra/auto-memory-rs"
+          },
+          {
+            "label": "Usage guide",
+            "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/usage.md"
+          },
+          {
+            "label": "Architecture",
+            "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/architecture-guide.md"
+          },
+          {
+            "label": "MCP contract",
+            "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/specs/mcp-spec.md"
+          }
+        ]
+      },
+      {
+        "title": "More",
+        "links": [
+          { "label": "tact", "href": "https://tact.0x81.uk" },
+          { "label": "CrabBridge", "href": "https://crab.0x81.uk" },
+          { "label": "rust-micro", "href": "https://rust-micro.0x81.uk" },
+          { "label": "ai.0x81", "href": "https://0x81.uk" }
+        ]
+      }
+    ],
+    "copyright": "auto-memory-rs · AGPL-3.0-or-later",
+    "built": "Built with Rust / SQLite / MCP"
+  }
+}

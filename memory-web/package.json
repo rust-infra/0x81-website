@@ -1,0 +1,15 @@
+{
+  "name": "memory-web",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "astro dev --port 4327",
+    "build": "astro build",
+    "preview": "astro preview --port 4327",
+    "start": "bun run server.ts"
+  },
+  "dependencies": {
+    "astro": "^5.7.0"
+  }
+}

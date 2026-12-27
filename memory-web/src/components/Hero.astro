@@ -1,0 +1,296 @@
+---
+import MemoryLens from "./MemoryLens.astro";
+
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+---
+
+<section class="hero" id="top">
+  <div class="hero-field" aria-hidden="true">
+    <span class="field-card field-card--one"></span>
+    <span class="field-card field-card--two"></span>
+  </div>
+
+  <div class="container hero-layout">
+    <div class="hero-copy">
+      <h1>
+        <span>{t.hero.title1}</span>
+        <span class="title-tab">{t.hero.title2}</span>
+      </h1>
+
+      <p class="hero-sub">{t.hero.subtitle}</p>
+
+      <div class="hero-cmd">
+        <div class="hero-cmd-head">
+          <span class="cmd-label">{t.hero.installLabel}</span>
+          <button
+            type="button"
+            class="copy-btn"
+            data-copy="hero-install-cmd"
+            data-copied={t.hero.copied}
+            aria-label={t.hero.copy}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="8" y="8" width="11" height="11" rx="2"></rect>
+              <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
+            </svg>
+            <span class="copy-label">{t.hero.copy}</span>
+          </button>
+        </div>
+        <div class="hero-cmd-row">
+          <span class="cmd-prompt" aria-hidden="true">$</span>
+          <code id="hero-install-cmd">{t.hero.installCmd}</code>
+        </div>
+      </div>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">
+          {t.hero.install}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 5v14M6 13l6 6 6-6"></path>
+          </svg>
+        </a>
+        <a
+          class="btn btn-outline"
+          href="https://github.com/rust-infra/auto-memory-rs/blob/main/docs/usage.md"
+          target="_blank"
+          rel="noopener"
+        >
+          {t.hero.docs}
+        </a>
+      </div>
+
+      <ul class="hero-meta">
+        {t.hero.meta.map((item: string) => <li>{item}</li>)}
+      </ul>
+    </div>
+
+    <div class="hero-stage">
+      <MemoryLens {t} />
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero {
+    padding: 58px 0 104px;
+    overflow: hidden;
+  }
+
+  .hero-field {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .field-card {
+    position: absolute;
+    border: 1px solid rgba(91, 53, 232, 0.15);
+    border-radius: 22px;
+    transform: rotate(-7deg);
+  }
+
+  .field-card--one {
+    top: 42px;
+    right: -140px;
+    width: 480px;
+    height: 580px;
+    background: rgba(91, 53, 232, 0.035);
+  }
+
+  .field-card--two {
+    bottom: -220px;
+    left: -180px;
+    width: 420px;
+    height: 420px;
+    border-color: rgba(24, 19, 33, 0.08);
+    background: rgba(220, 255, 111, 0.11);
+    transform: rotate(11deg);
+  }
+
+  .hero-layout {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 54px;
+    align-items: center;
+  }
+
+  .hero-copy {
+    min-width: 0;
+  }
+
+  h1 {
+    margin-bottom: 26px;
+    font-size: clamp(3.05rem, 5.4vw, 5rem);
+    line-height: 0.96;
+    letter-spacing: -0.04em;
+  }
+
+  h1 > span {
+    display: block;
+  }
+
+  .title-tab {
+    width: fit-content;
+    max-width: 100%;
+    margin-top: 9px;
+    padding: 0.04em 0.14em 0.11em;
+    border-radius: 10px 10px 10px 2px;
+    background: var(--lime);
+    color: var(--ink);
+    font-size: 0.86em;
+    line-height: 1.02;
+  }
+
+  html[lang="zh-CN"] h1 {
+    font-size: clamp(2.7rem, 4.5vw, 4.15rem);
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+  }
+
+  html[lang="zh-CN"] .title-tab {
+    font-size: 0.9em;
+    line-height: 1.14;
+  }
+
+  .hero-sub {
+    max-width: 52ch;
+    margin-bottom: 28px;
+    color: var(--ink-2);
+    font-size: 1.05rem;
+    line-height: 1.66;
+  }
+
+  .hero-cmd {
+    max-width: 540px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 12px;
+    background: var(--dark);
+    box-shadow: 0 18px 48px rgba(26, 18, 37, 0.18);
+    color: var(--dark-text);
+  }
+
+  .hero-cmd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px 8px 14px;
+    border-bottom: 1px solid var(--dark-line);
+    background: var(--dark-2);
+  }
+
+  .cmd-label {
+    overflow: hidden;
+    color: var(--dark-muted);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.02em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hero-cmd-row {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    padding: 13px 14px;
+    overflow-x: auto;
+  }
+
+  .cmd-prompt {
+    flex: none;
+    color: var(--lime);
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+  }
+
+  .hero-cmd code {
+    color: #f2edfa;
+    font-family: var(--font-mono);
+    font-size: 0.77rem;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    margin-top: 28px;
+    list-style: none;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    line-height: 1.4;
+  }
+
+  .hero-meta li {
+    padding: 0 12px;
+    border-left: 1px solid var(--line-strong);
+  }
+
+  .hero-meta li:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .hero-stage {
+    min-width: 0;
+  }
+
+  @media (max-width: 1020px) {
+    .hero {
+      padding-top: 44px;
+    }
+
+    .hero-layout {
+      grid-template-columns: 1fr;
+      gap: 48px;
+    }
+
+    .hero-copy {
+      max-width: 720px;
+    }
+
+    h1 {
+      font-size: clamp(3rem, 9vw, 4.8rem);
+    }
+  }
+
+  @media (max-width: 520px) {
+    .hero {
+      padding: 36px 0 78px;
+    }
+
+    h1 {
+      font-size: clamp(2.55rem, 13vw, 3.55rem);
+    }
+
+    .hero-sub {
+      font-size: 1rem;
+    }
+
+    .hero-actions .btn {
+      flex: 1 1 auto;
+    }
+
+    .hero-meta li {
+      padding: 5px 10px 5px 0;
+      border-left: 0;
+    }
+  }
+</style>

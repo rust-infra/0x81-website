@@ -1,0 +1,453 @@
+{
+  "site": {
+    "title": "auto-memory-rs — 本地优先的 AI Agent 记忆库",
+    "description": "把 Obsidian Markdown 变成可检索、可遍历的知识库，通过 MCP 提供给 AI Agent。"
+  },
+  "nav": {
+    "homeAria": "auto-memory-rs 首页",
+    "source": "真源",
+    "search": "检索",
+    "graph": "图谱",
+    "agents": "Agent",
+    "install": "安装",
+    "github": "GitHub",
+    "switchLang": "EN",
+    "switchLangAria": "切换到英文",
+    "menu": "打开菜单"
+  },
+  "hero": {
+    "title1": "笔记还是 Markdown。",
+    "title2": "Agent 拥有记忆。",
+    "subtitle": "auto-memory-rs 以 Obsidian vault 为唯一真源，在本地派生 SQLite 全文、向量与关系索引，再通过 MCP 交给 AI Agent。",
+    "installLabel": "在仓库目录中执行",
+    "installCmd": "./scripts/install.sh --with-embeddings",
+    "copy": "复制",
+    "copied": "已复制",
+    "install": "开始安装",
+    "docs": "阅读文档",
+    "meta": ["Rust", "AGPL-3.0", "26 个 MCP 工具", "全文 / 向量 / 混合"],
+    "lens": {
+      "url": "memory://studio/decisions/sqlite-index",
+      "a11yTabs": "记忆透镜视图",
+      "tabs": {
+        "source": "Markdown",
+        "index": "SQLite 索引",
+        "recall": "MCP 召回"
+      },
+      "sourceFile": "decisions/sqlite-index.md",
+      "sourceMeta": "唯一真源",
+      "sourceNote": "Obsidian 打开这个文件，没有别的系统拥有它。",
+      "indexFile": "memory.db",
+      "indexMeta": "派生，可丢弃",
+      "indexNote": "索引行放在 vault 之外。删掉数据库，再重建即可。",
+      "recallFile": "tools/call · search_notes",
+      "recallMeta": "stdio · HTTP · SSE",
+      "recallNote": "Agent 通过 MCP 提问，答案会带回一个指向原笔记的 permalink。"
+    }
+  },
+  "source": {
+    "title": "Markdown 是唯一真源，其余都是投影。",
+    "desc": "你的 vault 就是普通 Markdown：frontmatter、标题、[category] 观察和 [[wikilinks]]。auto-memory-rs 把它解析成实体、观察和关系，再在 vault 之外写入 SQLite 索引。",
+    "flowA11y": "从 vault 经索引流向 Agent",
+    "flow": [
+      {
+        "id": "vault",
+        "title": "Obsidian vault",
+        "tag": "唯一真源",
+        "desc": "在 Obsidian、编辑器或 MCP 写工具里改笔记。文件始终是普通 Markdown。",
+        "items": ["frontmatter", "[category] 观察", "[[wikilinks]]", "relation [[target]]"]
+      },
+      {
+        "id": "index",
+        "title": "memory.db",
+        "tag": "派生索引",
+        "desc": "vault 之外的单个本地 SQLite 文件，保存关系图、全文行和可选的向量分块。",
+        "items": ["实体", "观察", "关系", "FTS5 + sqlite-vec"]
+      },
+      {
+        "id": "mcp",
+        "title": "MCP + CLI",
+        "tag": "统一接口",
+        "desc": "Agent 通过一套稳定接口读取、检索、写入和遍历上下文；人继续使用 CLI。",
+        "items": ["stdio", "Streamable HTTP", "SSE", "26 个工具"]
+      }
+    ],
+    "ledgerTitle": "必须守住的契约",
+    "ledger": [
+      {
+        "label": "唯一真源",
+        "value": "vault 中的普通 Markdown 文件。"
+      },
+      {
+        "label": "派生状态",
+        "value": "放在 vault 之外的单个 SQLite 文件。"
+      },
+      {
+        "label": "写入路径",
+        "value": "改文件或调用写工具，索引立即更新。"
+      },
+      {
+        "label": "恢复",
+        "value": "删掉 memory.db，再从 Markdown 重建同一份投影。"
+      },
+      {
+        "label": "同步",
+        "value": "增量 reindex、实时 watch，以及写穿式 MCP 工具。"
+      },
+      {
+        "label": "锁定",
+        "value": "不需要 Web UI，也不依赖云同步；Obsidian 仍是管理界面。"
+      }
+    ],
+    "invariant": "删掉 memory.db，再重建。记忆仍然在那里。"
+  },
+  "search": {
+    "title": "三种方式，找回你真正想找的内容。",
+    "desc": "关键词找字面，语义找意思，混合检索保留两者长处。需要更高精度时，再打开可选的交叉编码器重排。",
+    "queryLabel": "Fixture 查询",
+    "query": "rust",
+    "a11yTabs": "检索模式",
+    "tabs": [
+      {
+        "id": "keyword",
+        "label": "关键词",
+        "tech": "FTS5 + BM25"
+      },
+      {
+        "id": "semantic",
+        "label": "语义",
+        "tech": "sqlite-vec · 384 维"
+      },
+      {
+        "id": "hybrid",
+        "label": "混合",
+        "tech": "max + 0.3 × min"
+      }
+    ],
+    "panels": {
+      "keyword": {
+        "cmd": "auto-memory search rust",
+        "scoreLabel": "BM25 分数",
+        "explain": "SQLite FTS5 用 BM25 给精确词排序。分数为负数，越负表示越相关。",
+        "rows": [
+          { "score": "-2.269937", "title": "Frontmatter Demo", "kind": "entity" },
+          { "score": "-1.788002", "title": "simple", "kind": "entity" },
+          { "score": "-1.651127", "title": "Alpha Project", "kind": "entity" }
+        ]
+      },
+      "semantic": {
+        "cmd": "auto-memory search rust --vector",
+        "scoreLabel": "余弦相似度",
+        "explain": "分块用 bge-small-en-v1.5 生成 384 维向量；每一行取最佳分块的分数。",
+        "rows": [
+          { "score": "0.689145", "title": "simple", "kind": "entity" },
+          { "score": "0.680406", "title": "Frontmatter Demo", "kind": "entity" },
+          { "score": "0.676754", "title": "Alpha Project", "kind": "entity" }
+        ]
+      },
+      "hybrid": {
+        "cmd": "auto-memory search rust --hybrid",
+        "scoreLabel": "融合分数",
+        "explain": "强通道主导，两个通道都命中时再加 0.3 的奖励：max(fts, vector) + 0.3 × min(fts, vector)。",
+        "rows": [
+          { "score": "1.204122", "title": "Frontmatter Demo", "kind": "entity" },
+          { "score": "0.994432", "title": "simple", "kind": "entity" },
+          { "score": "0.930415", "title": "Alpha Project", "kind": "entity" }
+        ]
+      }
+    },
+    "railTitle": "过滤与分页",
+    "filters": ["标题", "permalink", "标签", "类型", "类别", "状态", "日期", "元数据", "分页"],
+    "rerankerTitle": "需要时再精排",
+    "rerankerDesc": "加 --reranker 用交叉编码器重排候选池。它默认关闭，模型下载和首次延迟都由你决定。",
+    "caption": "数据来自 docs/search-pipeline-tutorial.md 的 fixture vault；不同通道保留各自原生分制。"
+  },
+  "graph": {
+    "title": "你写下的链接，已经是一张记忆图谱。",
+    "desc": "每个 Markdown 文件是一个实体，[fact] 行成为观察，[[wikilinks]] 和 relation [[target]] 行成为有向边。memory:// URL 可以解析笔记并遍历上下文，不靠猜测。",
+    "canvasLabel": "交互式知识图谱",
+    "hint": "选择一个节点查看它的连接。",
+    "outgoingTitle": "出边",
+    "incomingTitle": "入边",
+    "permalinkLabel": "Permalink",
+    "commandLabel": "遍历图谱",
+    "command": "auto-memory context memory://fixture/notes/simple --depth 2",
+    "caption": "来自 docs/knowledge-graph.md 的 fixture vault。连线表示链接；选择节点查看方向。",
+    "nodes": {
+      "simple": {
+        "label": "notes/simple",
+        "title": "Simple Note",
+        "url": "memory://fixture/notes/simple",
+        "summary": "一篇没有 frontmatter 的普通笔记，链接到 projects/alpha，并提到了 rust。",
+        "outgoing": ["links_to → projects/alpha"],
+        "incoming": ["projects/alpha → links_to", "notes/deep-note → links_to"]
+      },
+      "alpha": {
+        "label": "projects/alpha",
+        "title": "Alpha Project",
+        "url": "memory://fixture/projects/alpha",
+        "summary": "fixture 的主项目笔记，反向链接回 notes/simple，形成一个环。",
+        "outgoing": ["links_to → notes/simple"],
+        "incoming": ["notes/simple → links_to", "notes/deep-note → links_to", "notes/wikilinks → links_to", "notes/relations → depends_on"]
+      },
+      "deep": {
+        "label": "notes/deep-note",
+        "title": "Deep Note",
+        "url": "memory://fixture/notes/deep-note",
+        "summary": "嵌套目录里的笔记，指回 notes/simple。",
+        "outgoing": ["links_to → notes/simple"],
+        "incoming": ["notes/wikilinks → links_to"]
+      },
+      "wikilinks": {
+        "label": "notes/wikilinks",
+        "title": "Wikilinks Demo",
+        "url": "memory://fixture/notes/wikilinks",
+        "summary": "一篇有四个出链的笔记：alpha、deep-note、beta 和 Ada Lovelace。",
+        "outgoing": ["links_to → projects/alpha", "links_to → notes/deep-note", "links_to → projects/beta", "links_to → people/ada-lovelace"],
+        "incoming": []
+      },
+      "relations": {
+        "label": "notes/relations",
+        "title": "Relations Demo",
+        "url": "memory://fixture/notes/relations",
+        "summary": "带类型的关系展示一篇笔记如何依赖、关联其他实体。",
+        "outgoing": ["depends_on → projects/alpha", "implemented by → people/ada-lovelace", "relates_to → notes/simple"],
+        "incoming": []
+      },
+      "ada": {
+        "label": "people/ada-lovelace",
+        "title": "Ada Lovelace",
+        "url": "memory://fixture/people/ada-lovelace",
+        "summary": "被项目与关系 fixture 连接到的人物笔记。",
+        "outgoing": [],
+        "incoming": ["notes/wikilinks → links_to", "notes/relations → implemented by"]
+      }
+    }
+  },
+  "agents": {
+    "title": "一个记忆服务，接上你用的每个 Agent。",
+    "desc": "用 stdio、Streamable HTTP 或旧版 SSE 运行 auto-memory mcp。Agent 通过 26 个 MCP 工具检索、读写、移动笔记，校验 schema，并构建图谱上下文。",
+    "lifecycleTitle": "一个会记住事情的会话",
+    "lifecycle": [
+      {
+        "step": "01",
+        "title": "会话开始",
+        "desc": "Hook 在第一轮之前，从知识图谱注入一段紧凑的会话简报。"
+      },
+      {
+        "step": "02",
+        "title": "工作",
+        "desc": "Agent 用 search_notes 和 build_context 召回，再把决策写回 Markdown。"
+      },
+      {
+        "step": "03",
+        "title": "压缩",
+        "desc": "抽取式 checkpoint 或人工整理的交接记录落进 vault。"
+      },
+      {
+        "step": "04",
+        "title": "恢复",
+        "desc": "下一次会话从同一份记忆开始，并通过 memory:// 路径回到原文。"
+      }
+    ],
+    "transportsTitle": "选择传输方式",
+    "a11yTransports": "MCP 传输方式",
+    "transports": [
+      {
+        "id": "stdio",
+        "label": "stdio",
+        "desc": "本地 MCP 客户端的默认方式：stdin/stdout 上跑 JSON-RPC 2.0，诊断日志写 stderr。",
+        "cmd": "auto-memory mcp --vault ~/vault \\\n  --index ~/.local/share/auto-memory/memory.db \\\n  --project oracle"
+      },
+      {
+        "id": "http",
+        "label": "Streamable HTTP",
+        "desc": "为远程客户端、反向代理或共享容器提供一个端点。",
+        "cmd": "auto-memory mcp --http --host 127.0.0.1 --port 8765 \\\n  --path /mcp --project oracle"
+      },
+      {
+        "id": "container",
+        "label": "容器",
+        "desc": "镜像内置 ONNX Runtime 和嵌入模型，无需额外安装就能做语义检索。",
+        "cmd": "docker run --rm -p 8765:8765 \\\n  -v ~/vault:/vault -v auto-memory-index:/index \\\n  ghcr.io/rust-infra/auto-memory-rs:latest"
+      }
+    ],
+    "securityTitle": "需要对外暴露时，也准备好了",
+    "security": [
+      "--read-only 隐藏并拒绝六个写工具",
+      "--auth-token-file 在 HTTP 传输上要求 Bearer token",
+      "--tls-cert / --tls-key 直接用 rustls 提供 HTTPS",
+      "--allow-host / --allow-origin 适配反向代理"
+    ],
+    "harnessTitle": "已适配的插件与 Hook",
+    "harnesses": ["Codex", "Claude Code", "Tact", "DeepSeek Harness", "Antigravity", "Pi", "omp"],
+    "harnessNote": "每个宿主一个包；各自维护映射文件、会话笔记类型和 hook 契约。"
+  },
+  "local": {
+    "title": "本地优先是一种架构，不是一个开关。",
+    "desc": "没有托管数据库，没有同步服务，也没有隐藏状态。vault 是可移植的 Markdown，索引是可丢弃的 SQLite，二进制跑在你的机器或你自己的容器里。",
+    "invariant": "Markdown 是唯一持久状态。memory.db 只是投影。",
+    "layersTitle": "一个 crate，四层结构",
+    "layers": [
+      {
+        "name": "adapters",
+        "desc": "CLI · MCP 传输 · harness hooks"
+      },
+      {
+        "name": "application",
+        "desc": "notes · search · context · schema · activity"
+      },
+      {
+        "name": "domain",
+        "desc": "markdown · graph · schema · permalinks — 无 IO"
+      },
+      {
+        "name": "infra",
+        "desc": "SQLite + FTS5 + sqlite-vec · 索引 · 可选 ONNX 运行时"
+      }
+    ],
+    "factsTitle": "二进制里有什么",
+    "facts": [
+      {
+        "label": "检索",
+        "value": "FTS5 关键词、384 维向量、混合融合，以及可选的交叉编码器重排。"
+      },
+      {
+        "label": "内容",
+        "value": "Markdown、PDF 导入、OKF v0.2 导出和 Wiki 导航页。"
+      },
+      {
+        "label": "Schema",
+        "value": "Picoschema 校验、推断和 diff，输出结构化漂移报告。"
+      },
+      {
+        "label": "恢复",
+        "value": "增量 reindex、实时 watch，以及从 vault 确定性重建。"
+      },
+      {
+        "label": "部署",
+        "value": "预编译 Linux、macOS 和 Windows 二进制；容器内置 ONNX Runtime 与模型。"
+      },
+      {
+        "label": "许可证",
+        "value": "AGPL-3.0-or-later；笔记始终是普通 Markdown，属于你。"
+      }
+    ]
+  },
+  "install": {
+    "title": "从一个 vault 开始。",
+    "desc": "安装二进制，指向已有的 Markdown 文件夹，再接入 Agent。全文检索、图谱上下文和 MCP 不依赖嵌入运行时；需要语义召回时再补上 embeddings。",
+    "steps": [
+      {
+        "num": "01",
+        "label": "安装二进制",
+        "title": "从 release 安装或自行构建",
+        "desc": "安装脚本会按平台选择产物、校验 SHA-256，并把 auto-memory 放进 ~/.local/bin。",
+        "cmd": "git clone https://github.com/rust-infra/auto-memory-rs.git\ncd auto-memory-rs\n./scripts/install.sh",
+        "note": "加 --with-embeddings 会同时安装 ONNX Runtime、模型缓存和向量索引。"
+      },
+      {
+        "num": "02",
+        "label": "注册 vault",
+        "title": "指向你已经在写的 Markdown",
+        "desc": "一个 project 就是一个已注册的 vault。索引放在 vault 之外，Obsidian 看不到生成文件。",
+        "cmd": "auto-memory project add oracle ~/vault \\\n  --index ~/.local/share/auto-memory/memory.db\nauto-memory doctor",
+        "note": "project add 会注册并建索引。reindex 是增量的；Obsidian 开着时可用 watch 保持同步。"
+      },
+      {
+        "num": "03",
+        "label": "接入 Agent",
+        "title": "通过 stdio 或 HTTP 提供 MCP",
+        "desc": "在本地启动服务，或让 MCP 客户端直接调用这条命令。",
+        "cmd": "auto-memory mcp --project oracle",
+        "note": "加 --http 使用 Streamable HTTP，或直接运行 8765 端口的容器镜像。"
+      }
+    ],
+    "configTitle": "MCP 客户端配置示例",
+    "config": "{\n  \"mcpServers\": {\n    \"auto-memory\": {\n      \"command\": \"auto-memory\",\n      \"args\": [\"mcp\", \"--project\", \"oracle\"]\n    }\n  }\n}",
+    "resourcesTitle": "继续阅读",
+    "resources": [
+      {
+        "label": "GitHub",
+        "desc": "源码、release 与 issue",
+        "href": "https://github.com/rust-infra/auto-memory-rs"
+      },
+      {
+        "label": "使用指南",
+        "desc": "安装、vault、MCP 客户端与恢复",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/usage.md"
+      },
+      {
+        "label": "架构",
+        "desc": "分层、存储、索引与检索",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/architecture-guide.md"
+      },
+      {
+        "label": "MCP 契约",
+        "desc": "工具清单与行为约定",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/specs/mcp-spec.md"
+      },
+      {
+        "label": "Hooks",
+        "desc": "宿主生命周期集成",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/hooks.md"
+      },
+      {
+        "label": "许可证",
+        "desc": "AGPL-3.0-or-later",
+        "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/LICENSE"
+      }
+    ],
+    "finalTitle": "你的 vault 本来就是数据库。",
+    "finalDesc": "继续在 Obsidian 里写。让索引负责记住。",
+    "finalGithub": "在 GitHub 查看",
+    "finalDocs": "阅读文档"
+  },
+  "footer": {
+    "tagline": "本地优先的 AI Agent 记忆库。",
+    "parent": "ai.0x81",
+    "columns": [
+      {
+        "title": "产品",
+        "links": [
+          { "label": "工作原理", "href": "#source" },
+          { "label": "检索", "href": "#search" },
+          { "label": "图谱", "href": "#graph" },
+          { "label": "Agent", "href": "#agents" }
+        ]
+      },
+      {
+        "title": "文档",
+        "links": [
+          {
+            "label": "GitHub",
+            "href": "https://github.com/rust-infra/auto-memory-rs"
+          },
+          {
+            "label": "使用指南",
+            "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/usage.md"
+          },
+          {
+            "label": "架构",
+            "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/docs/architecture-guide.md"
+          },
+          {
+            "label": "MCP 契约",
+            "href": "https://github.com/rust-infra/auto-memory-rs/blob/main/specs/mcp-spec.md"
+          }
+        ]
+      },
+      {
+        "title": "更多",
+        "links": [
+          { "label": "tact", "href": "https://tact.0x81.uk" },
+          { "label": "CrabBridge", "href": "https://crab.0x81.uk" },
+          { "label": "rust-micro", "href": "https://rust-micro.0x81.uk" },
+          { "label": "ai.0x81", "href": "https://0x81.uk" }
+        ]
+      }
+    ],
+    "copyright": "auto-memory-rs · AGPL-3.0-or-later",
+    "built": "Built with Rust / SQLite / MCP"
+  }
+}

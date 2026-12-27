@@ -1,0 +1,371 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const ins = t.install;
+const copySvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>`;
+---
+
+<section class="install" id="install">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title">{ins.title}</h2>
+      <p class="section-desc">{ins.desc}</p>
+    </div>
+
+    <div class="install-grid">
+      <aside class="install-aside">
+        <div class="resources">
+          <h3>{ins.resourcesTitle}</h3>
+          <ul>
+            {
+              ins.resources.map((resource: any) => (
+                <li>
+                  <a href={resource.href} target="_blank" rel="noopener">
+                    <span>
+                      <strong>{resource.label}</strong>
+                      <small>{resource.desc}</small>
+                    </span>
+                    <span class="resource-arrow" aria-hidden="true">↗</span>
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+
+        <div class="final-cta">
+          <h3>{ins.finalTitle}</h3>
+          <p>{ins.finalDesc}</p>
+          <div class="final-actions">
+            <a
+              class="btn btn-lime"
+              href="https://github.com/rust-infra/auto-memory-rs"
+              target="_blank"
+              rel="noopener"
+            >
+              {ins.finalGithub}
+              <span aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="btn btn-on-dark"
+              href="https://github.com/rust-infra/auto-memory-rs/blob/main/docs/usage.md"
+              target="_blank"
+              rel="noopener"
+            >
+              {ins.finalDocs}
+            </a>
+          </div>
+        </div>
+      </aside>
+
+      <div class="install-steps">
+        {
+          ins.steps.map((step: any, i: number) => (
+            <article class="step">
+              <div class="step-head">
+                <span class="step-num">{step.num}</span>
+                <div>
+                  <span class="step-label">{step.label}</span>
+                  <h3>{step.title}</h3>
+                </div>
+              </div>
+              <p class="step-desc">{step.desc}</p>
+              <div class="code-shell">
+                <div class="code-head">
+                  <span>shell</span>
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    data-copy={`install-cmd-${i}`}
+                    data-copied={t.hero.copied}
+                    aria-label={t.hero.copy}
+                  >
+                    <Fragment set:html={copySvg} />
+                    <span class="copy-label">{t.hero.copy}</span>
+                  </button>
+                </div>
+                <pre><code id={`install-cmd-${i}`}>{step.cmd}</code></pre>
+              </div>
+              <p class="step-note">{step.note}</p>
+            </article>
+          ))
+        }
+
+        <article class="config-card">
+          <div class="step-head">
+            <span class="config-mark" aria-hidden="true"></span>
+            <div>
+              <h3>{ins.configTitle}</h3>
+            </div>
+          </div>
+          <div class="code-shell">
+            <div class="code-head">
+              <span>mcp.json</span>
+              <button
+                type="button"
+                class="copy-btn"
+                data-copy="mcp-config"
+                data-copied={t.hero.copied}
+                aria-label={t.hero.copy}
+              >
+                <Fragment set:html={copySvg} />
+                <span class="copy-label">{t.hero.copy}</span>
+              </button>
+            </div>
+            <pre><code id="mcp-config">{ins.config}</code></pre>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .install {
+    border-top: 1px solid var(--line);
+    background: var(--paper-2);
+  }
+
+  .install-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    gap: 58px;
+    align-items: start;
+  }
+
+  .install-aside {
+    min-width: 0;
+  }
+
+  @media (min-width: 981px) and (min-height: 760px) {
+    .install-aside {
+      position: sticky;
+      top: 94px;
+    }
+  }
+
+  .resources h3 {
+    margin-bottom: 14px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+  }
+
+  .resources ul {
+    border-top: 1px solid var(--line-strong);
+    list-style: none;
+  }
+
+  .resources li {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .resources a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 0;
+    color: var(--ink);
+  }
+
+  .resources a > span:first-child {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .resources strong {
+    font-size: 0.9rem;
+    font-weight: 700;
+  }
+
+  .resources small {
+    color: var(--muted);
+    font-size: 0.77rem;
+    line-height: 1.35;
+  }
+
+  .resource-arrow {
+    flex: none;
+    color: var(--muted-2);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    transition:
+      color 0.18s ease,
+      transform 0.18s var(--ease);
+  }
+
+  .resources a:hover strong {
+    color: var(--iris-deep);
+  }
+
+  .resources a:hover .resource-arrow {
+    color: var(--iris);
+    transform: translate(2px, -2px);
+  }
+
+  .final-cta {
+    margin-top: 32px;
+    padding: 26px;
+    border-radius: 16px;
+    background: var(--dark);
+    box-shadow: 0 20px 50px rgba(26, 18, 37, 0.2);
+    color: var(--dark-text);
+  }
+
+  .final-cta h3 {
+    max-width: 13ch;
+    color: #fff;
+    font-size: clamp(1.6rem, 2.6vw, 2.15rem);
+    line-height: 1.02;
+  }
+
+  .final-cta p {
+    max-width: 34ch;
+    margin-top: 12px;
+    color: var(--dark-muted);
+    font-size: 0.88rem;
+    line-height: 1.55;
+  }
+
+  .final-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 22px;
+  }
+
+  .final-actions .btn {
+    min-height: 42px;
+    padding-inline: 14px;
+    font-size: 0.84rem;
+  }
+
+  .install-steps {
+    display: grid;
+    min-width: 0;
+    gap: 44px;
+  }
+
+  .step {
+    min-width: 0;
+    padding-top: 24px;
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .step:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .step-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .step-num {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.42);
+    color: var(--iris-deep);
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+  }
+
+  .step-label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--iris-deep);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+  }
+
+  .step-head h3 {
+    font-size: clamp(1.35rem, 2.2vw, 1.72rem);
+    line-height: 1.08;
+  }
+
+  .step-desc {
+    max-width: 64ch;
+    margin: 12px 0 16px;
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.56;
+  }
+
+  .step-note {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.48;
+  }
+
+  .config-card {
+    min-width: 0;
+    margin-top: 2px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .config-card .step-head {
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .config-mark {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    border-radius: 3px;
+    background: var(--lime-deep);
+    box-shadow: 0 0 0 4px rgba(182, 219, 60, 0.18);
+  }
+
+  .config-card h3 {
+    font-size: 1.3rem;
+    line-height: 1.1;
+  }
+
+  @media (max-width: 980px) {
+    .install-grid {
+      grid-template-columns: 1fr;
+      gap: 46px;
+    }
+
+    .install-steps {
+      order: 1;
+    }
+
+    .install-aside {
+      order: 2;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+      gap: 30px;
+      align-items: start;
+    }
+
+    .final-cta {
+      margin-top: 0;
+    }
+  }
+
+  @media (max-width: 700px) {
+    .install-aside {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

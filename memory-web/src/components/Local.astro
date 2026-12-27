@@ -1,0 +1,169 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const l = t.local;
+---
+
+<section class="local" id="local">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title">{l.title}</h2>
+      <p class="section-desc">{l.desc}</p>
+    </div>
+
+    <p class="local-invariant">{l.invariant}</p>
+
+    <div class="local-grid">
+      <div class="layers-wrap">
+        <h3>{l.layersTitle}</h3>
+        <ol class="layers">
+          {
+            l.layers.map((layer: any, i: number) => (
+              <li>
+                <span class="layer-index" aria-hidden="true">0{i + 1}</span>
+                <div class="layer-body">
+                  <code>{layer.name}</code>
+                  <p>{layer.desc}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+
+      <div class="facts-wrap">
+        <h3>{l.factsTitle}</h3>
+        <dl class="facts">
+          {
+            l.facts.map((fact: any) => (
+              <div class="fact-row">
+                <dt>{fact.label}</dt>
+                <dd>{fact.value}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .local {
+    background: var(--paper);
+  }
+
+  .local-invariant {
+    max-width: 24ch;
+    padding: 28px 0 34px;
+    border-top: 1px solid var(--line-strong);
+    border-bottom: 1px solid var(--line-strong);
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 4vw, 3.45rem);
+    font-weight: 800;
+    letter-spacing: -0.038em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+
+  html[lang="zh-CN"] .local-invariant {
+    max-width: 22ch;
+    letter-spacing: -0.028em;
+    line-height: 1.18;
+  }
+
+  .local-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 70px;
+    align-items: start;
+    margin-top: 58px;
+  }
+
+  .layers-wrap h3,
+  .facts-wrap h3 {
+    margin-bottom: 18px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+  }
+
+  .layers {
+    border-top: 1px solid var(--line-strong);
+    list-style: none;
+  }
+
+  .layers li {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 12px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .layer-index {
+    padding-top: 2px;
+    color: var(--muted-2);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+  }
+
+  .layer-body code {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--iris-deep);
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 500;
+  }
+
+  .layer-body p {
+    color: var(--ink-2);
+    font-size: 0.88rem;
+    line-height: 1.48;
+  }
+
+  .facts {
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .fact-row {
+    display: grid;
+    grid-template-columns: minmax(92px, 0.26fr) minmax(0, 1fr);
+    gap: 20px;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .fact-row dt {
+    color: var(--iris-deep);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    line-height: 1.55;
+  }
+
+  .fact-row dd {
+    color: var(--ink-2);
+    font-size: 0.9rem;
+    line-height: 1.54;
+  }
+
+  @media (max-width: 900px) {
+    .local-grid {
+      grid-template-columns: 1fr;
+      gap: 48px;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .fact-row {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+  }
+</style>

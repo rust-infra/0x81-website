@@ -40,6 +40,13 @@ services:
       - "4326:4326"
     restart: unless-stopped
 
+  memory-web:
+    # auto-memory-rs 产品站（memory.0x81.uk）。Astro 静态站 + Caddy，端口 4327。
+    image: ghcr.io/rust-infra/0x81-website-memory-web:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "4327:4327"
+    restart: unless-stopped
+
   moyan-backend:
     image: ghcr.io/rust-infra/0x81-website-moyan-backend:${IMAGE_TAG:?IMAGE_TAG is required}
     ports:
@@ -205,6 +212,7 @@ services:
       - PROXY_UPSTREAM_HOST_DOCKER=portainer
       - PROXY_UPSTREAM_HOST_AGENT=micro-gateway
       - PROXY_UPSTREAM_HOST_MICRO=micro-web
+      - PROXY_UPSTREAM_HOST_MEMORY=memory-web
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
@@ -215,6 +223,7 @@ services:
       - 0xindex
       - crab-web
       - micro-web
+      - memory-web
       - moyan-web
       - moyan-admin
       - rehearse-web
