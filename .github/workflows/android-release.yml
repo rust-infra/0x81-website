@@ -6,7 +6,6 @@ name: Android Release
 # docs/android-release.md。没有这些前置，`eas project:info` 会直接失败。
 #
 # 产物：
-#   moyan-app-aab.aab / moyan-app-apk.apk
 #   rehearse-app-aab.aab / rehearse-app-apk.apk
 #
 # AAB 可以选择提交到 Google Play：
@@ -32,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [moyan-app, rehearse-app]
+        app: [rehearse-app]
         kind: [aab, apk]
 
     defaults:

@@ -57,10 +57,12 @@ website-rs :80/:443     Axum 网关
 ├── moyan-web/        # 墨言前端（Vite → Caddy :5000）
 ├── moyan-admin/      # 墨言管理后台（Vite → Caddy :5001）
 ├── moyan-backend/    # 墨言 API（Axum :4323）
+├── inkspeak-app/     # InkSpeak App（Flutter；iOS / Android）
 ├── rehearse-backend/ # 职演 API（Go / gin :4324；SQLite 或 Postgres）
 ├── rehearse-app/     # 职演 App（Expo / React Native；设计稿在 design/）
 ├── agent-api/        # Agent API（rust-micro gRPC transport + Tact agent；内部 :4325）
 ├── micro-gateway/    # HTTP /api/v1 → gRPC 协议网关（内部 :8080）
+├── archive/          # 已退役项目归档（含旧 Expo 版 moyan-app）
 ├── docs/             # 设计稿与实现计划
 └── docker-compose.yml
 ```
