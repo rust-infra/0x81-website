@@ -403,6 +403,41 @@
     "finalGithub": "View on GitHub",
     "finalDocs": "Read the docs"
   },
+  "share": {
+    "meta": {
+      "title": "Share auto-memory-rs — local-first memory for AI agents",
+      "description": "Share auto-memory-rs: Obsidian Markdown as source of truth, SQLite search and graph index, MCP for AI agents."
+    },
+    "poster": {
+      "domain": "memory.0x81.uk",
+      "title1": "Your notes stay Markdown.",
+      "title2": "Your agents get memory.",
+      "subline": "Local-first memory for AI agents. Obsidian Markdown is the source, SQLite is the index, and MCP is the interface.",
+      "facts": ["26 MCP tools", "Text / Vector / Hybrid", "7 agent harnesses"],
+      "sourceLabel": "Markdown",
+      "sourceFile": "decisions/sqlite-index.md",
+      "sourceObservation": "Markdown stays the source of truth.",
+      "indexLabel": "SQLite index",
+      "indexFile": "memory.db",
+      "recallLabel": "MCP recall",
+      "recallTool": "search_notes",
+      "qrLabel": "Scan to open"
+    },
+    "toolbar": {
+      "title": "Share auto-memory-rs",
+      "desc": "Send the page, copy the link, or share the card.",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "native": "Share",
+      "x": "Share on X",
+      "telegram": "Telegram",
+      "weibo": "Weibo",
+      "back": "Back to the site",
+      "open": "Open memory.0x81.uk",
+      "shareText": "Your notes stay Markdown. Your agents get memory.",
+      "url": "https://memory.0x81.uk/"
+    }
+  },
   "footer": {
     "tagline": "Local-first memory for AI agents.",
     "parent": "ai.0x81",
@@ -413,7 +448,8 @@
           { "label": "How it works", "href": "#source" },
           { "label": "Search", "href": "#search" },
           { "label": "Graph", "href": "#graph" },
-          { "label": "Agents", "href": "#agents" }
+          { "label": "Agents", "href": "#agents" },
+          { "label": "Share page", "href": "/share" }
         ]
       },
       {

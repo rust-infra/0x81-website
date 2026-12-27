@@ -1,0 +1,18 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SharePage from "../components/SharePage.astro";
+import en from "../i18n/en.json" with { type: "json" };
+
+const t = en;
+---
+
+<BaseLayout
+  title={t.share.meta.title}
+  description={t.share.meta.description}
+  lang="en"
+  path="/share"
+  alternateEn="/share"
+  alternateZh="/zh/share"
+>
+  <SharePage {t} currentLang="en" />
+</BaseLayout>

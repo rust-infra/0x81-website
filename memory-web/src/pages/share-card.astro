@@ -1,0 +1,33 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SharePoster from "../components/SharePoster.astro";
+import en from "../i18n/en.json" with { type: "json" };
+
+const t = en;
+---
+
+<BaseLayout
+  title={t.share.meta.title}
+  description={t.share.meta.description}
+  lang="en"
+  path="/share-card"
+  noindex={true}
+>
+  <main class="share-card-page" id="main">
+    <SharePoster {t} mode="card" />
+  </main>
+</BaseLayout>
+
+<style>
+  :global(html),
+  :global(body) {
+    overflow: hidden;
+    background: var(--paper);
+  }
+
+  .share-card-page {
+    width: 1200px;
+    height: 630px;
+    overflow: hidden;
+  }
+</style>

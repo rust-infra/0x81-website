@@ -1,0 +1,362 @@
+---
+import SharePoster from "./SharePoster.astro";
+
+export interface Props {
+  t: Record<string, any>;
+  currentLang: string;
+}
+
+const { t, currentLang } = Astro.props;
+const isZh = currentLang === "zh";
+const homeHref = isZh ? "/zh" : "/";
+const otherShareHref = isZh ? "/share" : "/zh/share";
+const otherLang = isZh ? "en" : "zh-CN";
+const toolbar = t.share.toolbar;
+const shareUrl = toolbar.url;
+const shareText = toolbar.shareText;
+const shareTitle = t.share.meta.title;
+
+const xHref = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
+const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
+const weiboHref = `https://service.weibo.com/share/share.php?url=${encodeURIComponent(shareUrl)}&title=${encodeURIComponent(`${shareText} ${shareUrl}`)}`;
+---
+
+<div class="share-page">
+  <header class="share-top">
+    <a class="share-brand" href={homeHref}>
+      <img src="/favicon.svg" width="30" height="30" alt="" />
+      <span>auto-memory-rs</span>
+    </a>
+    <nav class="share-nav" aria-label={isZh ? "分享页导航" : "Share page navigation"}>
+      <a href={homeHref}>{toolbar.back}</a>
+      <a class="lang-chip" href={otherShareHref} hreflang={otherLang}>
+        {t.nav.switchLang}
+      </a>
+    </nav>
+  </header>
+
+  <main class="share-main" id="main">
+    <SharePoster {t} mode="page" />
+
+    <section class="share-toolbar" aria-labelledby="share-toolbar-title">
+      <div class="toolbar-copy">
+        <h2 id="share-toolbar-title">{toolbar.title}</h2>
+        <p>{toolbar.desc}</p>
+      </div>
+
+      <div class="toolbar-actions">
+        <span id="share-url" class="sr-only">{shareUrl}</span>
+        <button
+          type="button"
+          class="share-btn share-btn--primary"
+          data-copy="share-url"
+          data-copy-text={shareUrl}
+          data-copied={toolbar.copied}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="8" y="8" width="11" height="11" rx="2"></rect>
+            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
+          </svg>
+          <span class="copy-label">{toolbar.copy}</span>
+        </button>
+
+        <button
+          type="button"
+          class="share-btn"
+          data-native-share
+          data-share-url={shareUrl}
+          data-share-title={shareTitle}
+          data-share-text={shareText}
+          hidden
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="18" cy="5" r="2.5"></circle>
+            <circle cx="6" cy="12" r="2.5"></circle>
+            <circle cx="18" cy="19" r="2.5"></circle>
+            <path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"></path>
+          </svg>
+          <span>{toolbar.native}</span>
+        </button>
+
+        <a class="share-btn" href={xHref} target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M5 5l14 14M19 5 5 19"></path>
+          </svg>
+          <span>{toolbar.x}</span>
+        </a>
+
+        <a class="share-btn" href={telegramHref} target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="m21 4-3.2 15-5.2-4-3 2.6.8-4.3L18 6.5 8.2 12.1 4 10.8z"></path>
+            <path d="m9.6 13.6 7.5-5.3"></path>
+          </svg>
+          <span>{toolbar.telegram}</span>
+        </a>
+
+        <a class="share-btn" href={weiboHref} target="_blank" rel="noopener">
+          <span>{toolbar.weibo}</span>
+        </a>
+
+        <a class="share-open" href={shareUrl}>
+          {toolbar.open}
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  const nativeShare = document.querySelector<HTMLButtonElement>("[data-native-share]");
+  if (nativeShare && "share" in navigator) {
+    nativeShare.hidden = false;
+    nativeShare.addEventListener("click", async () => {
+      try {
+        await navigator.share({
+          title: nativeShare.dataset.shareTitle ?? document.title,
+          text: nativeShare.dataset.shareText ?? "",
+          url: nativeShare.dataset.shareUrl ?? window.location.href,
+        });
+      } catch {
+        // The user dismissed the native share sheet.
+      }
+    });
+  }
+</script>
+
+<style>
+  .share-page {
+    min-height: 100vh;
+    padding: 24px 0 44px;
+    background: #130e1c;
+    color: var(--dark-text);
+  }
+
+  .share-top,
+  .share-main {
+    width: min(100% - 48px, 1200px);
+    margin-inline: auto;
+  }
+
+  .share-top {
+    display: flex;
+    min-height: 48px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 22px;
+  }
+
+  .share-brand {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 1.14rem;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+
+  .share-brand:hover {
+    color: var(--lime);
+  }
+
+  .share-brand img {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  }
+
+  .share-nav {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 0.8rem;
+  }
+
+  .share-nav a {
+    color: #c8bfd8;
+  }
+
+  .share-nav a:hover {
+    color: var(--lime);
+  }
+
+  .lang-chip {
+    display: inline-flex;
+    min-height: 30px;
+    align-items: center;
+    padding: 0 9px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 0.63rem;
+  }
+
+  .share-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+    gap: 20px 34px;
+    align-items: center;
+    margin-top: 22px;
+    padding: 22px 24px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.2);
+  }
+
+  .toolbar-copy h2 {
+    font-size: clamp(1.35rem, 2.1vw, 1.7rem);
+    line-height: 1.05;
+  }
+
+  .toolbar-copy p {
+    max-width: 36ch;
+    margin-top: 7px;
+    color: var(--muted);
+    font-size: 0.84rem;
+    line-height: 1.45;
+  }
+
+  .toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .share-btn {
+    display: inline-flex;
+    min-height: 38px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.46);
+    color: var(--ink);
+    font-size: 0.77rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      color 0.18s ease,
+      transform 0.18s var(--ease);
+  }
+
+  .share-btn:hover {
+    border-color: var(--iris);
+    background: var(--white);
+    color: var(--iris-deep);
+    text-decoration: none;
+    transform: translateY(-1px);
+  }
+
+  .share-btn svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+
+  .share-btn--primary {
+    border-color: var(--iris);
+    background: var(--iris);
+    color: #fff;
+    box-shadow: 0 8px 20px rgba(91, 53, 232, 0.2);
+  }
+
+  .share-btn--primary:hover {
+    border-color: var(--iris-deep);
+    background: var(--iris-deep);
+    color: #fff;
+  }
+
+  .share-btn--primary.is-copied {
+    border-color: var(--lime-deep);
+    background: var(--lime);
+    color: var(--ink);
+  }
+
+  .share-btn[hidden] {
+    display: none;
+  }
+
+  .share-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 4px;
+    color: var(--iris-deep);
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+  }
+
+  .share-open:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: 860px) {
+    .share-toolbar {
+      grid-template-columns: 1fr;
+    }
+
+    .toolbar-actions {
+      justify-content: flex-start;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .share-page {
+      padding-top: 16px;
+    }
+
+    .share-top,
+    .share-main {
+      width: min(100% - 32px, 1200px);
+    }
+
+    .share-top {
+      margin-bottom: 16px;
+    }
+
+    .share-brand {
+      font-size: 1rem;
+    }
+
+    .share-brand img {
+      width: 26px;
+      height: 26px;
+    }
+
+    .share-nav {
+      gap: 10px;
+      font-size: 0.74rem;
+    }
+
+    .share-toolbar {
+      padding: 18px;
+    }
+
+    .share-btn--primary {
+      flex: 1 1 100%;
+    }
+
+    .share-open {
+      flex: 1 1 100%;
+      margin: 5px 0 0;
+    }
+  }
+</style>

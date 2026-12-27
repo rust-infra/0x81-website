@@ -403,6 +403,41 @@
     "finalGithub": "在 GitHub 查看",
     "finalDocs": "阅读文档"
   },
+  "share": {
+    "meta": {
+      "title": "分享 auto-memory-rs — 本地优先的 AI Agent 记忆库",
+      "description": "分享 auto-memory-rs：以 Obsidian Markdown 为真源，SQLite 提供检索与图谱索引，MCP 连接 AI Agent。"
+    },
+    "poster": {
+      "domain": "memory.0x81.uk",
+      "title1": "笔记还是 Markdown。",
+      "title2": "Agent 拥有记忆。",
+      "subline": "本地优先的 AI Agent 记忆库。Obsidian Markdown 是真源，SQLite 是索引，MCP 是接口。",
+      "facts": ["26 个 MCP 工具", "全文 / 向量 / 混合", "7 个 Agent 宿主"],
+      "sourceLabel": "Markdown",
+      "sourceFile": "decisions/sqlite-index.md",
+      "sourceObservation": "Markdown 是唯一真源。",
+      "indexLabel": "SQLite 索引",
+      "indexFile": "memory.db",
+      "recallLabel": "MCP 召回",
+      "recallTool": "search_notes",
+      "qrLabel": "扫码打开"
+    },
+    "toolbar": {
+      "title": "分享 auto-memory-rs",
+      "desc": "发送页面、复制链接，或分享这张卡片。",
+      "copy": "复制链接",
+      "copied": "已复制",
+      "native": "系统分享",
+      "x": "分享到 X",
+      "telegram": "Telegram",
+      "weibo": "微博",
+      "back": "返回网站",
+      "open": "打开 memory.0x81.uk",
+      "shareText": "笔记还是 Markdown。Agent 拥有记忆。",
+      "url": "https://memory.0x81.uk/zh"
+    }
+  },
   "footer": {
     "tagline": "本地优先的 AI Agent 记忆库。",
     "parent": "ai.0x81",
@@ -413,7 +448,8 @@
           { "label": "工作原理", "href": "#source" },
           { "label": "检索", "href": "#search" },
           { "label": "图谱", "href": "#graph" },
-          { "label": "Agent", "href": "#agents" }
+          { "label": "Agent", "href": "#agents" },
+          { "label": "分享页", "href": "/zh/share" }
         ]
       },
       {

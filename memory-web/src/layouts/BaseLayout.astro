@@ -5,11 +5,36 @@ export interface Props {
   title: string;
   description: string;
   lang?: string;
+  path?: string;
+  alternateEn?: string;
+  alternateZh?: string;
+  image?: string;
+  imageAlt?: string;
+  noindex?: boolean;
+  twitterCard?: "summary" | "summary_large_image";
 }
 
-const { title, description, lang = "en" } = Astro.props;
+const {
+  title,
+  description,
+  lang = "en",
+  path,
+  alternateEn = "/",
+  alternateZh = "/zh",
+  image,
+  imageAlt,
+  noindex = false,
+  twitterCard = "summary_large_image",
+} = Astro.props;
 const isZh = lang.startsWith("zh");
-const canonical = isZh ? "https://memory.0x81.uk/zh" : "https://memory.0x81.uk/";
+const currentPath = path ?? (isZh ? "/zh" : "/");
+const canonical = `https://memory.0x81.uk${currentPath}`;
+const shareImage = image ?? `https://memory.0x81.uk/og-image${isZh ? "-zh" : ""}.png`;
+const shareImageAlt =
+  imageAlt ??
+  (isZh
+    ? "auto-memory-rs — 笔记还是 Markdown，Agent 拥有记忆。"
+    : "auto-memory-rs — Your notes stay Markdown. Your agents get memory.");
 ---
 
 <!doctype html>
@@ -19,17 +44,26 @@ const canonical = isZh ? "https://memory.0x81.uk/zh" : "https://memory.0x81.uk/"
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="canonical" href={canonical} />
-    <link rel="alternate" hreflang="en" href="https://memory.0x81.uk/" />
-    <link rel="alternate" hreflang="zh-CN" href="https://memory.0x81.uk/zh" />
+    <link rel="alternate" hreflang="en" href={`https://memory.0x81.uk${alternateEn}`} />
+    <link rel="alternate" hreflang="zh-CN" href={`https://memory.0x81.uk${alternateZh}`} />
     <meta name="theme-color" content="#f3f0fa" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="auto-memory-rs" />
+    <meta property="og:locale" content={isZh ? "zh_CN" : "en_US"} />
+    <meta property="og:locale:alternate" content={isZh ? "en_US" : "zh_CN"} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content="https://memory.0x81.uk/favicon.svg" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={shareImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={shareImageAlt} />
+    <meta name="twitter:card" content={twitterCard} />
+    <meta name="twitter:image" content={shareImage} />
+    <meta name="twitter:image:alt" content={shareImageAlt} />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
 

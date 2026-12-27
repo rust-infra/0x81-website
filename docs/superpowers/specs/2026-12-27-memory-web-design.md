@@ -34,6 +34,7 @@
 | 05 | `Local` | 大字号不变量「Markdown is the only durable state. memory.db is a projection.」+ 四层架构 + 能力清单 |
 | 06 | `Install` | 三步安装（安装二进制 / 注册 vault / 接入 Agent）、MCP 客户端配置示例、资源入口与最终 CTA |
 | — | `Footer` | 品牌、站点 / 文档 / 更多三列、`ai.0x81` 外链、AGPL-3.0-or-later |
+| 分享 | `/share` / `/zh/share` | 独立分享页：可截图分享卡片（1200×630 视觉比例）、二维码、复制链接、系统分享与 X / Telegram / 微博入口；`/share-card` 与 `/zh/share-card` 为 OG 图源（noindex） |
 
 ### 交互
 
@@ -41,6 +42,7 @@
 - `Search`：三标签，默认 Keyword；键盘可切换；分数保留各通道原生尺度
 - `Graph`：节点按钮 `aria-pressed`，选择后更新右侧详情与连线状态；移动端显示短路径，桌面显示完整路径
 - `Agents`：传输标签默认 stdio，支持键盘切换
+- 分享页：复制链接状态恢复；支持 `navigator.share` 时显示系统分享按钮；X / Telegram / 微博分享 URL 带当前语言站点链接
 - 所有复制按钮由 `BaseLayout` 统一处理，带剪贴板回退与 1.8 秒状态恢复
 - 移动端菜单支持点击外部 / Esc / 链接关闭；`prefers-reduced-motion` 关闭动画与平滑滚动
 - 移动端安装区把步骤放在资源列表之前，保证先看到可执行内容
@@ -66,6 +68,7 @@
 - Astro 5 静态输出，`trailingSlash: "never"`，`astro.config.mjs` 的 `site` 为 `https://memory.0x81.uk`
 - 容器内 Caddy 直接托管 `dist/`（端口 `4327`），Dockerfile 多阶段 = `npm ci` → `astro build` → `caddy:2-alpine`；`server.ts` 仅为本地 `bun run start` 保留
 - 组件拆分：`Nav` · `Hero` · `MemoryLens` · `Source` · `Search` · `Graph` · `Agents` · `Local` · `Install` · `Footer`；页面只负责组合与传 `t`
+- 分享页组件：`SharePage` · `SharePoster`；分享图 `public/og-image.png` / `public/og-image-zh.png` 由生产构建的 `/share-card` / `/zh/share-card` 截图生成（1200×630），二维码 `public/share-qr.svg` 指向 `https://memory.0x81.uk/`
 - 无障碍：跳转链接、可见焦点环、tab 语义与键盘操作、图表节点可聚焦、装饰元素 `aria-hidden`、`prefers-reduced-motion` 降级
 - 颜色对比：正文与次要文字均满足 4.5:1；深色面板、鸢尾色场与荧光笔黄底使用配套前景色
 - 页面宽度验证：320 / 390 / 768 / 1024 / 1440 无页面横向溢出（`scrollWidth === clientWidth`）；代码块内部允许横向滚动
@@ -85,5 +88,6 @@
 - 英文 / 中文 i18n key 与数组长度对比无差异
 - Headless Chrome 检查 320 / 390 / 768 / 1024 / 1440 均无页面横向溢出（`scrollWidth === clientWidth`）
 - 交互脚本验证：Memory Lens 三标签与键盘 Home 切换；Search 三标签；Graph 选择 `projects/alpha` 后详情与出边更新；Agents 三传输切换；移动菜单开合；复制按钮数量
+- 分享页验证：`/share` / `/zh/share` 在 1440 / 390 无横向溢出；复制按钮、系统分享、X / Telegram / 微博链接、语言切换与返回链接正常；`/share-card` / `/zh/share-card` 为 1200×630、noindex；主站中英文 `og:image` 分别指向对应分享图，`twitter:card` 为 `summary_large_image`
 - 截图检查：桌面与移动端 Hero、Source、Search、Graph、Agents、Local、Install、Footer 均已逐区查看并修正
 - `cd website-rs && cargo fmt --all -- --check && cargo test --all-targets` 通过（含新增 `memory.0x81.uk` 路由测试）

@@ -179,6 +179,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 - 索引卡片纸面 + 电光鸢尾 + 荧光笔黄的产品官网：`/` 英文、`/zh` 中文，端口 `4327`，域名 `memory.0x81.uk`
 - 叙事：Hero 三视图 Memory Lens（Markdown / SQLite 索引 / MCP 召回）→ Source（Markdown 真源、派生索引与恢复契约）→ Search（FTS5 / 向量 / 混合，真实 fixture 分数）→ Graph（可点击的 fixture 知识图谱）→ Agents（生命周期、MCP 传输、7 个宿主插件）→ Local（四层架构与能力清单）→ Install（三步安装与 MCP 配置）
+- 分享：`/share` 与 `/zh/share` 提供可传播的分享卡片、复制链接、系统分享与 X / Telegram / 微博入口；`/share-card` 与 `/zh/share-card` 作为 1200×630 OG 图源，主站元数据已改为 `summary_large_image`
 - 视觉：冷紫纸面 + 深紫控制台 + 荧光笔黄，与 tact（暖纸蓝）、crab（琥珀 CRT）、rust-micro（蓝图纸橙）区分
 - Astro 静态 + Caddy；本地字体（Bricolage Grotesque / Atkinson Hyperlegible Next / Azeret Mono）与 icon 在 `memory-web/public/`
 - 文案在 `src/i18n/{en,zh}.json`，两侧 key 与数组长度必须保持一致
