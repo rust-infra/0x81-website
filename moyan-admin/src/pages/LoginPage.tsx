@@ -1,7 +1,7 @@
 import { pingAdmin } from "@/api/admin";
 import { useAdminAuth } from "@/auth/AdminAuthContext";
 import { LockOutlined } from "@ant-design/icons";
-import { Alert, Button, Card, Form, Input, Typography } from "antd";
+import { Alert, Button, Form, Input, Typography } from "antd";
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
@@ -35,51 +35,93 @@ export default function LoginPage() {
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        background: "#f5f5f5",
-      }}
-    >
-      <Card style={{ width: "100%", maxWidth: 420 }}>
-        <Typography.Title level={3} style={{ marginTop: 0 }}>
-          墨言管理后台
-        </Typography.Title>
-        <Typography.Paragraph type="secondary">
-          输入 ADMIN_TOKEN 解锁管理控制台
-        </Typography.Paragraph>
+    <main className="login-page">
+      <div className="login-shell">
+        <section className="login-brand-panel" aria-label="墨言管理后台">
+          <div className="admin-brand admin-brand--login">
+            <span className="admin-brand__mark" aria-hidden="true">
+              墨
+            </span>
+            <div className="admin-brand__copy">
+              <span className="admin-brand__name">墨言</span>
+              <span className="admin-brand__sub">管理后台</span>
+            </div>
+          </div>
 
-        {error ? (
-          <Alert
-            type="error"
-            message={error}
-            showIcon
-            style={{ marginBottom: 16 }}
-          />
-        ) : null}
+          <div className="login-brand-panel__body">
+            <Typography.Title level={1} className="login-brand-title">
+              墨言
+            </Typography.Title>
+            <Typography.Paragraph className="login-brand-copy">
+              词库、用户与运行配置的管理控制台。
+            </Typography.Paragraph>
+          </div>
 
-        <Form layout="vertical" onFinish={onFinish} autoComplete="off">
-          <Form.Item
-            name="token"
-            label="管理员令牌"
-            rules={[{ required: true, message: "请输入管理员令牌" }]}
-          >
-            <Input.Password
-              prefix={<LockOutlined />}
-              placeholder="ADMIN_TOKEN"
-            />
-          </Form.Item>
-          <Form.Item>
-            <Button type="primary" htmlType="submit" block loading={submitting}>
-              解锁
-            </Button>
-          </Form.Item>
-        </Form>
-      </Card>
-    </div>
+          <Typography.Text className="login-brand-note">
+            使用 ADMIN_TOKEN 解锁
+          </Typography.Text>
+        </section>
+
+        <section className="login-form-panel">
+          <div className="login-mobile-brand">
+            <span className="admin-brand__mark" aria-hidden="true">
+              墨
+            </span>
+            <span className="admin-brand__name">墨言</span>
+          </div>
+
+          <div className="login-form-inner">
+            <Typography.Title level={2} className="login-title">
+              解锁管理后台
+            </Typography.Title>
+            <Typography.Paragraph
+              type="secondary"
+              className="login-subtitle"
+            >
+              输入 ADMIN_TOKEN 解锁管理控制台
+            </Typography.Paragraph>
+
+            {error ? (
+              <Alert
+                type="error"
+                message={error}
+                showIcon
+                style={{ marginBottom: 18 }}
+              />
+            ) : null}
+
+            <Form
+              layout="vertical"
+              onFinish={onFinish}
+              autoComplete="off"
+              requiredMark={false}
+            >
+              <Form.Item
+                name="token"
+                label="管理员令牌"
+                rules={[{ required: true, message: "请输入管理员令牌" }]}
+              >
+                <Input.Password
+                  prefix={<LockOutlined />}
+                  placeholder="ADMIN_TOKEN"
+                  size="large"
+                />
+              </Form.Item>
+              <Form.Item style={{ marginBottom: 0 }}>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  block
+                  loading={submitting}
+                  size="large"
+                >
+                  解锁
+                </Button>
+              </Form.Item>
+            </Form>
+          </div>
+        </section>
+      </div>
+    </main>
   );
 }

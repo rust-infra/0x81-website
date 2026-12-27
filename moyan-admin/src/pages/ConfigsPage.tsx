@@ -180,7 +180,14 @@ export default function ConfigsPage() {
       key: "value",
       render: (value: JsonValue) => (
         <Space size={8} align="start">
-          <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+          <Tag
+            style={{
+              marginInlineEnd: 0,
+              color: "var(--admin-accent-strong)",
+              background: "var(--admin-accent-soft)",
+              borderColor: "var(--admin-line)",
+            }}
+          >
             JSON
           </Tag>
           <Typography.Text

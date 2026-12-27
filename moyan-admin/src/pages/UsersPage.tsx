@@ -97,6 +97,7 @@ export default function UsersPage() {
       title: "邮箱",
       dataIndex: "email",
       key: "email",
+      width: 200,
       render: (email: string, record) => (
         <Link to={`/users/${record.id}`}>{email}</Link>
       ),
@@ -105,6 +106,7 @@ export default function UsersPage() {
       title: "姓名",
       dataIndex: "name",
       key: "name",
+      width: 96,
     },
     {
       title: "登录方式",

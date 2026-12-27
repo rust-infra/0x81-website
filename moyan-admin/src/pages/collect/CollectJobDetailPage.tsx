@@ -375,9 +375,9 @@ export default function CollectJobDetailPage() {
                 maxWidth: 720,
                 marginBottom: 16,
                 padding: "12px 16px",
-                background: "#fafafa",
-                border: "1px solid #f0f0f0",
-                borderRadius: 8,
+                background: "var(--admin-surface-subtle)",
+                border: "1px solid var(--admin-line)",
+                borderRadius: 10,
               }}
             >
               <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>

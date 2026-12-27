@@ -91,7 +91,7 @@ export default function DecksPage() {
     form.setFieldsValue({
       name: "",
       description: "",
-      color: "#1677ff",
+      color: "#9a3d36",
       source_key: "",
       is_active: true,
       sort_order: 0,
@@ -104,7 +104,7 @@ export default function DecksPage() {
     form.setFieldsValue({
       name: deck.name,
       description: deck.description,
-      color: deck.color ?? "#1677ff",
+      color: deck.color ?? "#9a3d36",
       source_key: deck.source_key ?? "",
       is_active: deck.is_active,
       sort_order: deck.sort_order,

@@ -32,10 +32,13 @@ import {
   Select,
   Space,
   Switch,
+  Tabs,
+  Tag,
   Typography,
   message,
 } from "antd";
-import { useEffect, useMemo, useState } from "react";
+import { InfoCircleOutlined } from "@ant-design/icons";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 /**
  * 阿里云百炼（DashScope）OpenAI 兼容接口下可用的语音识别模型。
@@ -73,6 +76,56 @@ const TTS_VOICES: { value: string; label: string }[] = [
   { value: "Aiden", label: "Aiden（艾登 · 英文男声）" },
   { value: "Andre", label: "Andre（安德雷 · 英文男声）" },
 ];
+
+function SettingsField({
+  label,
+  action,
+  extra,
+  wide = false,
+  children,
+}: {
+  label: string;
+  action?: ReactNode;
+  extra?: ReactNode;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`settings-field${wide ? " settings-field--wide" : ""}`}>
+      <div className="settings-field__label-row">
+        <label className="settings-field__label">{label}</label>
+        {action}
+      </div>
+      {children}
+      {extra ? <div className="settings-field__extra">{extra}</div> : null}
+    </div>
+  );
+}
+
+function ConfigStatus({
+  ok,
+  label,
+  children,
+}: {
+  ok: boolean;
+  label: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="settings-status">
+      <div className="settings-status__line">
+        <Tag
+          color={ok ? "success" : "warning"}
+          style={{ marginInlineEnd: 0 }}
+        >
+          {ok ? "已配置" : "未配置"}
+        </Tag>
+        <Typography.Text strong>{label}</Typography.Text>
+      </div>
+      {children ? <div className="settings-status__meta">{children}</div> : null}
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   const [form] = Form.useForm<UpdateLlmSettingsInput>();
@@ -415,384 +468,606 @@ export default function SettingsPage() {
   };
 
   return (
-    <div>
-      <Typography.Title level={3}>设置</Typography.Title>
-      <Card
-        title="语音识别（STT）"
-        loading={sttLoading}
-        style={{ maxWidth: 640, marginBottom: 16 }}
-      >
-        <Alert
-          type={stt?.configured ? "success" : "warning"}
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={
-            stt?.configured
-              ? `语音识别已配置：${stt.provider} · ${stt.model}`
-              : "语音识别尚未配置"
-          }
-          description={
-            stt?.configured
-              ? `Key ${stt.api_key_masked ?? "***"} · ${stt.base_url}。App 的陪练麦克风会通过服务端调用阿里云百炼转写。`
-              : "未配置时 /api/coach/transcribe 返回 503，陪练麦克风回退到系统识别。请在下方填入阿里云百炼（DashScope）API Key。"
-          }
-        />
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="获取 Key"
-          description="阿里云百炼控制台 → API-KEY：https://bailian.console.aliyun.com/?apiKey=1 。同一个 DashScope Key 也可用于阿里云 TTS。"
-        />
-        <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-          <Space align="center">
-            <span>Provider</span>
-            <Select
-              style={{ width: 220 }}
-              value={sttProvider}
-              onChange={setSttProvider}
-              options={[{ value: "aliyun", label: "阿里云百炼（DashScope）" }]}
-            />
-          </Space>
-          <Input
-            placeholder="Base URL（默认 https://dashscope.aliyuncs.com/compatible-mode/v1）"
-            value={sttBaseUrl}
-            onChange={(e) => setSttBaseUrl(e.target.value)}
-          />
-          <Space align="center" style={{ width: "100%" }}>
-            <span style={{ width: 60 }}>Model</span>
-            <Select
-              style={{ width: 360 }}
-              value={sttCustomModel ? undefined : sttModel || undefined}
-              placeholder="默认 qwen3-asr-flash"
-              onChange={(value) => {
-                setSttCustomModel(false);
-                setSttModel(value ?? "");
-              }}
-              options={sttModelOptions}
-              showSearch
-              optionFilterProp="label"
-            />
-            <Button
-              type="link"
-              size="small"
-              onClick={() => setSttCustomModel((prev) => !prev)}
-            >
-              {sttCustomModel ? "从列表选择" : "自定义模型名"}
-            </Button>
-          </Space>
-          {sttCustomModel && (
-            <Input
-              placeholder="输入模型 ID（如 qwen3-asr-flash）"
-              value={sttModel}
-              onChange={(e) => setSttModel(e.target.value)}
-            />
-          )}
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            只列出支持 OpenAI 兼容 <code>/chat/completions</code> + <code>input_audio</code> 的百炼模型；
-            Paraformer / SenseVoice 等原生协议模型与当前后端请求格式不兼容。
+    <div className="settings-page">
+      <div className="settings-header">
+        <div>
+          <Typography.Title level={3} style={{ margin: 0 }}>
+            设置
+          </Typography.Title>
+          <Typography.Text type="secondary">
+            按模块管理大模型、语音与产品配置。
           </Typography.Text>
-          <Input.Password
-            placeholder={
-              stt?.api_key_set
-                ? `已配置 ${stt.api_key_masked ?? "***"}（留空保持不变）`
-                : "输入阿里云百炼 API Key"
-            }
-            value={sttKey}
-            onChange={(e) => setSttKey(e.target.value)}
-            autoComplete="new-password"
-          />
-          <Space>
-            <Button
-              type="primary"
-              loading={sttSaving}
-              onClick={() => void handleSaveStt()}
-            >
-              保存语音识别
-            </Button>
-            <Button
-              danger
-              disabled={!stt?.api_key_set}
-              loading={sttSaving}
-              onClick={() => void handleClearSttKey()}
-            >
-              清除 Key
-            </Button>
-          </Space>
-        </Space>
-      </Card>
+        </div>
+      </div>
 
-      <Card
-        title="语音合成（TTS）"
-        loading={ttsLoading}
-        style={{ maxWidth: 640, marginBottom: 16 }}
-      >
-        <Alert
-          type={tts?.configured ? "success" : "warning"}
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={
-            tts?.configured
-              ? `语音合成已配置：${tts.provider} · ${tts.model} · ${tts.voice}`
-              : "语音合成尚未配置"
-          }
-          description={
-            tts?.configured
-              ? `Key ${tts.api_key_masked ?? "***"} · ${tts.base_url}。App 的播客/陪练朗读会通过服务端调用阿里云百炼合成语音。`
-              : "未配置时 /api/coach/tts 返回 503，App 回退到系统朗读。请在下方填入阿里云百炼（DashScope）API Key（可与 STT 使用同一个 Key）。"
-          }
-        />
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="获取 Key"
-          description="阿里云百炼控制台 → API-KEY：https://bailian.console.aliyun.com/?apiKey=1 。同一个 DashScope Key 可用于 STT / TTS / 大模型。"
-        />
-        <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-          <Space align="center">
-            <span>Provider</span>
-            <Select
-              style={{ width: 220 }}
-              value={ttsProvider}
-              onChange={setTtsProvider}
-              options={[{ value: "aliyun", label: "阿里云百炼（DashScope）" }]}
-            />
-          </Space>
-          <Input
-            placeholder="Base URL（默认 https://dashscope.aliyuncs.com/api/v1）"
-            value={ttsBaseUrl}
-            onChange={(e) => setTtsBaseUrl(e.target.value)}
-          />
-          <Space align="center" style={{ width: "100%" }}>
-            <span style={{ width: 60 }}>Model</span>
-            <Select
-              style={{ width: 360 }}
-              value={ttsCustomModel ? undefined : ttsModel || undefined}
-              placeholder="默认 qwen3-tts-flash"
-              onChange={(value) => {
-                setTtsCustomModel(false);
-                setTtsModel(value ?? "");
-              }}
-              options={ttsModelOptions}
-              showSearch
-              optionFilterProp="label"
-            />
-            <Button
-              type="link"
-              size="small"
-              onClick={() => setTtsCustomModel((prev) => !prev)}
-            >
-              {ttsCustomModel ? "从列表选择" : "自定义模型名"}
-            </Button>
-          </Space>
-          {ttsCustomModel && (
-            <Input
-              placeholder="输入模型 ID（如 qwen3-tts-flash）"
-              value={ttsModel}
-              onChange={(e) => setTtsModel(e.target.value)}
-            />
-          )}
-          <Space align="center" style={{ width: "100%" }}>
-            <span style={{ width: 60 }}>音色</span>
-            <Select
-              style={{ width: 360 }}
-              value={ttsVoice}
-              onChange={(value) => setTtsVoice(value)}
-              options={ttsVoiceOptions}
-              showSearch
-              optionFilterProp="label"
-            />
-          </Space>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            使用百炼 <code>/api/v1/services/aigc/multimodal-generation/generation</code>；
-            `qwen3-tts-flash-realtime` 走 WebSocket，与当前后端不兼容。
-          </Typography.Text>
-          <Input.Password
-            placeholder={
-              tts?.api_key_set
-                ? `已配置 ${tts.api_key_masked ?? "***"}（留空保持不变）`
-                : "输入阿里云百炼 API Key"
-            }
-            value={ttsKey}
-            onChange={(e) => setTtsKey(e.target.value)}
-            autoComplete="new-password"
-          />
-          <Space>
-            <Button
-              type="primary"
-              loading={ttsSaving}
-              onClick={() => void handleSaveTts()}
-            >
-              保存语音合成
-            </Button>
-            <Button
-              danger
-              disabled={!tts?.api_key_set}
-              loading={ttsSaving}
-              onClick={() => void handleClearTtsKey()}
-            >
-              清除 Key
-            </Button>
-          </Space>
-        </Space>
-      </Card>
+      <Tabs
+        className="settings-tabs"
+        defaultActiveKey="llm"
+        items={[
+          {
+            key: "llm",
+            label: "大模型",
+            forceRender: true,
+            children: (
+              <div className="settings-panel">
+                <div className="settings-hint">
+                  <InfoCircleOutlined />
+                  <span>
+                    <strong>配置一处，双写墨言与职演。</strong>
+                    配置 OpenAI 兼容接口（Base URL / API Key / Model）。保存会同时写入墨言与职演——两个服务各管各的库，但产品上只有一份配置。任一侧失败会单独提示，不会静默只写一边。
+                  </span>
+                </div>
+                <Card
+                  className="settings-card"
+                  title="OpenAI 兼容接口"
+                  loading={loading}
+                  extra={
+                    <Tag
+                      color={settings?.api_key_set ? "success" : "warning"}
+                      style={{ marginInlineEnd: 0 }}
+                    >
+                      {settings?.api_key_set
+                        ? "API Key 已配置"
+                        : "API Key 未配置"}
+                    </Tag>
+                  }
+                >
+                  <Form form={form} layout="vertical">
+                    <div className="settings-field-grid">
+                      <Form.Item
+                        className="settings-field--wide"
+                        name="base_url"
+                        label="Base URL"
+                        rules={[
+                          { required: true, message: "请输入 Base URL" },
+                        ]}
+                        extra="例如 https://api.openai.com/v1"
+                      >
+                        <Input placeholder="https://api.openai.com/v1" />
+                      </Form.Item>
+                      <Form.Item
+                        name="model"
+                        label="Model"
+                        rules={[{ required: true, message: "请输入模型名" }]}
+                      >
+                        <Input placeholder="gpt-4o-mini" />
+                      </Form.Item>
+                      <Form.Item
+                        name="temperature"
+                        label="Temperature"
+                        initialValue={0.3}
+                      >
+                        <InputNumber
+                          min={0}
+                          max={2}
+                          step={0.1}
+                          style={{ width: "100%" }}
+                        />
+                      </Form.Item>
+                      <Form.Item
+                        className="settings-field--wide"
+                        name="api_key"
+                        label="API Key"
+                        extra={
+                          settings?.api_key_set
+                            ? `已配置：${settings.api_key_masked ?? "***"}（留空则不修改）`
+                            : "尚未配置 API Key"
+                        }
+                      >
+                        <Input.Password placeholder="sk-..." autoComplete="off" />
+                      </Form.Item>
+                    </div>
+                    <Space className="settings-actions" wrap>
+                      <Button
+                        type="primary"
+                        loading={saving}
+                        onClick={() => void handleSave()}
+                      >
+                        保存
+                      </Button>
+                      <Button
+                        danger
+                        disabled={!settings?.api_key_set}
+                        loading={saving}
+                        onClick={() => void handleClearKey()}
+                      >
+                        清除 Key
+                      </Button>
+                    </Space>
+                  </Form>
+                </Card>
+              </div>
+            ),
+          },
+          {
+            key: "voice",
+            label: "语音",
+            forceRender: true,
+            children: (
+              <div className="settings-panel">
+                <div className="settings-hint">
+                  <InfoCircleOutlined />
+                  <span>
+                    阿里云百炼 API Key 可在 STT / TTS / 大模型之间共用；控制台入口：
+                    <Typography.Link
+                      href="https://bailian.console.aliyun.com/?apiKey=1"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      获取 API Key ↗
+                    </Typography.Link>
+                  </span>
+                </div>
+                <div className="settings-grid">
+                  <Card
+                    className="settings-card"
+                    title="语音识别（STT）"
+                    loading={sttLoading}
+                  >
+                    <ConfigStatus
+                      ok={!!stt?.configured}
+                      label={
+                        stt?.configured
+                          ? `${stt.provider} · ${stt.model}`
+                          : "阿里云百炼"
+                      }
+                    >
+                      {stt?.configured ? (
+                        <>
+                          <div>
+                            Key {stt.api_key_masked ?? "***"} · {stt.base_url}
+                          </div>
+                          <div>
+                            App 的陪练麦克风会通过服务端调用阿里云百炼转写。
+                          </div>
+                        </>
+                      ) : (
+                        <div>
+                          未配置时 /api/coach/transcribe 返回 503，陪练麦克风回退到系统识别。请在下方填入阿里云百炼（DashScope）API Key。
+                        </div>
+                      )}
+                    </ConfigStatus>
+                    <div className="settings-field-grid">
+                      <SettingsField label="Provider">
+                        <Select
+                          aria-label="语音识别 Provider"
+                          style={{ width: "100%" }}
+                          value={sttProvider}
+                          onChange={setSttProvider}
+                          options={[
+                            {
+                              value: "aliyun",
+                              label: "阿里云百炼（DashScope）",
+                            },
+                          ]}
+                        />
+                      </SettingsField>
+                      <SettingsField
+                        label="Model"
+                        action={
+                          <Button
+                            type="link"
+                            size="small"
+                            className="settings-field__action"
+                            onClick={() =>
+                              setSttCustomModel((prev) => !prev)
+                            }
+                          >
+                            {sttCustomModel ? "从列表选择" : "自定义模型名"}
+                          </Button>
+                        }
+                      >
+                        <Select
+                          aria-label="语音识别 Model"
+                          style={{ width: "100%" }}
+                          value={
+                            sttCustomModel ? undefined : sttModel || undefined
+                          }
+                          placeholder="默认 qwen3-asr-flash"
+                          onChange={(value) => {
+                            setSttCustomModel(false);
+                            setSttModel(value ?? "");
+                          }}
+                          options={sttModelOptions}
+                          showSearch
+                          optionFilterProp="label"
+                        />
+                      </SettingsField>
+                      {sttCustomModel && (
+                        <SettingsField label="自定义模型 ID" wide>
+                          <Input
+                            aria-label="自定义语音识别模型 ID"
+                            placeholder="输入模型 ID（如 qwen3-asr-flash）"
+                            value={sttModel}
+                            onChange={(e) => setSttModel(e.target.value)}
+                          />
+                        </SettingsField>
+                      )}
+                      <SettingsField label="Base URL" wide>
+                        <Input
+                          aria-label="语音识别 Base URL"
+                          placeholder="默认 https://dashscope.aliyuncs.com/compatible-mode/v1"
+                          value={sttBaseUrl}
+                          onChange={(e) => setSttBaseUrl(e.target.value)}
+                        />
+                      </SettingsField>
+                      <SettingsField label="API Key" wide>
+                        <Input.Password
+                          aria-label="语音识别 API Key"
+                          placeholder={
+                            stt?.api_key_set
+                              ? "留空保持不变"
+                              : "输入阿里云百炼 API Key"
+                          }
+                          value={sttKey}
+                          onChange={(e) => setSttKey(e.target.value)}
+                          autoComplete="new-password"
+                        />
+                      </SettingsField>
+                    </div>
+                    <Typography.Paragraph
+                      type="secondary"
+                      className="settings-note"
+                    >
+                      只列出支持 OpenAI 兼容 <code>/chat/completions</code> +{" "}
+                      <code>input_audio</code> 的百炼模型；Paraformer /
+                      SenseVoice 等原生协议模型与当前后端请求格式不兼容。
+                    </Typography.Paragraph>
+                    <Space className="settings-actions" wrap>
+                      <Button
+                        type="primary"
+                        loading={sttSaving}
+                        onClick={() => void handleSaveStt()}
+                      >
+                        保存语音识别
+                      </Button>
+                      <Button
+                        danger
+                        disabled={!stt?.api_key_set}
+                        loading={sttSaving}
+                        onClick={() => void handleClearSttKey()}
+                      >
+                        清除 Key
+                      </Button>
+                    </Space>
+                  </Card>
 
-      <Card
-        title="播客"
-        style={{ maxWidth: 640, marginBottom: 16 }}
-        extra={
-          <Button
-            type="primary"
-            loading={podcastSaving}
-            onClick={() => void handleSavePodcast()}
-          >
-            保存播客配置
-          </Button>
-        }
-      >
-        <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-          <Space align="center">
-            <span>移动端显示播客入口</span>
-            <Switch
-              checked={podcastEnabled}
-              onChange={setPodcastEnabled}
-              checkedChildren="开"
-              unCheckedChildren="关"
-            />
-          </Space>
-          <Space align="center">
-            <span>Web 端显示播客入口</span>
-            <Switch
-              checked={podcastWebEnabled}
-              onChange={setPodcastWebEnabled}
-              checkedChildren="开"
-              unCheckedChildren="关"
-            />
-          </Space>
-          <Input.Password
-            placeholder={
-              podcast?.youtube_api_key
-                ? "已配置（留空保持不变）"
-                : "输入 YouTube Data API Key"
-            }
-            value={podcastKey}
-            onChange={(e) => setPodcastKey(e.target.value)}
-            autoComplete="new-password"
-          />
-          {(podcast?.app_enabled || podcast?.web_enabled) && !podcast.youtube_api_key && (
-            <Typography.Text type="warning">
-              已开启但未配置 Key，移动端搜索将不可用
-            </Typography.Text>
-          )}
-        </Space>
-      </Card>
-      <Typography.Paragraph type="secondary">
-        配置 OpenAI 兼容接口（base_url / api_key / model）。**保存会同时写入墨言与职演**——
-        两个服务各管各的库，但产品上只有一份配置。任一侧失败会单独提示，不会静默只写一边。
-      </Typography.Paragraph>
+                  <Card
+                    className="settings-card"
+                    title="语音合成（TTS）"
+                    loading={ttsLoading}
+                  >
+                    <ConfigStatus
+                      ok={!!tts?.configured}
+                      label={
+                        tts?.configured
+                          ? `${tts.provider} · ${tts.model} · ${tts.voice}`
+                          : "阿里云百炼"
+                      }
+                    >
+                      {tts?.configured ? (
+                        <>
+                          <div>
+                            Key {tts.api_key_masked ?? "***"} · {tts.base_url}
+                          </div>
+                          <div>
+                            App 的播客/陪练朗读会通过服务端调用阿里云百炼合成语音。
+                          </div>
+                        </>
+                      ) : (
+                        <div>
+                          未配置时 /api/coach/tts 返回 503，App 回退到系统朗读。请在下方填入阿里云百炼（DashScope）API Key（可与 STT 使用同一个 Key）。
+                        </div>
+                      )}
+                    </ConfigStatus>
+                    <div className="settings-field-grid">
+                      <SettingsField label="Provider">
+                        <Select
+                          aria-label="语音合成 Provider"
+                          style={{ width: "100%" }}
+                          value={ttsProvider}
+                          onChange={setTtsProvider}
+                          options={[
+                            {
+                              value: "aliyun",
+                              label: "阿里云百炼（DashScope）",
+                            },
+                          ]}
+                        />
+                      </SettingsField>
+                      <SettingsField label="音色">
+                        <Select
+                          aria-label="语音合成音色"
+                          style={{ width: "100%" }}
+                          value={ttsVoice}
+                          onChange={(value) => setTtsVoice(value)}
+                          options={ttsVoiceOptions}
+                          showSearch
+                          optionFilterProp="label"
+                        />
+                      </SettingsField>
+                      <SettingsField
+                        label="Model"
+                        wide
+                        action={
+                          <Button
+                            type="link"
+                            size="small"
+                            className="settings-field__action"
+                            onClick={() =>
+                              setTtsCustomModel((prev) => !prev)
+                            }
+                          >
+                            {ttsCustomModel ? "从列表选择" : "自定义模型名"}
+                          </Button>
+                        }
+                      >
+                        <Select
+                          aria-label="语音合成 Model"
+                          style={{ width: "100%" }}
+                          value={
+                            ttsCustomModel ? undefined : ttsModel || undefined
+                          }
+                          placeholder="默认 qwen3-tts-flash"
+                          onChange={(value) => {
+                            setTtsCustomModel(false);
+                            setTtsModel(value ?? "");
+                          }}
+                          options={ttsModelOptions}
+                          showSearch
+                          optionFilterProp="label"
+                        />
+                      </SettingsField>
+                      {ttsCustomModel && (
+                        <SettingsField label="自定义模型 ID" wide>
+                          <Input
+                            aria-label="自定义语音合成模型 ID"
+                            placeholder="输入模型 ID（如 qwen3-tts-flash）"
+                            value={ttsModel}
+                            onChange={(e) => setTtsModel(e.target.value)}
+                          />
+                        </SettingsField>
+                      )}
+                      <SettingsField label="Base URL" wide>
+                        <Input
+                          aria-label="语音合成 Base URL"
+                          placeholder="默认 https://dashscope.aliyuncs.com/api/v1"
+                          value={ttsBaseUrl}
+                          onChange={(e) => setTtsBaseUrl(e.target.value)}
+                        />
+                      </SettingsField>
+                      <SettingsField label="API Key" wide>
+                        <Input.Password
+                          aria-label="语音合成 API Key"
+                          placeholder={
+                            tts?.api_key_set
+                              ? "留空保持不变"
+                              : "输入阿里云百炼 API Key"
+                          }
+                          value={ttsKey}
+                          onChange={(e) => setTtsKey(e.target.value)}
+                          autoComplete="new-password"
+                        />
+                      </SettingsField>
+                    </div>
+                    <Typography.Paragraph
+                      type="secondary"
+                      className="settings-note"
+                    >
+                      使用百炼{" "}
+                      <code>
+                        /api/v1/services/aigc/multimodal-generation/generation
+                      </code>
+                      ；<code>qwen3-tts-flash-realtime</code> 走 WebSocket，与当前后端不兼容。
+                    </Typography.Paragraph>
+                    <Space className="settings-actions" wrap>
+                      <Button
+                        type="primary"
+                        loading={ttsSaving}
+                        onClick={() => void handleSaveTts()}
+                      >
+                        保存语音合成
+                      </Button>
+                      <Button
+                        danger
+                        disabled={!tts?.api_key_set}
+                        loading={ttsSaving}
+                        onClick={() => void handleClearTtsKey()}
+                      >
+                        清除 Key
+                      </Button>
+                    </Space>
+                  </Card>
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: "products",
+            label: "产品配置",
+            forceRender: true,
+            children: (
+              <div className="settings-panel">
+                <Card
+                  className="settings-card"
+                  title="播客"
+                  extra={
+                    <Button
+                      type="primary"
+                      loading={podcastSaving}
+                      onClick={() => void handleSavePodcast()}
+                    >
+                      保存播客配置
+                    </Button>
+                  }
+                >
+                  <div className="settings-toggle-grid">
+                    <div className="settings-toggle">
+                      <span className="settings-toggle__label">
+                        移动端显示播客入口
+                      </span>
+                      <Switch
+                        aria-label="移动端显示播客入口"
+                        checked={podcastEnabled}
+                        onChange={setPodcastEnabled}
+                        checkedChildren="开"
+                        unCheckedChildren="关"
+                      />
+                    </div>
+                    <div className="settings-toggle">
+                      <span className="settings-toggle__label">
+                        Web 端显示播客入口
+                      </span>
+                      <Switch
+                        aria-label="Web 端显示播客入口"
+                        checked={podcastWebEnabled}
+                        onChange={setPodcastWebEnabled}
+                        checkedChildren="开"
+                        unCheckedChildren="关"
+                      />
+                    </div>
+                  </div>
+                  <div className="settings-field-grid">
+                    <SettingsField label="YouTube Data API Key" wide>
+                      <Input.Password
+                        aria-label="YouTube Data API Key"
+                        placeholder={
+                          podcast?.youtube_api_key
+                            ? "留空保持不变"
+                            : "输入 YouTube Data API Key"
+                        }
+                        value={podcastKey}
+                        onChange={(e) => setPodcastKey(e.target.value)}
+                        autoComplete="new-password"
+                      />
+                    </SettingsField>
+                  </div>
+                  {(podcast?.app_enabled || podcast?.web_enabled) &&
+                    !podcast.youtube_api_key && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        message="已开启但未配置 Key，移动端搜索将不可用"
+                      />
+                    )}
+                </Card>
 
-      <Card loading={loading} style={{ maxWidth: 640 }}>
-        <Form form={form} layout="vertical">
-          <Form.Item
-            name="base_url"
-            label="Base URL"
-            rules={[{ required: true, message: "请输入 Base URL" }]}
-            extra="例如 https://api.openai.com/v1"
-          >
-            <Input placeholder="https://api.openai.com/v1" />
-          </Form.Item>
-          <Form.Item
-            name="model"
-            label="Model"
-            rules={[{ required: true, message: "请输入模型名" }]}
-          >
-            <Input placeholder="gpt-4o-mini" />
-          </Form.Item>
-          <Form.Item name="temperature" label="Temperature" initialValue={0.3}>
-            <InputNumber min={0} max={2} step={0.1} style={{ width: "100%" }} />
-          </Form.Item>
-          <Form.Item
-            name="api_key"
-            label="API Key"
-            extra={
-              settings?.api_key_set
-                ? `已配置：${settings.api_key_masked ?? "***"}（留空则不修改）`
-                : "尚未配置 API Key"
-            }
-          >
-            <Input.Password placeholder="sk-..." autoComplete="off" />
-          </Form.Item>
-          <Space>
-            <Button type="primary" loading={saving} onClick={() => void handleSave()}>
-              保存
-            </Button>
-            <Button
-              danger
-              disabled={!settings?.api_key_set}
-              loading={saving}
-              onClick={() => void handleClearKey()}
-            >
-              清除 Key
-            </Button>
-          </Space>
-        </Form>
-      </Card>
+                <div className="settings-grid">
+                  <Card className="settings-card" title="AI 陪练">
+                    <div className="settings-hint">
+                      <InfoCircleOutlined />
+                      <span>
+                        按用户发言轮次计；填 0 表示不限量，默认 100。超限时接口返回 429，不会调用模型。
+                      </span>
+                    </div>
+                    <Form
+                      form={coachForm}
+                      layout="vertical"
+                      onFinish={handleSaveCoach}
+                    >
+                      <div className="settings-field-grid">
+                        <Form.Item
+                          name="daily_turn_limit"
+                          label="每日上限（次 / 用户 / 天）"
+                          rules={[
+                            { required: true, message: "请输入每日上限" },
+                          ]}
+                        >
+                          <InputNumber
+                            min={0}
+                            max={100000}
+                            style={{ width: "100%" }}
+                          />
+                        </Form.Item>
+                        <Form.Item
+                          name="enabled"
+                          label="启用配额"
+                          valuePropName="checked"
+                        >
+                          <Switch />
+                        </Form.Item>
+                      </div>
+                      <Space className="settings-actions" wrap>
+                        <Button
+                          type="primary"
+                          htmlType="submit"
+                          loading={coachSaving}
+                        >
+                          保存配额设置
+                        </Button>
+                      </Space>
+                    </Form>
+                  </Card>
 
-      <Card title="AI 陪练" style={{ maxWidth: 640, marginTop: 16 }}>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="每日用量上限"
-          description="按用户发言轮次计。填 0 表示不限量；默认 100。超限时接口返回 429，不会调用模型。"
-        />
-        <Form form={coachForm} layout="vertical" onFinish={handleSaveCoach}>
-          <Form.Item
-            name="daily_turn_limit"
-            label="每日上限（次 / 用户 / 天）"
-            rules={[{ required: true, message: "请输入每日上限" }]}
-          >
-            <InputNumber min={0} max={100000} style={{ width: 200 }} />
-          </Form.Item>
-          <Form.Item name="enabled" label="启用配额" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" loading={coachSaving}>
-            保存配额设置
-          </Button>
-        </Form>
-      </Card>
-      <Card title="职演（Rehearse）" style={{ maxWidth: 640, marginTop: 16 }}>
-        <Alert
-          type={rehearse?.api_key_set ? "success" : "warning"}
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={
-            rehearse?.api_key_set ? `LLM 已配置：${rehearse.model}` : "LLM 尚未配置"
-          }
-          description={
-            rehearse?.api_key_set
-              ? `Key ${rehearse.api_key_masked ?? "***"} · ${rehearse.base_url}。换模型或换 Key 请用上面的 LLM 表单（保存会双写到这里）。`
-              : "未配置时 /api/rehearse/turn 与 /summary 会返回 503。请在上面的 LLM 表单里填 Key 并保存——保存会同时写入职演。"
-          }
-        />
-        <Form form={rehearseForm} layout="vertical" onFinish={handleSaveRehearse}>
-          <Form.Item
-            name="daily_turn_limit"
-            label="每日上限（轮 / 用户 / 天）"
-            rules={[{ required: true, message: "请输入每日上限" }]}
-          >
-            <InputNumber min={0} max={100000} style={{ width: 200 }} />
-          </Form.Item>
-          <Form.Item name="enabled" label="启用配额" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" loading={rehearseSaving}>
-            保存职演配额
-          </Button>
-        </Form>
-      </Card>
+                  <Card className="settings-card" title="职演（Rehearse）">
+                    <ConfigStatus
+                      ok={!!rehearse?.api_key_set}
+                      label={
+                        rehearse?.api_key_set
+                          ? `LLM · ${rehearse.model}`
+                          : "LLM"
+                      }
+                    >
+                      {rehearse?.api_key_set ? (
+                        <>
+                          <div>
+                            Key {rehearse.api_key_masked ?? "***"} ·{" "}
+                            {rehearse.base_url}
+                          </div>
+                          <div>
+                            换模型或换 Key 请到「大模型」区域，保存会双写到这里。
+                          </div>
+                        </>
+                      ) : (
+                        <div>
+                          未配置时 /api/rehearse/turn 与 /summary 会返回 503。请到「大模型」区域填写并保存——保存会同时写入职演。
+                        </div>
+                      )}
+                    </ConfigStatus>
+                    <Form
+                      form={rehearseForm}
+                      layout="vertical"
+                      onFinish={handleSaveRehearse}
+                    >
+                      <div className="settings-field-grid">
+                        <Form.Item
+                          name="daily_turn_limit"
+                          label="每日上限（轮 / 用户 / 天）"
+                          rules={[
+                            { required: true, message: "请输入每日上限" },
+                          ]}
+                        >
+                          <InputNumber
+                            min={0}
+                            max={100000}
+                            style={{ width: "100%" }}
+                          />
+                        </Form.Item>
+                        <Form.Item
+                          name="enabled"
+                          label="启用配额"
+                          valuePropName="checked"
+                        >
+                          <Switch />
+                        </Form.Item>
+                      </div>
+                      <Space className="settings-actions" wrap>
+                        <Button
+                          type="primary"
+                          htmlType="submit"
+                          loading={rehearseSaving}
+                        >
+                          保存职演配额
+                        </Button>
+                      </Space>
+                    </Form>
+                  </Card>
+                </div>
+              </div>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

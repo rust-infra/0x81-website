@@ -1,17 +1,21 @@
 import { useAdminAuth } from "@/auth/AdminAuthContext";
 import {
   BookOutlined,
+  CloseOutlined,
   CloudDownloadOutlined,
   DatabaseOutlined,
   ImportOutlined,
   LockOutlined,
+  MenuOutlined,
   SettingOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { Button, Layout, Menu, Typography } from "antd";
+import { Button, Drawer, Grid, Layout, Menu } from "antd";
+import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 const { Header, Sider, Content } = Layout;
+const { useBreakpoint } = Grid;
 
 const menuItems = [
   {
@@ -68,10 +72,63 @@ function selectedMenuKey(pathname: string): string {
   return pathname;
 }
 
+function SidebarContent({
+  selectedKey,
+  onSelect,
+  onClose,
+}: {
+  selectedKey: string;
+  onSelect: (key: string) => void;
+  onClose?: () => void;
+}) {
+  return (
+    <div className="admin-sidebar">
+      <div className="admin-brand">
+        <span className="admin-brand__mark" aria-hidden="true">
+          墨
+        </span>
+        <div className="admin-brand__copy">
+          <span className="admin-brand__name">墨言</span>
+          <span className="admin-brand__sub">管理后台</span>
+        </div>
+        {onClose ? (
+          <Button
+            type="text"
+            className="admin-sidebar__close"
+            icon={<CloseOutlined />}
+            aria-label="关闭导航"
+            onClick={onClose}
+          />
+        ) : null}
+      </div>
+
+      <Menu
+        className="admin-menu"
+        theme="dark"
+        mode="inline"
+        aria-label="管理导航"
+        selectedKeys={[selectedKey]}
+        items={menuItems}
+        onClick={({ key }) => onSelect(key)}
+      />
+    </div>
+  );
+}
+
 export default function AdminLayout() {
   const { token, logout } = useAdminAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const screens = useBreakpoint();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const isDesktop = screens.lg ?? true;
+  const selectedKey = selectedMenuKey(location.pathname);
+  const currentLabel =
+    menuItems.find((item) => item.key === selectedKey)?.label ?? "管理后台";
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
 
   if (!token) {
     return <Navigate to="/login" replace state={{ from: location }} />;
@@ -82,46 +139,73 @@ export default function AdminLayout() {
     navigate("/login", { replace: true });
   };
 
+  const handleNavigate = (key: string) => {
+    navigate(key);
+    setMobileNavOpen(false);
+  };
+
   return (
-    <Layout style={{ minHeight: "100vh" }}>
-      <Sider breakpoint="lg" collapsedWidth={0}>
-        <div
-          style={{
-            height: 64,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "#fff",
-            fontWeight: 600,
-          }}
-        >
-          墨言 Admin
-        </div>
-        <Menu
+    <Layout className="admin-shell">
+      {isDesktop ? (
+        <Sider
+          width={236}
           theme="dark"
-          mode="inline"
-          selectedKeys={[selectedMenuKey(location.pathname)]}
-          items={menuItems}
-          onClick={({ key }) => navigate(key)}
-        />
-      </Sider>
-      <Layout>
-        <Header
-          style={{
-            background: "#fff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingInline: 24,
-            borderBottom: "1px solid #f0f0f0",
+          trigger={null}
+          className="admin-sider"
+        >
+          <SidebarContent
+            selectedKey={selectedKey}
+            onSelect={handleNavigate}
+          />
+        </Sider>
+      ) : (
+        <Drawer
+          placement="left"
+          width={272}
+          open={mobileNavOpen}
+          onClose={() => setMobileNavOpen(false)}
+          closable={false}
+          styles={{
+            body: { padding: 0, background: "var(--admin-sider)" },
           }}
         >
-          <Typography.Text strong>管理控制台</Typography.Text>
-          <Button icon={<LockOutlined />} onClick={handleLock}>
+          <SidebarContent
+            selectedKey={selectedKey}
+            onSelect={handleNavigate}
+            onClose={() => setMobileNavOpen(false)}
+          />
+        </Drawer>
+      )}
+
+      <Layout className="admin-main">
+        <Header className="admin-header">
+          <div className="admin-header__left">
+            {!isDesktop ? (
+              <Button
+                type="text"
+                className="admin-header__menu"
+                icon={<MenuOutlined />}
+                aria-label="打开导航"
+                onClick={() => setMobileNavOpen(true)}
+              />
+            ) : null}
+            <nav className="admin-breadcrumb" aria-label="当前位置">
+              <span className="admin-breadcrumb__root">墨言</span>
+              <span className="admin-breadcrumb__sep" aria-hidden="true">
+                /
+              </span>
+              <span className="admin-breadcrumb__current">{currentLabel}</span>
+            </nav>
+          </div>
+          <Button
+            className="admin-header__lock"
+            icon={<LockOutlined />}
+            onClick={handleLock}
+          >
             锁定
           </Button>
         </Header>
-        <Content style={{ padding: 24 }}>
+        <Content className="admin-content">
           <Outlet />
         </Content>
       </Layout>
