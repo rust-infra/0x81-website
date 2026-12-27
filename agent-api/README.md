@@ -184,6 +184,9 @@ curl -sS -X POST http://127.0.0.1:18081/api/v1 \
 }
 ```
 
+当前 `micro-gateway` 只支持 unary 转发；`AgentService.StreamRun` 需用生成的
+`AgentServiceClient` 直连 gRPC（流式错误在终止 `RunEvent` 的 `RunResponse.result` 中）。
+
 ## 边界说明
 
 - **不是标准 unary gRPC 服务**：这里用的是 rust-micro 的 gRPC transport，即 go-micro
@@ -191,6 +194,9 @@ curl -sS -X POST http://127.0.0.1:18081/api/v1 \
   `AgentServiceClient`（或 go-micro 客户端）调用，`grpcurl` 直连不适用。
 - 服务默认 `MICRO_REGISTRY=mdns`（rust-micro 启用 `mdns` feature 时）；容器/CI
   等无多播环境请显式设置 `MICRO_REGISTRY=memory`（仅进程内）或接入 etcd/NATS。
+- Docker 镜像默认固定 `rust:1.99-bookworm`，runtime 安装 `bash` 供 compose 的
+  `4325` TCP healthcheck 使用；本机 arm64 构建如遇 SWR 的 `debian:trixie-slim` 仅
+  amd64 层，可加 `--build-arg DEBIAN_IMAGE=debian:trixie-slim`。
 - `GetSession` / `CompactSession` 中的 `state_json` / `outcome_json` 是 Tact 类型
   （`AgentState` / `CompactionOutcome`）的 JSON，字段随 Tact 版本演进；proto
   只固定外层形状。

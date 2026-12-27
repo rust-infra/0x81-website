@@ -12,6 +12,7 @@ Host 分流网关 + 多个产品站点与服务：
 | `auth.0x81.uk` | `moyan-backend` | **统一登录入口**。跨产品的能力域名，直连后端 `:4323`（不经前端）。与 `moyan.0x81.uk` 现在指向同一个后端，但语义不同——前者是「登录」这个能力，后者是墨言这个产品。客户端只认前者，所以将来 auth 抽成独立服务时只改网关一条路由，App 不用发版。设计见 `docs/superpowers/specs/2026-10-02-gateway-auth-design.md` |
 | `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/rehearse/*` 反代到 `rehearse-backend:4324`，其余路径是 Expo Web 产物（Telegram Mini App）。App 的生产 `API_URL` 仍是它，路径不变，设计见 `docs/superpowers/specs/2026-10-02-rehearse-design.md` |
 | `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
+| `agent.0x81.uk` | `micro-gateway` → `agent-api` | **Agent API**。`micro-gateway` 暴露 HTTP `ANY /api/v1`（`Micro-Service` / `Micro-Method` header 路由），经 rust-micro gRPC transport 转发给 `agent-api`（Tact agent，内部 `:4325`）。两者都不发布宿主机端口 |
 
 ## 架构
 
@@ -30,6 +31,7 @@ website-rs :80/:443     Axum 网关
       ├─ Host: auth.0x81.uk           →  moyan-backend :4323（统一登录入口，不经前端）
       ├─ Host: rehearse.0x81.uk       →  rehearse-web :4324（/api → rehearse-backend :4324；其余为 Expo Web / Telegram Mini App）
       ├─ Host: docker.0x81.uk         →  portainer :9000（Docker 管理面板；必须 Cloudflare Access）
+      ├─ Host: agent.0x81.uk          →  micro-gateway :8080（/api/v1 → gRPC → agent-api :4325）
       └─ 其它 Host                      →  本地路由（/health 等）
               │
               ▼
@@ -51,6 +53,8 @@ website-rs :80/:443     Axum 网关
 ├── moyan-backend/    # 墨言 API（Axum :4323）
 ├── rehearse-backend/ # 职演 API（Go / gin :4324；SQLite 或 Postgres）
 ├── rehearse-app/     # 职演 App（Expo / React Native；设计稿在 design/）
+├── agent-api/        # Agent API（rust-micro gRPC transport + Tact agent；内部 :4325）
+├── micro-gateway/    # HTTP /api/v1 → gRPC 协议网关（内部 :8080）
 ├── docs/             # 设计稿与实现计划
 └── docker-compose.yml
 ```
@@ -72,12 +76,13 @@ Compose 环境变量：
 - `PROXY_UPSTREAM_AUTH=moyan-backend`（统一登录入口，直连后端）
 - `PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web`（职演 Web/API 入口；容器内部监听 4324，`/api` 再反代到后端）
 - `PROXY_UPSTREAM_HOST_DOCKER=portainer`（Docker 管理面板；端口写死 9000，不发布宿主机端口）
+- `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`（Agent API 入口；HTTP `/api/v1` 由 micro-gateway 转成 gRPC 再打给 agent-api）
 
 ### 网关横切能力
 
 | 能力 | 说明 |
 |------|------|
-| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**，**`docker` → 9000（portainer，内部 HTTP）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
+| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**，**`docker` → 9000（portainer，内部 HTTP）**，**`agent` → 8080（micro-gateway → agent-api）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
 | TLS | rustls 监听 443（`TLS_CERT_PATH` / `TLS_KEY_PATH`，Cloudflare Origin Certificate）；未配置则仅 HTTP |
 | 压缩 | `CompressionLayer` |
 | CORS | `CorsLayer::permissive()` |
@@ -191,8 +196,9 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 ### 镜像与 tag
 
-- 9 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
-  `crab-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`rehearse-backend`、`rehearse-web`、`website-rs`）。
+- 11 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
+  `crab-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`rehearse-backend`、`rehearse-web`、`website-rs`、
+  `agent-api`、`micro-gateway`）。
 - 每次构建推不可变 tag **`sha-<完整 commit>`**；推 `v*` tag 时再推一个同名 tag（如 `v0.2.0`）。
   不生成 `latest`，部署只用不可变 tag。
 - 每个镜像写入标准 OCI labels，用来回答「这是哪份代码、什么时候打的」：
@@ -219,7 +225,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 | 方式 | 命令 / 触发 | 说明 |
 |------|-------------|------|
-| GitHub Actions（CI） | 推 `main`：构建并推全部 9 个镜像；推 `develop`：只验证构建；推 `v*` tag：构建并推送（另加同名 tag）；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
+| GitHub Actions（CI） | 推 `main`：构建并推全部 11 个镜像；推 `develop`：只验证构建；推 `v*` tag：构建并推送（另加同名 tag）；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
 | 本地强机构建 | `scripts/release-images.sh` | 走与 CI 相同的 Dockerfile / build-arg / tag，推同一套 GHCR。适合 Rust 编译重、或不想烧 Actions 分钟时 |
 
 本地发布：
@@ -227,14 +233,14 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 ```bash
 echo "$GHCR_WRITE_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 scripts/release-images.sh --dry-run                  # 先看会执行哪些 docker buildx 命令
-scripts/release-images.sh                            # 全部 9 个服务，tag=sha-<完整 HEAD>
+scripts/release-images.sh                            # 全部 11 个服务，tag=sha-<完整 HEAD>
 scripts/release-images.sh website-rs moyan-backend   # 只构建指定服务
 scripts/release-images.sh --tag v0.2.0               # 指定 tag
 ```
 
 `release-images.sh` 要求工作区干净（镜像必须对应一个已提交 commit），默认 `linux/amd64`。
 Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建机（或在 Actions 里构建）。
-只传部分服务适合补推同一 tag 下遗漏/失败的镜像；部署前该 tag 的 9 个镜像必须齐全
+只传部分服务适合补推同一 tag 下遗漏/失败的镜像；部署前该 tag 的 11 个镜像必须齐全
 （`docker-compose.prod.yml` 统一用同一个 `IMAGE_TAG`，缺任何一个都会在 `pull` 阶段失败）。
 首次推送后在 GitHub → Packages 确认各 package 的 Visibility 为 Private。
 
@@ -270,7 +276,7 @@ scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
   回滚成功后 previous 变成回滚前的版本，可来回切）。旧 tag 本地被清理后，回滚会重新从 GHCR
   `pull`，因此需要网络和足够容纳「旧版本」的磁盘空间。
 - 本地/特殊场景要跳过 TLS 自检：`SKIP_TLS_CHECK=1 scripts/deploy-images.sh <tag>`。
-- 旧镜像自动清理：默认只保留当前 tag 的 9 个镜像；`KEEP_PREVIOUS_IMAGES=1` 同时保留
+- 旧镜像自动清理：默认只保留当前 tag 的 11 个镜像；`KEEP_PREVIOUS_IMAGES=1` 同时保留
   `.deploy/previous`（离线回滚更快，但多占一份空间）；`PRUNE_OLD_IMAGES=0` 关闭自动清理。
   只匹配 `ghcr.io/rust-infra/0x81-website-*`，不会动其它镜像/容器/卷。
 - 手动清理（立即释放旧空间或 dry-run 查看）：
@@ -322,6 +328,30 @@ scripts/deploy-images.sh sha-<commit>     # 或 v0.2.0
   正常；容器终端、实时日志等 WebSocket 功能可能不可用，需要时改走 Cloudflare Tunnel 直连
   `localhost:9443`。管理面板响应在本路由下固定 `Cache-Control: no-store`，不参与缓存。
 
+### Agent API（agent.0x81.uk）
+
+- `agent-api`（Tact agent，rust-micro gRPC transport）与 `micro-gateway`（HTTP → gRPC 协议网关）
+  都在 `docker-compose.yml` / `docker-compose.prod.yml` 里，**不发布宿主机端口**；
+  `website-rs` 用 `PROXY_UPSTREAM_HOST_AGENT=micro-gateway` 反代，端口 8080 写死在
+  `website-rs/src/main.rs`，响应固定 `Cache-Control: no-store`。
+- 对外只有 `micro-gateway` 的 `ANY /api/v1`（加 `GET /health`）：服务名放 `Micro-Service`
+  header，方法名放 `Micro-Method` header；网关只接收 `Content-Type: application/json`，
+  body 与 JSON 响应原样转发。`agent-api` 的契约见 `agent-api/proto/agent/v1/agent.proto`
+  （方法名 `AgentService.Health` / `AgentService.CreateSession` / `AgentService.GetSession` /
+  `AgentService.Run` / `AgentService.StreamRun` / `AgentService.CancelRun` /
+  `AgentService.CompactSession`）。领域错误通过 200 JSON 的 `common.v1.Result result` 返回；
+  传输、编解码等框架错误映射为 `Micro-Error` JSON 与对应 HTTP 状态码。
+- 当前 `micro-gateway` 只支持 unary 转发；`AgentService.StreamRun` 是服务端流，暂不能通过
+  `/api/v1` 调用（需直连 rust-micro gRPC）。`StreamRun` 的领域错误在终止 `RunEvent` 的
+  `RunResponse.result` 中。
+- 两者都在同一 compose bridge 网络上用 `MICRO_REGISTRY=mdns` 互相发现（可用 `.env` 的
+  `MICRO_REGISTRY` 覆盖；已在本机 compose bridge 验证互通）。镜像构建固定
+  `rust:1.99-bookworm`；`agent-api` healthcheck 检查容器内 `4325` TCP，`micro-gateway`
+  healthcheck 检查 `http://localhost:8080/health`。具体 JSON/curl 调用与模型配置见
+  `agent-api/README.md` 与 `micro-gateway/README.md`。
+- 上线前需要给 `agent.0x81.uk` 加 Cloudflare DNS 记录（与其它 `*.0x81.uk` 一样指向本机），
+  并在 `.env` 配好 `AGENT_PROVIDER` / `AGENT_MODEL` / `AGENT_API_KEY`（或 `AGENT_BASE_URL`）。
+
 ## Rust 服务的构建与部署（CI 编译，服务器只运行）
 
 > 生产部署已切换为上一节的 **私有 GHCR 镜像**流程：`docker-compose.prod.yml` 使用 Dockerfile
@@ -372,7 +402,8 @@ workflow 的 matrix。
       ├─ scripts/fetch-rust.sh v0.1.0      ← 匿名即可（仓库 public），走 api.github.com
       │    └ 下到临时目录 → 校验 sha256 + ELF 架构 → bin/x.new → rename 覆盖
       └─ docker compose up -d              ← 只建 runtime 层（apt/pip，之后走缓存）
-           └ 9 个容器起来：2 个 Rust 服务挂载 bin/，1 个 Go 服务（职演）直接构建，6 个前端照常构建
+           └ 11 个容器起来：2 个 Rust 服务挂载 bin/，`agent-api`/`micro-gateway` 镜像自带 Rust 二进制，
+             1 个 Go 服务（职演）直接构建，6 个前端照常构建
 ```
 
 ### 服务器上的落盘与容器拓扑

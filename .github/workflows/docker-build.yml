@@ -75,6 +75,14 @@ jobs:
           - name: website-rs
             context: ./website-rs
             debian_image: debian:bookworm-slim
+          - name: agent-api
+            context: ./agent-api
+            rust_image: rust:1.99-bookworm
+            debian_image: debian:trixie-slim
+          - name: micro-gateway
+            context: ./micro-gateway
+            rust_image: rust:1.99-bookworm
+            debian_image: debian:trixie-slim
 
     steps:
       - name: Checkout
@@ -150,7 +158,7 @@ jobs:
           build-args: |
             NODE_IMAGE=node:20-alpine
             CADDY_IMAGE=caddy:2-alpine
-            RUST_IMAGE=rust:latest
+            RUST_IMAGE=${{ matrix.service.rust_image || 'rust:latest' }}
             DEBIAN_IMAGE=${{ matrix.service.debian_image }}
           cache-from: type=gha,scope=${{ matrix.service.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}

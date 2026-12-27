@@ -15,8 +15,14 @@
 - 缺少 `Micro-Service` / `Micro-Method` 时返回结构化 `400`。
 - 后端返回 `Micro-Error` 时，网关把错误码映射为 HTTP 状态码并返回同样的 JSON 错误。
 - 请求体默认上限 16 MiB，可通过 `GATEWAY_MAX_BODY_BYTES` 调整。
+- 当前只支持 unary RPC（`Client::call_raw`）；`StreamRun` 等服务端流方法暂不能通过
+  `/api/v1` 调用，需要直连 rust-micro gRPC。
+- 内部服务的领域错误（例如 `common.v1.Result`）由服务放在 200 JSON 响应体中，网关原样返回；
+  只有 `Micro-Error` 会被映射为 HTTP 非 2xx。
 
-内部服务需要支持 JSON 编码/解码（例如 rust-micro 的 `#[handler]` serde 服务，或自行用 `codec::json` 解码/编码的 proto 服务）。`micro-build` 生成的 proto handler 固定使用 protobuf 编解码，不能直接接收 JSON。
+内部服务需要支持 JSON 编码/解码（例如 rust-micro 的 `#[handler]` serde 服务，或
+`micro-build` 生成的 proto handler——它按请求 `Content-Type` 选择 protobuf 或 proto3
+JSON）。网关始终以 `application/json` 转发。
 
 ## 快速开始
 
@@ -60,7 +66,10 @@ curl -sS -X POST http://127.0.0.1:8080/api/v1 \
 
 ## 本地开发
 
-`.cargo/config.toml` 的 `paths` 把 `rust-micro` git 依赖覆盖到本机 `/Users/rg/Projects/rust-micro`，与 `../agent-api` 的做法一致；删除该文件后按 `Cargo.toml` 中固定的 git 分支构建。
+按 `Cargo.toml` 中固定的 `rust-micro` git 分支构建（具体 commit 见 `Cargo.lock`），不再使用本地
+`.cargo` 路径覆盖。Docker 镜像默认固定 `rust:1.99-bookworm`；本机 arm64 构建如遇 SWR 的
+`debian:trixie-slim` 仅 amd64 层，可加
+`--build-arg DEBIAN_IMAGE=debian:trixie-slim`。
 
 ## 测试
 

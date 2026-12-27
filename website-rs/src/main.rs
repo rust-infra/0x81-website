@@ -125,6 +125,10 @@ fn resolve_upstream(host: &str) -> Option<(&'static str, u16)> {
         // 等于宿主机 root）。website-rs 只做普通 HTTP 反代，WebSocket 终端/实时
         // 日志不经过这里（镜像/容器管理与删除走 REST，正常可用）。
         "docker.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_DOCKER", 9000)),
+        // Agent API（`micro-gateway` 的 HTTP `/api/v1` 入口）。`agent-api` 本身是
+        // rust-micro 的 gRPC transport 服务，不能被 website-rs 的普通 HTTP 反代直连；
+        // 由 micro-gateway 把 HTTP `/api/v1` 转成 gRPC 后再转发给 agent-api。
+        "agent.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_AGENT", 8080)),
         "0x81.uk" | "www.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_INDEX", 4320)),
         _ => None,
     }
@@ -142,7 +146,8 @@ async fn proxy_or_next(req: Request, next: middleware::Next) -> Response {
         } else {
             None
         };
-        return proxy_request(req, &upstream, port, preserve_host).await;
+        let no_store = is_no_store_host(&host);
+        return proxy_request(req, &upstream, port, preserve_host, no_store).await;
     }
 
     // 没匹配上任何上游 = 有请求打到了没配置的 Host（或主机名解析又漏了一种情况）。
@@ -164,12 +169,12 @@ async fn proxy_request(
     up_stream_host: &String,
     port: u16,
     preserve_host: Option<&str>,
+    no_store: bool,
 ) -> Response {
     let method = req.method().clone();
     let uri = req.uri().clone();
     let headers = req.headers().clone();
     let path = uri.path().to_string();
-    let no_store = preserve_host.is_some();
 
     let path_and_query = uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
     let target_url = format!("http://{up_stream_host}:{port}{}", path_and_query);
@@ -260,6 +265,11 @@ fn cache_control_for(path: &str, status: StatusCode, no_store: bool) -> &'static
         // Unknown extensions: short browser cache only.
         Some(_) => "public, max-age=60",
     }
+}
+
+/// Hosts whose responses must never enter any cache: admin UI and API endpoints.
+fn is_no_store_host(host: &str) -> bool {
+    matches!(host, "docker.0x81.uk" | "agent.0x81.uk")
 }
 
 fn is_hop_by_hop_header(name: &str) -> bool {
@@ -372,7 +382,7 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::{cache_control_for, request_host, resolve_upstream};
+    use super::{cache_control_for, is_no_store_host, request_host, resolve_upstream};
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::StatusCode;
@@ -419,6 +429,8 @@ mod tests {
             ("rehearse.0x81.uk", "PROXY_UPSTREAM_HOST_REHEARSE", 4324),
             // Docker 管理面板（Portainer 内部 HTTP 9000）
             ("docker.0x81.uk", "PROXY_UPSTREAM_HOST_DOCKER", 9000),
+            // Agent API（micro-gateway 的 HTTP → gRPC 入口，内部监听 8080）
+            ("agent.0x81.uk", "PROXY_UPSTREAM_HOST_AGENT", 8080),
             ("0x81.uk", "PROXY_UPSTREAM_HOST_INDEX", 4320),
             ("www.0x81.uk", "PROXY_UPSTREAM_HOST_INDEX", 4320),
         ] {
@@ -468,6 +480,17 @@ mod tests {
             cache_control_for("/", StatusCode::OK, false),
             "public, max-age=60, must-revalidate"
         );
+    }
+
+    /// `agent.0x81.uk` 是 API 入口，任何响应都不能进缓存。
+    #[test]
+    fn agent_api_host_disables_cache() {
+        assert_eq!(
+            cache_control_for("/api/v1", StatusCode::OK, is_no_store_host("agent.0x81.uk")),
+            "no-store"
+        );
+        assert!(is_no_store_host("docker.0x81.uk"));
+        assert!(!is_no_store_host("moyan.0x81.uk"));
     }
 
     /// h1：`Host` 头可能带端口，纯数字端口要剥掉。

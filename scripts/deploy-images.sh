@@ -2,7 +2,7 @@
 # 服务器侧：按 GHCR 镜像 tag 拉取并重建生产 Compose（不构建）。
 #
 # 行为：
-#   1) 校验 IMAGE_TAG（同名 tag 对应全部 9 个服务；不允许浮动 latest）；
+#   1) 校验 IMAGE_TAG（同名 tag 对应全部 11 个服务；不允许浮动 latest）；
 #   2) docker compose -f docker-compose.prod.yml config -q（校验插值）；
 #   2.5) 部署前先清理除当前版本外的旧 GHCR tag（腾出拉取新镜像的空间）；
 #   3) pull 全部镜像（任一失败则不动现有容器）；

@@ -219,6 +219,58 @@ services:
       - moyan-backend
     restart: unless-stopped
 
+  agent-api:
+    # Tact agent API（rust-micro gRPC transport + tact_agent_sdk）。
+    # 只在 compose 内网提供 go-micro gRPC transport，不 publish 宿主机端口；
+    # 公网经 website-rs（agent.0x81.uk）→ micro-gateway → agent-api 进入。
+    build:
+      context: ./agent-api
+    environment:
+      - AGENT_SERVICE_NAME=${AGENT_SERVICE_NAME:-agent-api}
+      - AGENT_SERVICE_VERSION=${AGENT_SERVICE_VERSION:-1.0.0}
+      - AGENT_PROVIDER=${AGENT_PROVIDER:-openai-chat}
+      - AGENT_MODEL=${AGENT_MODEL:-gpt-4o-mini}
+      - AGENT_API_KEY=${AGENT_API_KEY:-}
+      - AGENT_BASE_URL=${AGENT_BASE_URL:-}
+      - AGENT_SYSTEM_PROMPT=${AGENT_SYSTEM_PROMPT:-You are a helpful assistant.}
+      - AGENT_MAX_TURNS=${AGENT_MAX_TURNS:-32}
+      - MICRO_TRANSPORT=grpc
+      # 两个容器在同一 compose bridge 网络上，mdns 多播互通。
+      - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
+      - MICRO_SERVER_ADDRESS=0.0.0.0:4325
+      - RUST_LOG=${RUST_LOG:-info}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4325"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  micro-gateway:
+    # HTTP → gRPC 协议网关：ANY /api/v1 按 Micro-Service / Micro-Method
+    # header 把请求经 rust-micro gRPC transport 转发给注册中心里的服务。
+    # 对外由 website-rs 的 agent.0x81.uk 路由到这里（容器内 :8080）。
+    build:
+      context: ./micro-gateway
+    environment:
+      - GATEWAY_SERVICE_NAME=${GATEWAY_SERVICE_NAME:-micro-gateway}
+      - GATEWAY_SERVICE_VERSION=${GATEWAY_SERVICE_VERSION:-1.0.0}
+      - GATEWAY_LISTEN_ADDR=0.0.0.0:8080
+      - GATEWAY_MAX_BODY_BYTES=${GATEWAY_MAX_BODY_BYTES:-16777216}
+      - MICRO_TRANSPORT=grpc
+      - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
+      - RUST_LOG=${RUST_LOG:-info}
+    depends_on:
+      - agent-api
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
   portainer:
     # Docker 管理面板（docker.0x81.uk）。只在 Compose 内网监听 :9000（HTTP），
     # 不向宿主机 publish 端口；公网只经 website-rs 反代进入。
@@ -261,6 +313,8 @@ services:
       - PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web
       # Docker 管理面板：docker.0x81.uk → portainer:9000（必须在 Cloudflare Access 后面）
       - PROXY_UPSTREAM_HOST_DOCKER=portainer
+      # Agent API：agent.0x81.uk → micro-gateway:8080（HTTP /api/v1 → gRPC）
+      - PROXY_UPSTREAM_HOST_AGENT=micro-gateway
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
@@ -276,6 +330,7 @@ services:
       - moyan-web
       - moyan-admin
       - rehearse-web
+      - micro-gateway
       - portainer
     restart: unless-stopped
     healthcheck:

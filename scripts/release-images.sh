@@ -12,13 +12,13 @@
 #   - docker buildx 可用。
 #
 # 用法：
-#   scripts/release-images.sh                        # 全部 9 个服务，tag=sha-<HEAD 完整 commit>
+#   scripts/release-images.sh                        # 全部 11 个服务，tag=sha-<HEAD 完整 commit>
 #   scripts/release-images.sh --tag v0.2.0           # 指定 tag
 #   scripts/release-images.sh --tag sha-abc... website-rs moyan-backend  # 只构建指定服务
 #   scripts/release-images.sh --platform linux/arm64 ...  # 仅当 Dockerfile 已支持该架构
 #   scripts/release-images.sh --dry-run              # 只打印命令，不构建/推送
 #
-# 只指定部分服务适合「补推同一 tag 下遗漏/失败的镜像」；部署前该 tag 的 9 个镜像必须
+# 只指定部分服务适合「补推同一 tag 下遗漏/失败的镜像」；部署前该 tag 的 11 个镜像必须
 # 全部存在于 GHCR（docker-compose.prod.yml 统一用同一个 IMAGE_TAG，pull 会校验）。
 #
 # 镜像命名：ghcr.io/rust-infra/0x81-website-<service>:<tag>
@@ -26,21 +26,22 @@
 # org.opencontainers.image.created=<UTC 构建时间>、org.opencontainers.image.source=<仓库地址>、
 # org.opencontainers.image.version=<tag>（CI 由 docker/metadata-action 写入同一组标准字段）。
 # 可用环境变量覆盖：IMAGE_PREFIX / IMAGE_TAG / PLATFORM / NODE_IMAGE / CADDY_IMAGE /
-# RUST_IMAGE / DEBIAN_IMAGE / MOYAN_DEBIAN_IMAGE / GOPROXY / API_URL / AUTH_URL / SOURCE_URL。
+# RUST_IMAGE / AGENT_RUST_IMAGE / DEBIAN_IMAGE / MOYAN_DEBIAN_IMAGE / GOPROXY / API_URL /
+# AUTH_URL / SOURCE_URL。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-ALL_SERVICES="website 0xindex crab-web moyan-backend moyan-web moyan-admin rehearse-backend rehearse-web website-rs"
+ALL_SERVICES="website 0xindex crab-web moyan-backend moyan-web moyan-admin rehearse-backend rehearse-web website-rs agent-api micro-gateway"
 
 usage() {
     cat <<'EOF'
 用法: scripts/release-images.sh [--tag TAG] [--prefix PREFIX] [--platform PLATFORM] [--dry-run] [service ...]
 
-默认构建全部 9 个服务并推送到 ghcr.io/rust-infra/0x81-website-<service>:sha-<HEAD>。
+默认构建全部 11 个服务并推送到 ghcr.io/rust-infra/0x81-website-<service>:sha-<HEAD>。
 service 可选项：website 0xindex crab-web moyan-backend moyan-web moyan-admin
-                rehearse-backend rehearse-web website-rs
-只指定部分服务适合补推同一 tag 下遗漏的镜像；部署前该 tag 的 9 个镜像必须齐全。
+                rehearse-backend rehearse-web website-rs agent-api micro-gateway
+只指定部分服务适合补推同一 tag 下遗漏的镜像；部署前该 tag 的 11 个镜像必须齐全。
 EOF
 }
 
@@ -134,6 +135,7 @@ fi
 NODE_IMAGE=${NODE_IMAGE:-node:20-alpine}
 CADDY_IMAGE=${CADDY_IMAGE:-caddy:2-alpine}
 RUST_IMAGE=${RUST_IMAGE:-rust:latest}
+AGENT_RUST_IMAGE=${AGENT_RUST_IMAGE:-rust:1.99-bookworm}
 DEBIAN_IMAGE=${DEBIAN_IMAGE:-debian:bookworm-slim}
 MOYAN_DEBIAN_IMAGE=${MOYAN_DEBIAN_IMAGE:-debian:trixie-slim}
 GOPROXY=${GOPROXY:-https://proxy.golang.org,direct}
@@ -189,6 +191,14 @@ build_one() {
             args+=(
                 --build-arg "RUST_IMAGE=$RUST_IMAGE"
                 --build-arg "DEBIAN_IMAGE=$DEBIAN_IMAGE"
+            )
+            ;;
+        agent-api|micro-gateway)
+            context="./$svc"
+            dockerfile=Dockerfile
+            args+=(
+                --build-arg "RUST_IMAGE=$AGENT_RUST_IMAGE"
+                --build-arg "DEBIAN_IMAGE=debian:trixie-slim"
             )
             ;;
         *)

@@ -1,5 +1,5 @@
-# Defaults use Huawei SWR Docker Hub mirror (avoids docker.io / daocloud timeouts).
-ARG RUST_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/rust:latest
+# Pin to the workspace rust-version (1.99); the SWR rust:latest mirror lags at 1.91.
+ARG RUST_IMAGE=rust:1.99-bookworm
 ARG DEBIAN_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/debian:trixie-slim
 
 # Build stage. rust-micro 依赖通过 GitHub 拉取（见 Cargo.lock）。
