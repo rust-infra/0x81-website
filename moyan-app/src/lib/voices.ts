@@ -129,6 +129,28 @@ export const ALIYUN_VOICES: VoiceOption[] = [
   { id: 'Kiki', name: '粤语-阿清', language: 'zh/en' },
 ];
 
+export const EDGE_VOICES: VoiceOption[] = [
+  { id: 'en-US-AriaNeural', name: 'Aria (Female)', language: 'en-US' },
+  { id: 'en-US-AndrewNeural', name: 'Andrew (Male)', language: 'en-US' },
+  { id: 'en-US-AvaNeural', name: 'Ava (Female)', language: 'en-US' },
+  { id: 'en-US-BrianNeural', name: 'Brian (Male)', language: 'en-US' },
+  { id: 'en-US-EmmaNeural', name: 'Emma (Female)', language: 'en-US' },
+  { id: 'en-US-GuyNeural', name: 'Guy (Male)', language: 'en-US' },
+  { id: 'en-US-JennyNeural', name: 'Jenny (Female)', language: 'en-US' },
+  { id: 'en-GB-SoniaNeural', name: 'Sonia (Female, British)', language: 'en-GB' },
+  { id: 'en-GB-RyanNeural', name: 'Ryan (Male, British)', language: 'en-GB' },
+];
+
+export const EDGE_ZH_VOICES: VoiceOption[] = [
+  { id: 'zh-CN-XiaoxiaoNeural', name: '晓晓 (女声)', language: 'zh-CN' },
+  { id: 'zh-CN-XiaoyiNeural', name: '晓伊 (女声)', language: 'zh-CN' },
+  { id: 'zh-CN-YunxiNeural', name: '云希 (男声)', language: 'zh-CN' },
+  { id: 'zh-CN-YunjianNeural', name: '云健 (男声)', language: 'zh-CN' },
+  { id: 'zh-CN-YunyangNeural', name: '云扬 (男声)', language: 'zh-CN' },
+  { id: 'zh-CN-liaoning-XiaobeiNeural', name: '晓北 (东北女声)', language: 'zh-CN' },
+  { id: 'zh-CN-shaanxi-XiaoniNeural', name: '晓妮 (陕西女声)', language: 'zh-CN' },
+];
+
 export function voicesForProvider(
   provider: string | undefined,
   zh: boolean
@@ -140,6 +162,8 @@ export function voicesForProvider(
       return ELEVENLABS_VOICES;
     case 'aliyun':
       return ALIYUN_VOICES;
+    case 'edge':
+      return zh ? EDGE_ZH_VOICES : EDGE_VOICES;
     default:
       return [];
   }

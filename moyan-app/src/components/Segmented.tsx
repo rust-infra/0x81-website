@@ -21,17 +21,26 @@ export default function Segmented<T extends string>({
   value,
   onChange,
   style,
+  wrap = false,
 }: {
   options: readonly SegmentOption<T>[];
   value: T | undefined;
   onChange: (key: T) => void;
   style?: StyleProp<ViewStyle>;
+  wrap?: boolean;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
 
   return (
-    <View style={[styles.track, { backgroundColor: c.tagBg }, style]}>
+    <View
+      style={[
+        styles.track,
+        wrap && styles.trackWrap,
+        { backgroundColor: c.tagBg },
+        style,
+      ]}
+    >
       {options.map((option) => {
         const active = option.key === value;
         return (
@@ -42,6 +51,7 @@ export default function Segmented<T extends string>({
             accessibilityState={{ selected: active }}
             style={[
               styles.segment,
+              wrap && styles.segmentWrap,
               active && {
                 backgroundColor: c.card,
                 borderColor: c.border,
@@ -72,6 +82,7 @@ const styles = StyleSheet.create({
     padding: 3,
     gap: 3,
   },
+  trackWrap: { flexWrap: 'wrap' },
   segment: {
     flex: 1,
     minWidth: 0,
@@ -81,5 +92,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  segmentWrap: { flexBasis: '28%', flexGrow: 1 },
   label: { fontSize: 12 },
 });

@@ -1,9 +1,11 @@
 // 设置驱动的跨平台朗读：
 // - webspeech → expo-speech（原生 TTS，语速/语言跟随设置）
 // - google / elevenlabs / aliyun → HTTP 合成，缓存到本地文件后用 expo-audio 播放
+// - edge → 走后端 /api/coach/tts（Rust 直连 Edge WebSocket），失败回退原生 TTS
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
+import { apiFetch } from './api';
 import type { UserSettings } from './types';
 import { GOOGLE_ZH_VOICES } from './voices';
 
@@ -22,6 +24,8 @@ export interface SpeechSettings extends UserSettings {
   aliyunKey?: string;
   aliyunVoice?: string;
   aliyunModel?: string;
+  edgeVoice?: string;
+  edgeZhVoice?: string;
   /** Speech-to-text engine. Gemini uses the user's own API key, stored locally. */
   sttProvider?: SttProvider;
   googleCloudServiceAccountJson?: string;
@@ -53,6 +57,8 @@ const DEFAULTS: SpeechSettings = {
   aliyunKey: '',
   aliyunVoice: 'Cherry',
   aliyunModel: 'qwen-tts',
+  edgeVoice: 'en-US-AriaNeural',
+  edgeZhVoice: 'zh-CN-XiaoxiaoNeural',
   sttProvider: 'system',
   googleCloudServiceAccountJson: '',
   googleCloudProjectId: '',
@@ -441,7 +447,8 @@ async function speakWithProvider(
   text: string,
   settings: SpeechSettings,
   lang: 'en' | 'zh',
-  token: number
+  token: number,
+  rate: number
 ): Promise<boolean> {
   switch (settings.provider) {
     case 'google': {
@@ -528,6 +535,34 @@ async function speakWithProvider(
         return false;
       }
     }
+    case 'edge': {
+      const voice =
+        lang === 'zh'
+          ? settings.edgeZhVoice || 'zh-CN-XiaoxiaoNeural'
+          : settings.edgeVoice || 'en-US-AriaNeural';
+      try {
+        const res = await apiFetch('/api/coach/tts', {
+          method: 'POST',
+          body: JSON.stringify({
+            text,
+            language: lang === 'zh' ? 'zh-CN' : 'en-US',
+            voice,
+            provider: 'edge',
+            rate: Math.round((rate - 1) * 100),
+          }),
+        });
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.length === 0) return false;
+        return await playBytes(
+          bytes,
+          `edge-${voice}-${text}`,
+          !!settings.cacheEnabled,
+          token
+        );
+      } catch {
+        return false;
+      }
+    }
     default:
       return false;
   }
@@ -572,7 +607,7 @@ export async function speak(
     const segLang = seg.lang;
     let played = false;
     try {
-      played = await speakWithProvider(seg.text, settings, segLang, token);
+      played = await speakWithProvider(seg.text, settings, segLang, token, rate);
     } catch {
       played = false;
     }

@@ -1,4 +1,4 @@
-//! 管理端「语音合成（TTS）」设置：当前只接阿里云百炼（DashScope）Qwen3-TTS。
+//! 管理端「语音合成（TTS）」设置：支持阿里云百炼（DashScope）Qwen3-TTS 与 Edge TTS。
 //!
 //! 结构对齐 `models/stt.rs`：DB 是权威来源，env 只补空字段；对外响应里的密钥永远掩码。
 
@@ -7,13 +7,15 @@ use serde::{Deserialize, Serialize};
 use crate::models::mask_api_key;
 
 pub const TTS_PROVIDER_ALIYUN: &str = "aliyun";
+pub const TTS_PROVIDER_EDGE: &str = "edge";
 pub const TTS_ALIYUN_DEFAULT_BASE_URL: &str = "https://dashscope.aliyuncs.com/api/v1";
 pub const TTS_ALIYUN_DEFAULT_MODEL: &str = "qwen3-tts-flash";
 pub const TTS_ALIYUN_DEFAULT_VOICE: &str = "Cherry";
+pub const TTS_EDGE_DEFAULT_VOICE: &str = "en-US-AriaNeural";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsSettingsStored {
-    /// 语音合成提供方；目前只支持 `aliyun`。
+    /// 语音合成提供方；支持 `aliyun` 与 `edge`。
     #[serde(default)]
     pub provider: String,
     #[serde(default)]
@@ -39,7 +41,7 @@ impl Default for TtsSettingsStored {
 }
 
 impl TtsSettingsStored {
-    /// 提供方为空时按阿里云处理（只有一个可选项）。
+    /// 提供方为空时按阿里云处理（兼容历史配置）。
     pub fn effective_provider(&self) -> &str {
         let provider = self.provider.trim();
         if provider.is_empty() {
@@ -69,15 +71,21 @@ impl TtsSettingsStored {
 
     pub fn effective_voice(&self) -> &str {
         let voice = self.voice.trim();
-        if voice.is_empty() {
-            TTS_ALIYUN_DEFAULT_VOICE
-        } else {
-            voice
+        if !voice.is_empty() {
+            return voice;
+        }
+        match self.effective_provider() {
+            TTS_PROVIDER_EDGE => TTS_EDGE_DEFAULT_VOICE,
+            _ => TTS_ALIYUN_DEFAULT_VOICE,
         }
     }
 
     pub fn is_configured(&self) -> bool {
-        self.effective_provider() == TTS_PROVIDER_ALIYUN && !self.api_key.trim().is_empty()
+        match self.effective_provider() {
+            TTS_PROVIDER_EDGE => true,
+            TTS_PROVIDER_ALIYUN => !self.api_key.trim().is_empty(),
+            _ => false,
+        }
     }
 }
 
@@ -124,6 +132,16 @@ mod tests {
         assert!(stored.is_configured());
         stored.provider = "google".to_string();
         assert!(!stored.is_configured());
+    }
+
+    #[test]
+    fn edge_is_configured_without_key_and_has_its_own_default_voice() {
+        let stored = TtsSettingsStored {
+            provider: TTS_PROVIDER_EDGE.to_string(),
+            ..Default::default()
+        };
+        assert!(stored.is_configured());
+        assert_eq!(stored.effective_voice(), TTS_EDGE_DEFAULT_VOICE);
     }
 
     #[test]

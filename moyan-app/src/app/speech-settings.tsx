@@ -63,7 +63,8 @@ export default function SpeechSettingsScreen() {
 
   const googleCloudReady = !!speech?.googleCloudServiceAccountJson?.trim();
   const geminiReady = !!speech?.geminiApiKey?.trim();
-  const ttsReady = !!ttsKey[ttsProvider];
+  const ttsNoKey = ttsProvider === 'webspeech' || ttsProvider === 'edge';
+  const ttsReady = ttsNoKey || !!ttsKey[ttsProvider];
 
   const sttSection = (
     <>
@@ -174,7 +175,7 @@ export default function SpeechSettingsScreen() {
     <>
       <SectionLabel>{t('ttsLabel')}</SectionLabel>
       <Group>
-        {ttsProvider === 'webspeech' ? (
+        {ttsNoKey ? (
           <View style={styles.hint}>
             <Text style={[styles.hintText, { color: c.inkMuted }]}>{t('noKeyNeeded')}</Text>
           </View>

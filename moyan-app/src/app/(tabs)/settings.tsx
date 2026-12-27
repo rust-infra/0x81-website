@@ -48,6 +48,7 @@ const TTS_SEGMENTS = [
   { key: 'google', labelKey: 'segGoogle' },
   { key: 'elevenlabs', labelKey: 'segElevenLabs' },
   { key: 'aliyun', labelKey: 'segAliyun' },
+  { key: 'edge', labelKey: 'segEdge' },
 ] as const;
 
 const STT_SEGMENTS = [
@@ -110,6 +111,10 @@ export default function SettingsScreen() {
         return zh ? speech.elevenLabsZhVoiceId || '' : speech.elevenLabsVoiceId || '';
       case 'aliyun':
         return zh ? speech.aliyunVoice || '' : speech.aliyunVoice || '';
+      case 'edge':
+        return zh
+          ? speech.edgeZhVoice || 'zh-CN-XiaoxiaoNeural'
+          : speech.edgeVoice || 'en-US-AriaNeural';
       case 'webspeech':
         return zh ? speech.speech_zh_voice || '' : speech.speech_voice || '';
       default:
@@ -144,6 +149,12 @@ export default function SettingsScreen() {
       updateSpeech(voicePicker === 'zh' ? { elevenLabsZhVoiceId: option.id } : { elevenLabsVoiceId: option.id });
     } else if (speech.provider === 'aliyun') {
       updateSpeech({ aliyunVoice: option.id });
+    } else if (speech.provider === 'edge') {
+      updateSpeech(
+        voicePicker === 'zh'
+          ? { edgeZhVoice: option.id }
+          : { edgeVoice: option.id }
+      );
     } else {
       updateSpeech(
         voicePicker === 'zh'
@@ -288,7 +299,7 @@ export default function SettingsScreen() {
         ? !speech?.geminiApiKey?.trim()
         : false;
 
-  const ttsNeedsKey = ttsProvider !== 'webspeech';
+  const ttsNeedsKey = ttsProvider !== 'webspeech' && ttsProvider !== 'edge';
   const ttsKeyMissing =
     ttsProvider === 'google'
       ? !speech?.googleKey
@@ -299,7 +310,10 @@ export default function SettingsScreen() {
           : false;
 
   const showsEnVoice =
-    ttsProvider === 'google' || ttsProvider === 'elevenlabs' || ttsProvider === 'webspeech';
+    ttsProvider === 'google' ||
+    ttsProvider === 'elevenlabs' ||
+    ttsProvider === 'webspeech' ||
+    ttsProvider === 'edge';
   const showsZhVoice = showsEnVoice || ttsProvider === 'aliyun';
 
   return (
@@ -393,6 +407,7 @@ export default function SettingsScreen() {
           <View style={styles.inlineRow}>
             <Text style={[styles.rowTitle, { color: c.ink }]}>{t('ttsLabel')}</Text>
             <Segmented
+              wrap
               style={styles.inlineControl}
               options={TTS_SEGMENTS.map((s) => ({ key: s.key, label: t(s.labelKey) }))}
               value={ttsProvider}

@@ -1,8 +1,11 @@
+import asyncio
 import hashlib
+import importlib.util
 import json
 import logging
 import os
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -42,8 +45,17 @@ PIPER_CONFIG = Path(
 PIPER_BIN = Path(os.getenv("DH_PIPER_BIN", BASE / ".venv/bin/piper"))
 RUN_DEMO = BASE / "scripts/run_demo.sh"
 
-DEFAULT_VOICE = "en_US-lessac-high"
-ENGINE_VERSION = "musetalk15-piper-lessac-high-v1"
+TTS_PROVIDER = os.getenv("DH_TTS_PROVIDER", "piper").strip().lower()
+if TTS_PROVIDER not in ("edge", "piper"):
+    TTS_PROVIDER = "piper"
+EDGE_VOICE = os.getenv("DH_EDGE_VOICE", "en-US-AriaNeural").strip() or "en-US-AriaNeural"
+DEFAULT_PIPER_VOICE = "en_US-lessac-high"
+DEFAULT_VOICE = EDGE_VOICE if TTS_PROVIDER == "edge" else DEFAULT_PIPER_VOICE
+ENGINE_VERSION = (
+    "musetalk15-edge-v1"
+    if TTS_PROVIDER == "edge"
+    else "musetalk15-piper-lessac-high-v1"
+)
 QUEUE: queue.Queue[str] = queue.Queue()
 MAX_QUEUE = int(os.getenv("DH_MAX_QUEUE", "500"))
 
@@ -215,7 +227,7 @@ def create_job(
     )
 
 
-def synthesize(text: str, wav_path: Path) -> None:
+def synthesize_piper(text: str, wav_path: Path) -> None:
     if not PIPER_MODEL.exists() or not PIPER_CONFIG.exists():
         raise RuntimeError(f"piper voice missing: {PIPER_MODEL}")
     wav_path.parent.mkdir(parents=True, exist_ok=True)
@@ -238,6 +250,65 @@ def synthesize(text: str, wav_path: Path) -> None:
     )
     if result.returncode != 0 or not wav_path.exists():
         raise RuntimeError(f"piper failed: {result.stderr[-800:]}")
+
+
+def resolve_edge_voice(voice: str) -> str:
+    """接受 edge-tts 音色名（如 en-US-AriaNeural），其他值回退到 DH_EDGE_VOICE。"""
+    value = voice.strip()
+    if re.match(r"^[a-z]{2,3}(?:-[A-Za-z0-9]+)+Neural$", value):
+        return value
+    return EDGE_VOICE
+
+
+def synthesize_edge(text: str, wav_path: Path, voice: str) -> None:
+    if importlib.util.find_spec("edge_tts") is None:
+        raise RuntimeError("edge-tts is not installed (run scripts/setup.sh)")
+    wav_path.parent.mkdir(parents=True, exist_ok=True)
+    mp3_path = wav_path.with_suffix(".edge.mp3")
+
+    async def run() -> None:
+        import edge_tts
+
+        communicate = edge_tts.Communicate(text, voice)
+        await asyncio.wait_for(communicate.save(str(mp3_path)), timeout=60)
+
+    try:
+        asyncio.run(run())
+        if not mp3_path.exists() or mp3_path.stat().st_size == 0:
+            raise RuntimeError("edge-tts returned no audio")
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(mp3_path),
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                str(wav_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if result.returncode != 0 or not wav_path.exists():
+            raise RuntimeError(f"edge-tts ffmpeg failed: {result.stderr[-800:]}")
+    finally:
+        mp3_path.unlink(missing_ok=True)
+
+
+def synthesize(text: str, wav_path: Path, voice: str = DEFAULT_VOICE) -> None:
+    if TTS_PROVIDER == "edge":
+        try:
+            synthesize_edge(text, wav_path, resolve_edge_voice(voice))
+            return
+        except Exception as exc:
+            log.warning("edge-tts failed, falling back to piper: %s", exc)
+            wav_path.unlink(missing_ok=True)
+    synthesize_piper(text, wav_path)
 
 
 def render_video(key: str, wav_path: Path) -> Path:
@@ -287,7 +358,7 @@ def run_job(key: str) -> None:
     update_job(key, status="processing", error=None)
     try:
         wav = AUDIO / f"{key}.wav"
-        synthesize(job["text"], wav)
+        synthesize(job["text"], wav, job.get("voice", DEFAULT_VOICE))
         render_video(key, wav)
         update_job(key, status="ready", error=None)
         log.info("clip ready %s", key)
@@ -348,6 +419,9 @@ def health() -> dict:
         "anchorExists": ANCHOR_VIDEO.exists(),
         "piper": str(PIPER_MODEL),
         "piperExists": PIPER_MODEL.exists(),
+        "ttsProvider": TTS_PROVIDER,
+        "edgeVoice": EDGE_VOICE if TTS_PROVIDER == "edge" else None,
+        "edgeTtsInstalled": importlib.util.find_spec("edge_tts") is not None,
         "poster": str(POSTER),
         "posterExists": POSTER.exists(),
         "gpu": gpu.stdout.strip() if gpu.returncode == 0 else None,

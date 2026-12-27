@@ -224,10 +224,14 @@ pub struct TtsRequest {
     pub text: String,
     pub language: Option<String>,
     pub voice: Option<String>,
+    /// 可选覆盖管理端默认 provider（目前支持 `aliyun` / `edge`）。
+    pub provider: Option<String>,
+    /// 语速偏移百分比（如 -10 表示 0.9×）；目前仅 Edge 使用。
+    pub rate: Option<i32>,
 }
 
-/// 语音合成：客户端发文本，服务端用管理端配置的阿里云百炼 key 调 TTS，
-/// 直接返回音频字节（qwen3-tts-flash 输出 WAV）。
+/// 语音合成：客户端发文本，服务端按管理端配置（或请求里的 provider）调 TTS，
+/// 直接返回音频字节（阿里云输出 WAV，Edge 输出 MP3）。
 pub async fn synthesize(
     State(state): State<AppState>,
     axum::Extension(_claims): axum::Extension<crate::middleware::auth::Claims>,
@@ -236,7 +240,13 @@ pub async fn synthesize(
     let audio = state
         .services
         .tts
-        .synthesize(&req.text, req.language.as_deref(), req.voice.as_deref())
+        .synthesize(
+            &req.text,
+            req.language.as_deref(),
+            req.voice.as_deref(),
+            req.provider.as_deref(),
+            req.rate,
+        )
         .await?;
     Ok((
         [

@@ -36,6 +36,10 @@ sha2 = "0.10"
 hex = "0.4"
 oauth2 = "5.0"
 reqwest = { version = "0.12", features = ["json"] }
+# Edge Read Aloud WebSocket（直连，无 Python sidecar）。只用 ring + webpki-roots，
+# 避免引入 aws-lc-rs（需要 cmake/nasm，Docker builder 没装）。
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "logging"] }
 
 # Validation
 validator = { version = "0.20", features = ["derive"] }

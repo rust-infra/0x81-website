@@ -21,7 +21,7 @@ UV_HTTP_TIMEOUT=60 uv pip install --python "$VENV_PY" --index-url "$PYPI_MIRROR"
   diffusers==0.30.2 accelerate==0.28.0 opencv-python==4.9.0.80 soundfile==0.12.1 \
   transformers==4.39.2 huggingface_hub==0.30.2 librosa==0.11.0 einops==0.8.1 \
   gdown requests 'imageio[ffmpeg]' omegaconf ffmpeg-python moviepy tqdm \
-  piper-tts==1.8.0 fastapi 'uvicorn[standard]' \
+  piper-tts==1.8.0 edge-tts==7.4.3 fastapi 'uvicorn[standard]' \
   'numpy==1.23.5' pip 'setuptools==69.5.1' wheel
 
 UV_HTTP_TIMEOUT=60 uv pip install --python "$VENV_PY" --index-url "$PYPI_MIRROR" mmengine==0.10.4

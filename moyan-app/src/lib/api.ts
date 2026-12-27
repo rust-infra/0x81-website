@@ -1,7 +1,7 @@
 // 后端 API 客户端（由 moyan-web/src/services/vocabularyApi.ts 移植，
 // localStorage 换成 AsyncStorage；不包含打字相关接口）
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiRequestWithDeps } from './api-client';
+import { apiFetchWithDeps, apiRequestWithDeps } from './api-client';
 import { getApiBase, getAuthBase } from './config';
 import { translate } from './i18n';
 import type {
@@ -44,6 +44,17 @@ export async function apiRequest<T>(
   options: RequestInit = {}
 ): Promise<T> {
   return apiRequestWithDeps<T>(path, options, {
+    baseUrl: API_BASE,
+    getToken,
+  });
+}
+
+/** 带鉴权的原始请求，用于返回非 JSON 的接口（如 TTS 音频字节）。 */
+export async function apiFetch(
+  path: string,
+  options: RequestInit = {}
+): Promise<Response> {
+  return apiFetchWithDeps(path, options, {
     baseUrl: API_BASE,
     getToken,
   });

@@ -8,6 +8,7 @@ mod coach;
 mod coach_quota;
 mod coach_settings;
 mod config;
+mod edge_drm;
 mod health;
 pub(crate) mod interview_docs;
 mod interview_ocr;

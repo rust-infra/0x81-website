@@ -1018,6 +1018,24 @@ mod tests {
         assert_eq!(body["data"]["api_key_set"], true);
         assert_eq!(body["data"]["voice"], "Ethan");
 
+        // 切到 edge：无需 API Key 也算已配置
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/settings/tts")
+                    .header("x-admin-token", "tts-test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"provider":"edge"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["provider"], "edge");
+        assert_eq!(body["data"]["configured"], true);
+        assert_eq!(body["data"]["voice"], "en-US-AriaNeural");
+
         // 未知 provider 拒绝
         let response = app
             .oneshot(
@@ -1069,6 +1087,19 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
         let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/tts")
+                    .header("authorization", bearer.clone())
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"text":"hello","provider":"google"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        let response = app
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -1079,6 +1110,44 @@ mod tests {
             )
             .await?;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        Ok(())
+    }
+
+    /// 真实调用 Edge TTS 的完整 HTTP 链路（需要网络，默认忽略）：
+    /// `cargo test coach_tts_edge_live -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore = "requires network access to speech.platform.bing.com"]
+    async fn coach_tts_edge_live() -> anyhow::Result<()> {
+        let state = test_state(Arc::new(
+            SqliteRepositories::connect("sqlite::memory:").await?,
+        ));
+        let sub = seed_test_user(&state).await;
+        let app = build_app(state);
+        let bearer = format!("Bearer {}", test_bearer_for(&sub));
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/tts")
+                    .header("authorization", bearer)
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"text":"Hello, this is a live Edge TTS test.","provider":"edge","voice":"en-US-AriaNeural","rate":-10}"#,
+                    ))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get("content-type")
+                .and_then(|value| value.to_str().ok()),
+            Some("audio/mpeg")
+        );
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+        assert!(body.len() > 1000, "audio too small: {}", body.len());
+        println!("edge http audio bytes: {}", body.len());
         Ok(())
     }
 

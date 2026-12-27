@@ -94,7 +94,25 @@ curl -X POST localhost:8765/v1/queue/clear
 
 默认使用 `assets/sun-anchor-720p.mp4`。它从仓库自带的 `sun.mp4` 裁成面部更大的半身构图，放大到 720×1080，并做了轻微降饱和和暗角。`./scripts/build_anchor.sh` 可以重建。素材仍只用于开发验证，上线前把 `DH_ANCHOR_VIDEO` 换成有商用授权的主播视频。切换主播时同时换一个 `DH_STATE_DIR`，避免复用旧人物的片段缓存。
 
-TTS 默认使用 Piper `en_US-lessac-high`，比之前的 `medium` 更自然。服务端生成完成后会给 MP4 加 `faststart`，App 起播不用先等整个文件下完。
+TTS 默认使用 Piper `en_US-lessac-high`；可选 edge-tts（`en-US-AriaNeural`），失败自动回退 Piper。服务端生成完成后会给 MP4 加 `faststart`，App 起播不用先等整个文件下完。
+
+```bash
+# 启用 edge-tts 并指定音色（en-US-AriaNeural / en-US-AndrewNeural / zh-CN-XiaoxiaoNeural ...）
+DH_TTS_PROVIDER=edge DH_EDGE_VOICE=en-US-AndrewNeural ./scripts/run_service.sh
+
+# 默认就是纯离线 Piper
+DH_TTS_PROVIDER=piper ./scripts/run_service.sh
+```
+
+单独试听一段 edge-tts：
+
+```bash
+.venv/bin/edge-tts --voice en-US-AriaNeural \
+  --text "Hello, this is a quick edge TTS test." \
+  --write-media /tmp/edge-tts-test.mp3
+```
+
+`DH_EDGE_VOICE` 只影响默认音色；请求体里传 `en-US-*Neural` 这类音色名会覆盖它。edge-tts 是微软 Edge 朗读的非官方接口，仅适合试用；不可用时会自动回退 Piper，也可用 `DH_TTS_PROVIDER=piper` 固定离线方案。
 
 ## 目录
 
@@ -111,7 +129,7 @@ TTS 默认使用 Piper `en_US-lessac-high`，比之前的 `medium` 更自然。�
 
 1. 换一段有商用授权的正面主播视频，替换仓库自带样片。
 2. 把生成服务接进部署和监控，补失败重试与磁盘清理。
-3. 评估云端 TTS，保留 Piper 作为离线兜底。
+3. 继续对比 edge-tts / 云端 TTS 的音质与稳定性，生产环境保留 Piper 作为离线兜底。
 
 不要用未经授权的真人形象或声音做克隆。
 

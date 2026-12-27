@@ -12,11 +12,11 @@ export interface ApiClientDeps {
   fetchImpl?: typeof fetch;
 }
 
-export async function apiRequestWithDeps<T>(
+export async function apiFetchWithDeps(
   path: string,
   options: RequestInit,
   deps: ApiClientDeps
-): Promise<T> {
+): Promise<Response> {
   const token = await deps.getToken();
   if (!token) {
     throw new ApiError(401, translate('notLoggedIn'));
@@ -47,6 +47,15 @@ export async function apiRequestWithDeps<T>(
     );
   }
 
+  return res;
+}
+
+export async function apiRequestWithDeps<T>(
+  path: string,
+  options: RequestInit,
+  deps: ApiClientDeps
+): Promise<T> {
+  const res = await apiFetchWithDeps(path, options, deps);
   const result = await res.json();
   return result.data as T;
 }
