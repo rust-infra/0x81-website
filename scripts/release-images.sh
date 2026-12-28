@@ -252,7 +252,7 @@ fi
 cat <<EOF
 
 下一步（二选一）：
-  1) VPS 上执行：./scripts/deploy-images.sh            # 默认部署 main 最新 commit
+  1) VPS 上执行：./scripts/deploy-images.sh            # 先 pull 本地 main，再部署最新 commit
      或指定本次 tag：./scripts/deploy-images.sh $tag
   2) GitHub Actions → Deploy Production → image_tag=$tag
 回滚：scripts/rollback-images.sh

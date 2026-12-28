@@ -311,17 +311,19 @@ Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建�
 ### 部署与回滚
 
 ```bash
-scripts/deploy-images.sh                  # 默认部署远端 main 最新 commit（sha-<commit>）
+scripts/deploy-images.sh                  # 先 pull 本地 main 最新代码，再部署其 commit
 scripts/deploy-images.sh sha-<commit>     # 显式指定不可变镜像
 scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 ```
 
-- 不传参数且未设置 `IMAGE_TAG` 时，脚本通过 `git ls-remote`（失败回退 GitHub API）解析远端
-  `main` 最新 commit，组装成 `sha-<commit>` 后部署；**不依赖 VPS 本地 checkout 是否最新**。
-  位置参数和 `IMAGE_TAG` 仍然优先；仓库默认 `rust-infra/0x81-website`，可用 `REPO` 覆盖。
-  私有仓库可设 `GH_TOKEN` / `GITHUB_TOKEN`（也会读取根 `.env` 的 `GH_TOKEN`）。
-  若该 commit 的 CI 镜像还没构建完，`pull` 会安全失败且不改动现有容器，稍后重试即可。
-- 服务器脚本依次执行：解析 `main` 最新 commit（未显式指定 tag 时）→
+- 不传参数且未设置 `IMAGE_TAG` 时，脚本要求部署目录是 git checkout：自动切到本地 `main`，
+  执行 `git pull --ff-only origin main` 拉取最新代码，再用本地 `HEAD` 生成 `sha-<commit>` 部署。
+  位置参数和 `IMAGE_TAG` 仍然优先，且显式指定时不会执行 `git pull`。
+  若部署目录不是 git 仓库，请显式传 tag，或走 Deploy Production workflow（它直接传不可变 tag）。
+- 若刚推送 `main`、CI 镜像还没构建完，`git pull` 成功后会在 `pull` 镜像阶段安全失败且不改动
+  现有容器，稍后重试即可。
+- 服务器脚本依次执行：`git checkout main` + `git pull --ff-only origin main` + 取 `HEAD`
+  （未显式指定 tag 时）→
   `docker compose -f docker-compose.prod.yml config -q` → 部署前
 `scripts/prune-images.sh <当前 tag>`（先腾出除当前版本外的旧镜像空间）→ `pull`（失败不动现有
 容器）→ `up -d --remove-orphans --wait`（失败自动回滚到上一次成功 tag）→ `scripts/check-tls.sh`
@@ -521,7 +523,7 @@ workflow 的 matrix。
  │      AUTH_JWT_SECRET=…           → 两个后端共用的验签密钥（`:?` 强制，必须 ASCII）
  │      REHEARSE_DATABASE_URL=…     → 留空 = 容器内 SQLite；生产建议 Postgres pooler
  │      REHEARSE_LLM_*              → 职演 LLM 的 env 兜底（权威在 DB 的 rehearse_settings）
- │      GH_TOKEN=（可选）            → 仅 REPO 指向私有仓库时需要（fetch-rust.sh / deploy-images.sh）
+ │      GH_TOKEN=（可选）            → 仅 REPO 指向私有仓库时需要（fetch-rust.sh）
  ├── certs/{origin.pem, origin-key.pem}
  └── bin/                       ← 唯一由 fetch-rust.sh 填充，不在版本控制里
       ├── website-rs        10.3 MB / 0755   →  挂进 /app/website-rs（:ro,Z）
