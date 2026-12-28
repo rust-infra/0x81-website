@@ -375,15 +375,14 @@ pub async fn download_podcast_audio(
     let proxy = normalize_proxy(proxy);
     let tmp = tempfile_dir(video_id).await?;
     let outtmpl = tmp.join("%(id)s.%(ext)s");
+    // Keep the native audio container (m4a/webm/opus) instead of transcoding
+    // to mp3: the backend has no ffmpeg dependency, and web/app players can
+    // play these containers directly. The HTTP response picks the content
+    // type from the file extension.
     let mut cmd = Command::new(bin);
     cmd.args([
         "-f",
         "bestaudio",
-        "-x",
-        "--audio-format",
-        "mp3",
-        "--audio-quality",
-        "5",
         "--no-playlist",
         "-o",
         outtmpl.to_str().unwrap_or("%(id)s.%(ext)s"),
@@ -496,6 +495,12 @@ async fn run_ytdlp_subs_plain(
     sub_langs: &str,
 ) -> Result<(), AppError> {
     let mut cmd = Command::new(bin);
+    // Do not pin `youtube:player_client=android`: that client is deprecated and
+    // YouTube answers it with SABR-only formats, which makes yt-dlp abort with
+    // "Requested format is not available" after a successful webpage fetch.
+    // Letting yt-dlp pick its default clients (visionos etc.) fetches captions
+    // fine; `--ignore-no-formats-error` keeps subtitle-only requests from
+    // failing when no playable video/audio format is offered.
     cmd.args([
         "--skip-download",
         "--write-auto-sub",
@@ -503,8 +508,7 @@ async fn run_ytdlp_subs_plain(
         sub_langs,
         "--sub-format",
         "vtt/best",
-        "--extractor-args",
-        "youtube:player_client=android",
+        "--ignore-no-formats-error",
         "--sleep-interval",
         "2",
         "-o",
