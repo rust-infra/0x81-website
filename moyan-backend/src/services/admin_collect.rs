@@ -1,5 +1,6 @@
 //! Admin YouTube collect + LLM settings orchestration.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::Utc;
@@ -267,6 +268,50 @@ impl AdminCollectService {
             .collect_job_get(id)
             .await?
             .ok_or_else(|| AppError::NotFound("Collect job not found".into()))
+    }
+
+    /// Audio file for a collect job. Returns the cached path and a suggested
+    /// download filename. Uses the job's proxy and downloads with `yt-dlp`
+    /// when the video audio has not been cached yet (shared with the podcast
+    /// cache, so a video is downloaded at most once).
+    pub async fn job_audio_download(&self, id: &str) -> Result<(PathBuf, String), AppError> {
+        let job = self.get_job(id).await?;
+        let video_id = job_video_id(&job)?;
+        let proxy = youtube_captions::normalize_proxy(job.proxy.as_deref());
+        let path = crate::services::ensure_audio_cached(&video_id, proxy.as_deref()).await?;
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .filter(|e| !e.is_empty())
+            .unwrap_or("m4a");
+        let stem = safe_file_stem(job.title.as_deref(), &video_id);
+        let filename = format!("{stem}-{video_id}.{ext}");
+        Ok((path, filename))
+    }
+
+    /// Caption text saved by the collect job as a plain-text attachment.
+    pub async fn job_captions_download(&self, id: &str) -> Result<(String, String), AppError> {
+        let job = self.get_job(id).await?;
+        let text = job
+            .caption_text
+            .as_deref()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .ok_or_else(|| {
+                AppError::NotFound("Captions are not available for this job yet".into())
+            })?
+            .to_string();
+        let fallback = job
+            .video_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .unwrap_or(&job.id);
+        let stem = safe_file_stem(job.title.as_deref(), fallback);
+        let filename = match job.video_id.as_deref().filter(|id| !id.is_empty()) {
+            Some(video_id) => format!("{stem}-{video_id}.txt"),
+            None => format!("{stem}.txt"),
+        };
+        Ok((text, filename))
     }
 
     pub async fn delete_job(&self, id: &str) -> Result<(), AppError> {
@@ -613,6 +658,67 @@ mod tests {
 
         assert!(!plan.resume_from_extract);
         assert_eq!(plan.start_chunk, 0);
+    }
+
+    #[test]
+    fn safe_file_stem_keeps_words_and_normalizes_separators() {
+        assert_eq!(
+            safe_file_stem(Some("Unit 3: Daily Life / Work"), "vid"),
+            "Unit_3_Daily_Life_Work"
+        );
+        assert_eq!(safe_file_stem(Some("  "), "LqG1q5NpOBE"), "LqG1q5NpOBE");
+        assert_eq!(safe_file_stem(Some("***"), "vid"), "vid");
+    }
+
+    #[test]
+    fn safe_file_stem_truncates_long_titles() {
+        let long = "word ".repeat(50);
+        let stem = safe_file_stem(Some(&long), "vid");
+        assert!(stem.chars().count() <= 80);
+    }
+
+    #[test]
+    fn job_video_id_requires_a_video_id() {
+        let mut j = job(CollectJobStatus::Ready.as_str(), true, 0);
+        assert_eq!(job_video_id(&j).unwrap(), "test");
+        j.video_id = None;
+        assert!(matches!(job_video_id(&j), Err(AppError::BadRequest(_))));
+    }
+}
+
+fn job_video_id(job: &CollectJob) -> Result<String, AppError> {
+    match job.video_id.as_deref().map(str::trim).filter(|id| !id.is_empty()) {
+        Some(video_id) => Ok(video_id.to_string()),
+        None => Err(AppError::BadRequest(
+            "Collect job has no video id yet; wait until captions were fetched".into(),
+        )),
+    }
+}
+
+/// Build a user-friendly file stem from a video title. Keeps unicode letters
+/// and digits, maps punctuation/whitespace runs to `_`, and falls back to the
+/// video id when the title yields nothing usable.
+fn safe_file_stem(title: Option<&str>, fallback: &str) -> String {
+    let mut out = String::new();
+    let mut pending_sep = false;
+    for ch in title.unwrap_or("").trim().chars() {
+        if ch.is_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+            if pending_sep && !out.is_empty() {
+                out.push('_');
+            }
+            pending_sep = false;
+            out.push(ch);
+        } else if !out.is_empty() {
+            pending_sep = true;
+        }
+    }
+    let trimmed = out.trim_matches(|c| c == '_' || c == '.' || c == '-');
+    let truncated: String = trimmed.chars().take(80).collect();
+    let trimmed = truncated.trim_matches(|c| c == '_' || c == '.' || c == '-');
+    if trimmed.is_empty() {
+        fallback.to_string()
+    } else {
+        trimmed.to_string()
     }
 }
 

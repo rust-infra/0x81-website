@@ -40,6 +40,7 @@ pub use admin_collect::AdminCollectService;
 pub use auth::AuthService;
 pub use health::HealthService;
 pub use podcast::PodcastService;
+pub(crate) use podcast::{audio_content_type_for_path, ensure_audio_cached};
 pub use settings::SettingsService;
 pub use stt::SttService;
 pub use tts::TtsService;

@@ -2044,6 +2044,185 @@ mod tests {
         Ok(())
     }
 
+    fn collect_job_fixture(status: &str, caption: Option<&str>) -> crate::models::CollectJob {
+        crate::models::CollectJob {
+            id: "cjob_dl".to_string(),
+            url: "https://www.youtube.com/watch?v=LqG1q5NpOBE".to_string(),
+            proxy: None,
+            status: status.to_string(),
+            step: "ready".to_string(),
+            error: None,
+            video_id: Some("LqG1q5NpOBE".to_string()),
+            title: Some("Unit 3: Daily Life".to_string()),
+            language: Some("en".to_string()),
+            source_url: Some("https://www.youtube.com/watch?v=LqG1q5NpOBE".to_string()),
+            caption_text: caption.map(str::to_string),
+            draft_cards: Vec::new(),
+            truncated: false,
+            cancel_requested: false,
+            created_at: "2026-08-01T00:00:00Z".to_string(),
+            updated_at: "2026-08-01T00:00:00Z".to_string(),
+            started_at: Some("2026-08-01T00:00:00Z".to_string()),
+            finished_at: Some("2026-08-01T00:00:00Z".to_string()),
+            llm_started_at: None,
+            llm_chunk_done: 0,
+            llm_chunk_total: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn collect_job_captions_download_returns_text_attachment() -> anyhow::Result<()> {
+        use crate::repositories::VocabularyRepository;
+
+        let repo = Arc::new(SqliteRepositories::connect("sqlite::memory:").await?);
+        repo.collect_job_insert(&collect_job_fixture("ready", Some("Hello world caption")))
+            .await?;
+        let mut state = test_state(repo);
+        state.admin_token = "test-admin-token".to_string();
+        let app = build_app(state);
+
+        // without admin token: 401
+        let unauthorized = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/collect/youtube/jobs/cjob_dl/captions")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/collect/youtube/jobs/cjob_dl/captions")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(
+            response
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .starts_with("text/plain")
+        );
+        let disposition = response
+            .headers()
+            .get("content-disposition")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        assert!(disposition.contains("attachment;"));
+        assert!(disposition.contains("Unit_3_Daily_Life-LqG1q5NpOBE.txt"));
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+        assert_eq!(bytes.as_ref(), b"Hello world caption");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn collect_job_captions_download_404_when_missing_or_absent() -> anyhow::Result<()> {
+        use crate::repositories::VocabularyRepository;
+
+        let repo = Arc::new(SqliteRepositories::connect("sqlite::memory:").await?);
+        repo.collect_job_insert(&collect_job_fixture("fetching_captions", None))
+            .await?;
+        let mut state = test_state(repo);
+        state.admin_token = "test-admin-token".to_string();
+        let app = build_app(state);
+
+        let no_caption = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/collect/youtube/jobs/cjob_dl/captions")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(no_caption.status(), StatusCode::NOT_FOUND);
+
+        let missing_job = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/collect/youtube/jobs/nope/captions")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(missing_job.status(), StatusCode::NOT_FOUND);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn collect_job_audio_download_uses_stub_and_returns_attachment() -> anyhow::Result<()> {
+        use crate::repositories::VocabularyRepository;
+
+        let _guard = TEST_ENV_MUTEX.lock().await;
+        let cache = std::env::temp_dir().join(format!(
+            "moyan-collect-audio-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let cache_dir = cache.to_string_lossy().to_string();
+        let _cache_env = EnvGuard::set("PODCAST_CACHE_DIR", &cache_dir);
+        let _stub_env = EnvGuard::set("MOYAN_COLLECT_STUB", "1");
+
+        let repo = Arc::new(SqliteRepositories::connect("sqlite::memory:").await?);
+        repo.collect_job_insert(&collect_job_fixture("ready", Some("hi")))
+            .await?;
+        let mut state = test_state(repo);
+        state.admin_token = "test-admin-token".to_string();
+        let app = build_app(state);
+
+        let make_get = |id: &str| -> anyhow::Result<_> {
+            Ok(app.clone().oneshot(
+                Request::builder()
+                    .uri(format!("/api/admin/collect/youtube/jobs/{id}/audio"))
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            ))
+        };
+
+        let response = make_get("cjob_dl")?.await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok()),
+            Some("audio/mpeg")
+        );
+        let disposition = response
+            .headers()
+            .get("content-disposition")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        assert!(disposition.contains("attachment;"));
+        assert!(disposition.contains("Unit_3_Daily_Life-LqG1q5NpOBE.mp3"));
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+        assert_eq!(bytes.as_ref(), b"stub-audio");
+
+        // Second download hits the shared cache and still succeeds.
+        let second = make_get("cjob_dl")?.await?;
+        assert_eq!(second.status(), StatusCode::OK);
+
+        let missing = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/collect/youtube/jobs/nope/audio")
+                    .header("x-admin-token", "test-admin-token")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+        let _ = std::fs::remove_dir_all(&cache);
+        Ok(())
+    }
+
     /// 设置一个环境变量，测试结束（含 panic）时自动清掉。
     struct EnvGuard {
         key: &'static str,

@@ -302,14 +302,50 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+async function downloadErrorMessage(res: Response): Promise<string> {
+  const text = await res.text().catch(() => "");
+  if (text) {
+    try {
+      const parsed = JSON.parse(text) as { error?: { message?: string } };
+      if (parsed?.error?.message) {
+        return parsed.error.message;
+      }
+    } catch {
+      // not JSON; fall through to raw text
+    }
+  }
+  return text || `下载失败 (${res.status})`;
+}
+
+/** Read the suggested filename from a Content-Disposition header, if present. */
+export function filenameFromContentDisposition(
+  header: string | null,
+): string | null {
+  if (!header) {
+    return null;
+  }
+  const utf8 = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8[1].trim());
+    } catch {
+      // fall through to plain filename
+    }
+  }
+  const plain = /filename\s*=\s*"([^"]+)"/i.exec(header) ?? /filename\s*=\s*([^;]+)/i.exec(header);
+  return plain ? plain[1].trim() : null;
+}
+
 async function downloadAdminBlob(path: string, filename: string): Promise<void> {
   const res = await adminFetch(path);
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `下载失败 (${res.status})`);
+    throw new Error(await downloadErrorMessage(res));
   }
   const blob = await res.blob();
-  triggerBlobDownload(blob, filename);
+  const suggested = filenameFromContentDisposition(
+    res.headers.get("content-disposition"),
+  );
+  triggerBlobDownload(blob, suggested || filename);
 }
 
 export async function downloadVocabularyTemplate(): Promise<void> {
@@ -333,6 +369,22 @@ export async function exportVocabularyJson(): Promise<void> {
     type: "application/json",
   });
   triggerBlobDownload(blob, "vocabulary-export.json");
+}
+
+/** Download the caption text saved by a collect job (.txt). */
+export async function downloadCollectJobCaptions(jobId: string): Promise<void> {
+  await downloadAdminBlob(
+    `/api/admin/collect/youtube/jobs/${encodeURIComponent(jobId)}/captions`,
+    `${jobId}.txt`,
+  );
+}
+
+/** Download the audio track of a collect job's video (yt-dlp on the server). */
+export async function downloadCollectJobAudio(jobId: string): Promise<void> {
+  await downloadAdminBlob(
+    `/api/admin/collect/youtube/jobs/${encodeURIComponent(jobId)}/audio`,
+    `${jobId}.m4a`,
+  );
 }
 
 export async function importVocabulary(

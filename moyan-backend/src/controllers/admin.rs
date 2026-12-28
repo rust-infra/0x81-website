@@ -369,6 +369,72 @@ pub async fn copy_collect_job(
     Ok(success(data))
 }
 
+pub async fn download_collect_job_audio(
+    State(state): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Response, AppError> {
+    let (path, filename) = state.services.admin_collect.job_audio_download(&id).await?;
+    let content_type = crate::services::audio_content_type_for_path(&path);
+    let bytes = tokio::fs::read(&path)
+        .await
+        .map_err(|e| AppError::Internal(format!("read collect audio: {e}")))?;
+    Ok(attachment_response(
+        bytes,
+        content_type,
+        &attachment_filename(&filename),
+    ))
+}
+
+pub async fn download_collect_job_captions(
+    State(state): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Response, AppError> {
+    let (text, filename) = state.services.admin_collect.job_captions_download(&id).await?;
+    Ok(attachment_response(
+        text.into_bytes(),
+        "text/plain; charset=utf-8",
+        &attachment_filename(&filename),
+    ))
+}
+
+/// `Content-Disposition: attachment` value with an ASCII-safe `filename`
+/// fallback plus the RFC 5987 `filename*` for non-ASCII titles (Chinese etc.).
+fn attachment_filename(filename: &str) -> String {
+    let ascii_fallback: String = filename
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii() && !ch.is_ascii_control() && ch != '"' && ch != '\\' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let ascii_fallback = if ascii_fallback.trim_matches('_').is_empty() {
+        "download".to_string()
+    } else {
+        ascii_fallback
+    };
+    let mut encoded = String::new();
+    for byte in filename.as_bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(*byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    format!("attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{encoded}")
+}
+
+fn attachment_response(bytes: Vec<u8>, content_type: &str, content_disposition: &str) -> Response {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::CONTENT_DISPOSITION, content_disposition)
+        .body(Body::from(bytes))
+        .expect("valid attachment response")
+}
+
 fn spreadsheet_attachment(bytes: Vec<u8>, filename: &str) -> Response {
     Response::builder()
         .status(StatusCode::OK)
@@ -378,8 +444,34 @@ fn spreadsheet_attachment(bytes: Vec<u8>, filename: &str) -> Response {
         )
         .header(
             header::CONTENT_DISPOSITION,
-            format!("attachment; filename=\"{filename}\""),
+            attachment_filename(filename),
         )
         .body(Body::from(bytes))
         .expect("valid spreadsheet response")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::attachment_filename;
+
+    #[test]
+    fn attachment_filename_keeps_ascii_names_verbatim() {
+        let value = attachment_filename("vocabulary-export.xlsx");
+        assert!(value.contains("filename=\"vocabulary-export.xlsx\""));
+        assert!(value.contains("filename*=UTF-8''vocabulary-export.xlsx"));
+    }
+
+    #[test]
+    fn attachment_filename_encodes_non_ascii_with_ascii_fallback() {
+        let value = attachment_filename("第一课-视频.txt");
+        assert!(value.contains("filename=\"___-__.txt\""));
+        assert!(value.contains("filename*=UTF-8''%E7%AC%AC%E4%B8%80%E8%AF%BE-%E8%A7%86%E9%A2%91.txt"));
+        assert!(!value.contains("\"第一课"));
+    }
+
+    #[test]
+    fn attachment_filename_escapes_quotes_in_fallback() {
+        let value = attachment_filename("a\"b.txt");
+        assert!(value.contains("filename=\"a_b.txt\""));
+    }
 }

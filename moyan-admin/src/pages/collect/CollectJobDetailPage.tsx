@@ -2,6 +2,8 @@ import {
   collectYoutubeImport,
   copyCollectJob,
   deleteCollectJob,
+  downloadCollectJobAudio,
+  downloadCollectJobCaptions,
   getCollectJob,
   listDecks,
   pauseCollectJob,
@@ -24,6 +26,8 @@ import {
   ArrowLeftOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
+  FileTextOutlined,
   MoreOutlined,
   PauseCircleOutlined,
 } from "@ant-design/icons";
@@ -71,6 +75,9 @@ export default function CollectJobDetailPage() {
   const [deckName, setDeckName] = useState("");
   const [mergeDeckId, setMergeDeckId] = useState<string>();
   const [importing, setImporting] = useState(false);
+  const [downloading, setDownloading] = useState<"audio" | "captions" | null>(
+    null,
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -126,6 +133,32 @@ export default function CollectJobDetailPage() {
       await loadJob();
     } catch (err) {
       message.error(err instanceof Error ? err.message : "暂停失败");
+    }
+  };
+
+  const handleDownloadCaptions = async () => {
+    if (!jobId) return;
+    setDownloading("captions");
+    try {
+      await downloadCollectJobCaptions(jobId);
+      message.success("字幕已下载");
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "字幕下载失败");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const handleDownloadAudio = async () => {
+    if (!jobId) return;
+    setDownloading("audio");
+    try {
+      await downloadCollectJobAudio(jobId);
+      message.success("音频已下载");
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "音频下载失败");
+    } finally {
+      setDownloading(null);
     }
   };
 
@@ -359,6 +392,22 @@ export default function CollectJobDetailPage() {
         actions={
           job ? (
             <Space wrap>
+              <Button
+                icon={<FileTextOutlined />}
+                loading={downloading === "captions"}
+                disabled={!job.caption_text || downloading !== null}
+                onClick={() => void handleDownloadCaptions()}
+              >
+                下载字幕
+              </Button>
+              <Button
+                icon={<DownloadOutlined />}
+                loading={downloading === "audio"}
+                disabled={!job.video_id || downloading !== null}
+                onClick={() => void handleDownloadAudio()}
+              >
+                下载音频
+              </Button>
               <Button
                 icon={<ArrowLeftOutlined />}
                 onClick={() => navigate("/collect")}

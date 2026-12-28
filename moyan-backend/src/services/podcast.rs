@@ -16,6 +16,7 @@ use crate::services::youtube_captions::{
 const FEATURE_PODCAST_ENABLED: &str = "feature_podcast_enabled";
 const FEATURE_PODCAST_WEB_ENABLED: &str = "feature_podcast_web_enabled";
 const YOUTUBE_API_KEY: &str = "youtube_api_key";
+const AUDIO_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "webm", "opus", "ogg"];
 
 #[derive(Clone)]
 pub struct PodcastService {
@@ -89,17 +90,7 @@ impl PodcastService {
 
         let proxy = normalize_proxy(None);
         let (vid, meta, captions) = fetch_podcast_payload(url, proxy.as_deref()).await?;
-        let tmp_audio = download_podcast_audio(&vid, proxy.as_deref()).await?;
-        let ext = tmp_audio
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("mp3");
-        let audio_path = cache.join(format!("{video_id}.{ext}"));
-        std::fs::rename(&tmp_audio, &audio_path)
-            .map_err(|e| AppError::Internal(format!("move audio: {e}")))?;
-        if let Some(parent) = tmp_audio.parent() {
-            let _ = std::fs::remove_dir_all(parent);
-        }
+        ensure_audio_cached(&vid, proxy.as_deref()).await?;
 
         let resp = PodcastResolveResponse {
             video_id: vid,
@@ -123,7 +114,7 @@ impl PodcastService {
             return Err(AppError::BadRequest("invalid video id".into()));
         }
         let cache = cache_dir();
-        for ext in ["mp3", "m4a", "webm", "opus", "ogg"] {
+        for ext in AUDIO_EXTENSIONS {
             let path = cache.join(format!("{video_id}.{ext}"));
             if path.exists() {
                 return Ok(path);
@@ -182,6 +173,63 @@ impl PodcastService {
     }
 }
 
+/// Return the cached audio file for a video, downloading it into the podcast
+/// cache with `yt-dlp` (using `proxy`) when it is not cached yet.
+///
+/// Shared by both the podcast resolver and the admin collect-job download so
+/// the same video never downloads its audio twice.
+pub(crate) async fn ensure_audio_cached(
+    video_id: &str,
+    proxy: Option<&str>,
+) -> Result<PathBuf, AppError> {
+    if !is_valid_video_id(video_id) {
+        return Err(AppError::BadRequest("invalid video id".into()));
+    }
+    let cache = cache_dir();
+    std::fs::create_dir_all(&cache)
+        .map_err(|e| AppError::Internal(format!("podcast cache dir: {e}")))?;
+
+    for ext in AUDIO_EXTENSIONS {
+        let path = cache.join(format!("{video_id}.{ext}"));
+        if path.exists() {
+            return Ok(path);
+        }
+    }
+
+    let tmp_audio = download_podcast_audio(video_id, proxy).await?;
+    let ext = tmp_audio
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp3");
+    let audio_path = cache.join(format!("{video_id}.{ext}"));
+    if let Err(rename_err) = std::fs::rename(&tmp_audio, &audio_path) {
+        // Temp dir and cache dir can live on different filesystems.
+        std::fs::copy(&tmp_audio, &audio_path).map_err(|copy_err| {
+            AppError::Internal(format!(
+                "move audio: {rename_err}; copy audio: {copy_err}"
+            ))
+        })?;
+    }
+    if let Some(parent) = tmp_audio.parent() {
+        let _ = std::fs::remove_dir_all(parent);
+    }
+    Ok(audio_path)
+}
+
+pub(crate) fn audio_content_type_for_path(path: &std::path::Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("m4a") => "audio/mp4",
+        Some("webm") => "audio/webm",
+        Some("opus") | Some("ogg") => "audio/ogg",
+        _ => "audio/mpeg",
+    }
+}
+
 async fn read_cached(
     cache: &PathBuf,
     video_id: &str,
@@ -190,7 +238,7 @@ async fn read_cached(
     if !json_path.exists() {
         return Ok(None);
     }
-    let has_audio = ["mp3", "m4a", "webm", "opus", "ogg"]
+    let has_audio = AUDIO_EXTENSIONS
         .iter()
         .any(|ext| cache.join(format!("{video_id}.{ext}")).exists());
     if !has_audio {

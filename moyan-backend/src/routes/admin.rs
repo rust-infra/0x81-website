@@ -91,5 +91,13 @@ pub fn routes() -> Router<AppState> {
             "/collect/youtube/jobs/{id}/copy",
             axum::routing::post(admin::copy_collect_job),
         )
+        .route(
+            "/collect/youtube/jobs/{id}/audio",
+            get(admin::download_collect_job_audio),
+        )
+        .route(
+            "/collect/youtube/jobs/{id}/captions",
+            get(admin::download_collect_job_captions),
+        )
         .layer(middleware::from_fn(admin_token_middleware))
 }
