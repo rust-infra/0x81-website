@@ -43,20 +43,22 @@ services:
     logging: *default-logging
 
   moyan-backend:
-    # 服务器不编译：二进制由 CI（release workflow，打 tag 触发）编好并以 release
-    # 资产发布，服务器用 scripts/fetch-rust.sh <tag> 拉到 ./bin/；这里只用
-    # Dockerfile 的 runtime stage（仅运行时依赖：yt-dlp 独立二进制、
-    # libsqlite3-0），
-    # 再把它挂载进容器。
-    image: 0x81/moyan-backend-runtime:local
-    # 这个镜像只含运行时依赖，是 compose 在本机构建出来的产物，**不存在于任何 registry**：
-    # pull_policy: build 告诉 compose 不要试图 pull（否则在尚未构建过该镜像的机器上会打出
-    # "pull access denied for 0x81/moyan-backend-runtime" 之类的告警，docker compose pull
-    # 更会直接报错），镜像不在本地缓存时才构建。
+    # 本地开发直接用 Dockerfile 的 full stage（多阶段构建，二进制 COPY 进镜像）。
+    # 容器里自带 yt-dlp、libsqlite3 与匹配的 glibc 运行时，不依赖宿主机安装
+    # yt-dlp / cargo，也不需要先跑 scripts/build-rust.sh 生成 ./bin/moyan-backend。
+    # 生产走 docker-compose.prod.yml 的 GHCR 成品镜像，不经过这里。
+    image: 0x81/moyan-backend:local
+    # 本机构建产物，不在 registry；镜像缺失时才构建，避免 compose 尝试 pull。
     pull_policy: build
     build:
       context: ./moyan-backend
-      target: runtime
+      target: full
+      args:
+        # 默认与 Dockerfile 一致（华为云镜像，amd64）。本地 arm64 Docker
+        # （如 Colima）可用原生镜像覆盖，避免把 Rust 编译放进 QEMU：
+        #   MOYAN_RUST_IMAGE=rust:1.99-bookworm MOYAN_DEBIAN_IMAGE=debian:trixie-slim
+        RUST_IMAGE: ${MOYAN_RUST_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/rust:latest}
+        DEBIAN_IMAGE: ${MOYAN_DEBIAN_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/debian:trixie-slim}
     ports:
       - "4323:4323"
     environment:
@@ -78,6 +80,9 @@ services:
       - ADMIN_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
       - ALLOWED_ORIGINS=${MOYAN_ALLOWED_ORIGINS:-http://localhost:5000,http://localhost:5001,https://moyan.0x81.uk,https://admin-moyan.0x81.uk,https://admin.moyan.0x81.uk}
       - RUST_LOG=${RUST_LOG:-info}
+      # 本地开发是否允许 legacy Bearer 自动建号。默认关闭；本地根 .env 设 1 保持
+      # dev-run.sh 原有的开发便利，生产 compose（docker-compose.prod.yml）不传。
+      - ALLOW_LEGACY_TOKEN_AUTH=${MOYAN_ALLOW_LEGACY_TOKEN_AUTH:-}
       # Data collection (yt-dlp) proxy. **默认不注入代理**：本机没有本地代理
       # （Clash/socat 均不存在，127.0.0.1:7890 与 host-gateway:17890 都没有监听），
       # 而宿主可直连 YouTube。此前的默认值 http://host.docker.internal:17890
@@ -110,10 +115,6 @@ services:
       # :Z relabels the bind mount to container_file_t so the container can
       # write the SQLite DB on SELinux-enforcing hosts (SQLITE_CANTOPEN otherwise)
       - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
-      # 二进制（scripts/fetch-rust.sh 从 release 拉取；本地构建则跑
-      # scripts/build-rust.sh）。:Z 同上，SELinux 下可读可执行。
-      # 注意：先跑 scripts/fetch-rust.sh，否则 compose 会把不存在的路径建成空目录。
-      - ./bin/moyan-backend:/app/moyan-backend:ro,Z
     restart: unless-stopped
     logging: *default-logging
     healthcheck:

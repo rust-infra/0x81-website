@@ -144,7 +144,7 @@ flowchart LR
 
 当开启服务端模式时（见 §1 的开关说明），Kimi 令牌会换取后端令牌；另有 Rust 后端的 Google 回调和“当前用户”接口实现。关闭后端时，Kimi 会在前端尝试解析令牌，Google 仅取得用户资料。
 
-后端只接受通过 HS256 校验的 JWT（密钥 `JWT_SECRET` / compose 的 `MOYAN_JWT_SECRET`）。无法通过校验的 Bearer 值**默认直接 401**；只有显式设 `ALLOW_LEGACY_TOKEN_AUTH=1`（`moyan-backend/dev-run.sh` 在本地开发时设）才会回落到「按 token 哈希自动建号」的 legacy 兜底——那是开发便利，线上开等于没有鉴权。
+后端只接受通过 HS256 校验的 JWT（密钥 `JWT_SECRET`，compose 里映射自 `AUTH_JWT_SECRET`）。无法通过校验的 Bearer 值**默认直接 401**；只有显式设 `ALLOW_LEGACY_TOKEN_AUTH=1`（本地 Docker 用 `MOYAN_ALLOW_LEGACY_TOKEN_AUTH=1`，手动宿主机 `moyan-backend/dev-run.sh` 会自动设）才会回落到「按 token 哈希自动建号」的 legacy 兜底——那是开发便利，线上开等于没有鉴权。
 
 ### 8.2 同步
 

@@ -7,8 +7,8 @@
 #
 # 部署时服务端只做三件事：下载二进制（fetch-rust.sh）+ 构建/拉取 runtime 镜像
 # （仅运行时依赖）+ 启动，cargo / Rust 工具链不再出现在服务器上。见
-# docker-compose.yml 里 website-rs / moyan-backend 的 build.target: runtime
-# 与 ./bin 挂载。
+# docker-compose.yml 里 website-rs 的 build.target: runtime 与 ./bin 挂载
+#（本地 moyan-backend 已改为直接构建 Dockerfile full stage，不再挂载 ./bin）。
 #
 # 只产出 Linux 二进制（docker build 本来也只能产出 Linux ELF），并且把架构
 # 显式钉成 linux/amd64：否则在 arm64 机器（M 系列 Mac 等）上会编出 aarch64

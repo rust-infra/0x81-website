@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 #
-# moyan-dev.sh — 墨言本地开发一键启停（后端 / 前端 / 管理后台）
+# moyan-dev.sh — 墨言本地开发一键启停（后端 Docker / 前端 / 管理后台）
 #
 # 用法：
-#   ./scripts/moyan-dev.sh start                  启动后端/前端/后台
+#   ./scripts/moyan-dev.sh start                  启动后端容器/前端/后台
 #   ./scripts/moyan-dev.sh stop                   停止所有服务
 #   ./scripts/moyan-dev.sh status                 查看各服务状态
 #   ./scripts/moyan-dev.sh logs <backend|web|admin>
 #
 # 说明：旧 Expo App（moyan-app）已归档到 archive/，InkSpeak App 现为 inkspeak-app（Flutter）。
+# 后端由 docker compose 的 moyan-backend（Dockerfile full stage）运行，容器内自带
+# yt-dlp / libsqlite3 / glibc，不需要在宿主机安装；前端与后台仍是本机 vite dev。
 #
 # 设计要点（都是踩过坑换来的，改之前先看一眼）：
 #   1. 健康检查一律 `curl --noproxy '*'`：本机开着系统代理，代理会把 localhost 目标
 #      判成 502，不加这个参数会把「服务正常」误报成启动失败。
 #   2. vite dev（5000/5001）只监听 IPv6 回环 [::1]，所以探测要用 localhost，
 #      写成 127.0.0.1:5000 会 connection refused。
-#   3. 后端首跑是 release 构建（lto + codegen-units=1），约 2-3 分钟，超时给到 420s。
+#   3. 后端镜像首次构建要编 Rust（lto + codegen-units=1，可能数分钟），超时给到 900s；
+#      后续未改源码时复用 Docker 层缓存。
 #   4. 后台启动一律 `</dev/null`：vite 会读 stdin 做交互快捷键（"press h + enter"），
 #      父 shell 的 stdin 是终端时，后台进程一读就被 SIGTTIN 停住（ps 显示 state=T），
 #      端口还在 listen 但永不响应 —— 表现为 curl 超时 / HTTP 000 的"假死"。
@@ -24,6 +27,9 @@
 #      于是"已安装"被误判成"未安装"（rc=141）。
 #   6. 变量引用后紧跟中文/全角字符时必须写 `${var}`：macOS 自带 bash 3.2 会按字节把
 #      `$p）` 里的全角括号并进变量名（=> unbound variable: p\xef\xbc\x88）。
+#   7. 后端 Docker 构建在 arm64 Docker（Colima）上默认用本机已有的原生镜像
+#      `rust:1.99-bookworm` / `debian:trixie-slim`；可用 MOYAN_RUST_IMAGE /
+#      MOYAN_DEBIAN_IMAGE 覆盖（amd64 默认走 Dockerfile 的华为云镜像）。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -67,7 +73,7 @@ svc_dir() {
 }
 svc_cmd() {
   case "$1" in
-    backend) echo "./dev-run.sh" ;;
+    backend) echo "docker compose up -d --build moyan-backend" ;;
     web|admin) echo "npm run dev" ;;
   esac
 }
@@ -86,7 +92,7 @@ svc_desc() {
 }
 svc_timeout() {
   case "$1" in
-    backend) echo 420 ;;  # release 构建，首跑 2-3 分钟
+    backend) echo 900 ;;  # Docker 内 Rust release 构建，首跑可能数分钟
     *)       echo 120 ;;
   esac
 }
@@ -138,6 +144,72 @@ kill_tree() {
   kill "$p" 2>/dev/null
 }
 
+# ── 后端 Docker ───────────────────────────────────────────────────────────────
+# 后端不再在宿主机 `cargo run`：统一走仓库根 docker-compose.yml 的 moyan-backend
+# （Dockerfile full stage，镜像里自带 yt-dlp/libsqlite3/glibc）。容器名由 compose
+# 的项目名推导，但这里只通过 `compose ps -q` 拿 id，避免硬编码项目名前缀。
+
+docker_available() {
+  command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
+}
+
+docker_arch() {
+  docker info --format '{{.Architecture}}' 2>/dev/null || true
+}
+
+# 本地 Docker 如果是 arm64（Colima on Apple Silicon），优先用本机已有镜像；
+# 默认 Dockerfile 里的华为云镜像只有 amd64，arm64 上走 QEMU 编 Rust 会极慢。
+# 可用 MOYAN_RUST_IMAGE / MOYAN_DEBIAN_IMAGE 覆盖；未命中已知本地镜像时回退
+# Dockerfile 默认值。
+compose_build_args() {
+  arch="$(docker_arch)"
+  case "$arch" in
+    aarch64|arm64)
+      rust_img="${MOYAN_RUST_IMAGE:-}"
+      debian_img="${MOYAN_DEBIAN_IMAGE:-}"
+      [ -n "$rust_img" ] || rust_img="rust:1.99-bookworm"
+      [ -n "$debian_img" ] || debian_img="debian:trixie-slim"
+      printf '%s\n%s\n' "$rust_img" "$debian_img"
+      ;;
+    *)
+      printf '%s\n%s\n' \
+        "${MOYAN_RUST_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/rust:latest}" \
+        "${MOYAN_DEBIAN_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/debian:trixie-slim}"
+      ;;
+  esac
+}
+
+compose_backend() {
+  args="$(compose_build_args)"
+  rust_img="$(printf '%s\n' "$args" | sed -n '1p')"
+  debian_img="$(printf '%s\n' "$args" | sed -n '2p')"
+  MOYAN_RUST_IMAGE="$rust_img" MOYAN_DEBIAN_IMAGE="$debian_img" \
+    docker compose -f "$ROOT/docker-compose.yml" \
+      --env-file "$ROOT/.env" \
+      --project-directory "$ROOT" \
+      "$@"
+}
+
+backend_container_id() {
+  docker compose -f "$ROOT/docker-compose.yml" --env-file "$ROOT/.env" \
+    --project-directory "$ROOT" ps -q moyan-backend 2>/dev/null | head -1
+}
+
+backend_in_docker() {
+  cid="$(backend_container_id)"
+  [ -n "$cid" ] || return 1
+  state="$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null || true)"
+  [ "$state" = "true" ]
+}
+
+print_backend_failure() {
+  cid="$(backend_container_id)"
+  if [ -n "$cid" ]; then
+    dim "  ── docker logs moyan-backend 最后 ${1:-40} 行 ──"
+    docker logs --tail "${1:-40}" "$cid" 2>&1 | sed 's/^/  /'
+  fi
+}
+
 # ── 服务启动 / 等待就绪 ───────────────────────────────────────────────────────
 wait_ready() {
   name="$1"; limit="$(svc_timeout "$name")"; port="$(svc_port "$name")"; path="$(svc_path "$name")"
@@ -149,38 +221,90 @@ wait_ready() {
       return 0
     fi
 
-    # 进程已死或被挂起就别干等了，直接把日志尾巴打出来
-    pidfile="$PID_DIR/$name.pid"
-    if [ -f "$pidfile" ]; then
-      p="$(cat "$pidfile")"
-      if ! pid_alive "$p" && ! port_listening "$port"; then
-        err "$(svc_desc "$name") 启动失败：进程已退出"
-        tail_n "$LOG_DIR/$name.log" 30
-        return 1
+    if [ "$name" = "backend" ]; then
+      # Docker 容器停止/退出时别干等
+      cid="$(backend_container_id)"
+      state=""
+      [ -n "$cid" ] && state="$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || true)"
+      if [ -n "$cid" ] && [ "$state" = "exited" -o "$state" = "dead" -o "$state" = "created" ]; then
+        # created 可能是刚起来，前 2 秒放过；之后持续非 running 判失败
+        if [ "$i" -ge 3 ]; then
+          err "$(svc_desc "$name") 容器状态异常：$state"
+          print_backend_failure 40
+          return 1
+        fi
       fi
-      # 端口 listen 但 HTTP 不通 + 进程 state=T → SIGTTIN 挂起（见文件头第 4 条）
-      if [ "$i" -ge 3 ] && pid_alive "$p" && is_stopped "$p"; then
-        err "$(svc_desc "$name") 进程被挂起（state=$(pid_state "$p")）：后台进程读了终端 stdin"
-        dim "  典型原因是启动时没有把 stdin 接到 /dev/null；前台手动跑一次可恢复（fg）。"
-        tail_n "$LOG_DIR/$name.log" 20
-        return 1
+    else
+      # 进程已死或被挂起就别干等了，直接把日志尾巴打出来
+      pidfile="$PID_DIR/$name.pid"
+      if [ -f "$pidfile" ]; then
+        p="$(cat "$pidfile")"
+        if ! pid_alive "$p" && ! port_listening "$port"; then
+          err "$(svc_desc "$name") 启动失败：进程已退出"
+          tail_n "$LOG_DIR/$name.log" 30
+          return 1
+        fi
+        # 端口 listen 但 HTTP 不通 + 进程 state=T → SIGTTIN 挂起（见文件头第 4 条）
+        if [ "$i" -ge 3 ] && pid_alive "$p" && is_stopped "$p"; then
+          err "$(svc_desc "$name") 进程被挂起（state=$(pid_state "$p")）：后台进程读了终端 stdin"
+          dim "  典型原因是启动时没有把 stdin 接到 /dev/null；前台手动跑一次可恢复（fg）。"
+          tail_n "$LOG_DIR/$name.log" 20
+          return 1
+        fi
       fi
     fi
 
     if [ "$name" = "backend" ] && [ $((i % 30)) -eq 0 ] && [ "$i" -gt 0 ]; then
-      dim "  … 后端 release 构建通常 2-3 分钟，已等 ${i}s"
+      dim "  … 后端 Docker 构建（Rust release）通常 2-5 分钟，已等 ${i}s"
     fi
     i=$((i + 1))
     sleep 1
   done
   err "$(svc_desc "$name") 启动超时（${limit}s，最后 HTTP ${code}）"
-  tail_n "$LOG_DIR/$name.log" 30
+  if [ "$name" = "backend" ]; then
+    print_backend_failure 40
+  else
+    tail_n "$LOG_DIR/$name.log" 30
+  fi
   return 1
+}
+
+start_backend() {
+  command -v docker >/dev/null 2>&1 || { err "缺少 docker，无法启动 moyan-backend"; return 1; }
+  docker info >/dev/null 2>&1 || { err "Docker 未运行，请先启动 Docker/Colima"; return 1; }
+  [ -f "$ROOT/.env" ] || { err "缺少仓库根 .env（需 AUTH_JWT_SECRET / AUTH_ADMIN_TOKEN）"; return 1; }
+
+  if backend_in_docker; then
+    ok "$(svc_desc backend) 已在 Docker 运行（容器 $(backend_container_id | cut -c1-12)）"
+    return 0
+  fi
+
+  # 端口若被宿主机上的旧后端（launchd/dev-run.sh）占着，compose 会绑定失败，
+  # 与其报一串难读的错误，不如直接指出它是谁。
+  if port_listening 4323; then
+    p="$(port_pid 4323)"
+    err "端口 4323 被非 Docker 进程占用（pid $p = $(proc_name "$p")）"
+    dim "  这是旧的宿主机后端（如 launchd dev.0x81.moyan-backend / dev-run.sh）。"
+    dim "  请先停掉它再重试：$0 stop 或 launchctl bootout gui/$(id -u)/dev.0x81.moyan-backend"
+    return 1
+  fi
+
+  info "$(svc_desc backend) 启动中（docker compose up -d --build moyan-backend）"
+  if ! compose_backend up -d --build moyan-backend; then
+    err "$(svc_desc backend) Docker 构建/启动失败"
+    return 1
+  fi
+  wait_ready backend
 }
 
 start_service() {
   name="$1"; port="$(svc_port "$name")"
   mkdir -p "$PID_DIR" "$LOG_DIR"
+
+  if [ "$name" = "backend" ]; then
+    start_backend
+    return $?
+  fi
 
   if port_listening "$port"; then
     p="$(port_pid "$port")"
@@ -250,13 +374,50 @@ cmd_status() {
       printf '%-28s %-6s %-8s %-8s %s\n' "$(svc_desc "$s")" "$port" "-" "000" "-"
     fi
   done
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    cid="$(backend_container_id)"
+    if [ -n "$cid" ]; then
+      state="$(docker inspect -f '{{.State.Status}}{{if .State.Health}} / {{.State.Health.Status}}{{end}}' "$cid" 2>/dev/null || echo '?')"
+      printf '\n  backend 容器: %s  (status: %s)\n' "$(printf '%s' "$cid" | cut -c1-12)" "$state"
+    else
+      printf '\n  backend 容器: 未创建\n'
+    fi
+  fi
   return 0
+}
+
+stop_backend() {
+  rm -f "$PID_DIR/backend.pid"
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    compose_backend stop moyan-backend >/dev/null 2>&1 || true
+    ok "backend 已停止（Docker 容器已停）"
+  else
+    dim "  Docker 未运行，跳过 backend 容器停止"
+  fi
+
+  # 兼容旧的宿主机后端（launchd 或被 dev-run.sh 托管的进程）：如果 4323 还在监听，
+  # 说明有非 Docker 进程占着端口，清掉它。
+  if port_listening 4323; then
+    hp="$(port_pid 4323)"
+    kill_tree "$hp"
+    sleep 1
+    port_listening 4323 && kill -9 "$(port_pid 4323)" 2>/dev/null
+    if port_listening 4323; then
+      warn "4323 仍有残留宿主进程（pid ${hp:-?}）；若是 launchd，请执行 launchctl bootout gui/$(id -u)/dev.0x81.moyan-backend"
+    else
+      ok "已清理监听 4323 的旧宿主后端（pid ${hp:-?}）"
+    fi
+  fi
 }
 
 cmd_stop() {
   [ $# -eq 0 ] || die "未知参数：$1"
 
-  for s in $ALL_SERVICES; do
+  for s in backend web admin; do
+    if [ "$s" = "backend" ]; then
+      stop_backend
+      continue
+    fi
     port="$(svc_port "$s")"; pidfile="$PID_DIR/$s.pid"; p=""
     [ -f "$pidfile" ] && p="$(cat "$pidfile")"
     [ -z "$p" ] && p="$(port_pid "$port")"
@@ -280,6 +441,13 @@ cmd_stop() {
 cmd_logs() {
   s="${1:-}"
   [ -n "$s" ] || die "用法：$0 logs <backend|web|admin>"
+  if [ "$s" = "backend" ]; then
+    # 后端跑在 Docker 里，日志在容器 stdout（compose json-file，10m×3 轮转）
+    command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 \
+      || die "Docker 未运行，无法查看后端日志"
+    [ -n "$(backend_container_id)" ] || die "backend 容器未创建，先执行 $0 start"
+    exec docker logs -f --tail 200 "$(backend_container_id)"
+  fi
   f="$LOG_DIR/$s.log"
   [ -f "$f" ] || die "没有日志：$f"
   tail -f "$f"

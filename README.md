@@ -212,7 +212,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - 前端是**服务端为权威**模式：`docker-compose.yml` 给 `moyan-web` 传构建参数 `VITE_SERVER_MODE=1`（判断逻辑集中在 `moyan-web/src/services/backendMode.ts`）。线上是**同源部署**——`VITE_API_URL` 故意留空、请求走相对路径 `/api` 由 Caddy 反代，所以**不能**再用「`VITE_API_URL` 是否为空」判断后端是否可用：那样前端会静默退回 IndexedDB 本地模式，表现是「管理后台导入的词库在 `/decks` 永远看不到」（2026-09-18 踩过）。开关只影响构建产物，改完必须 `docker compose build moyan-web && docker compose up -d moyan-web`（`up -d` 不会重建镜像）。副作用：服务端模式下 `/decks` 等页面要求登录，浏览器里旧的本地牌组/进度不再显示
 - 管理后台：Vite 构建 + Caddy，主机映射 `5001:5001`，域名 **`https://admin-moyan.0x81.uk`**（网关也认旧名 `admin.moyan.0x81.uk`，但该名已无 DNS 记录；现状见「管理后台的域名与 TLS」）；登录页输入 `X-Admin-Token`（Compose 环境变量 **`AUTH_ADMIN_TOKEN`** → 后端 `ADMIN_TOKEN`，与职演共用同一个值）。**这个 token 必须写在服务器根 `.env` 里**，留空则 compose 直接启动失败（`:?`），怎么放见「环境变量（仓库根 `.env`）」
 - 后端：Axum API `:4323`；Caddy 将 `/api/*` 反代到 `moyan-backend`（保留 `/api` 前缀）
-- 后端鉴权：Bearer **JWT（HS256，密钥 `AUTH_JWT_SECRET`，与职演共用）**。⚠️ 这个键**必须**在根 `.env` 里设（`openssl rand -hex 32`）：compose 用 `:?`，漏配会直接报错退出；早先的 `:-change-me-in-production` 回落已删除（2026-11-02，§7.7）。另有非 JWT 的 legacy 兜底认证（`ALLOW_LEGACY_TOKEN_AUTH`）：**默认关闭**，只有 `moyan-backend/dev-run.sh` 打开——它会把任意 Bearer 值按哈希自动建号放行，线上开着就是无鉴权入口
+- 后端鉴权：Bearer **JWT（HS256，密钥 `AUTH_JWT_SECRET`，与职演共用）**。⚠️ 这个键**必须**在根 `.env` 里设（`openssl rand -hex 32`）：compose 用 `:?`，漏配会直接报错退出；早先的 `:-change-me-in-production` 回落已删除（2026-11-02，§7.7）。另有非 JWT 的 legacy 兜底认证（`ALLOW_LEGACY_TOKEN_AUTH`）：**默认关闭**；本地 Docker 开发可在根 `.env` 设 `MOYAN_ALLOW_LEGACY_TOKEN_AUTH=1`（compose 映射到容器），手动宿主机 `moyan-backend/dev-run.sh` 也会自动打开——它会把任意 Bearer 值按哈希自动建号放行，线上开着就是无鉴权入口
 - JWT claims 是 `{sub,email,name,status,exp,iat}`。`status` 不是 `active` 的 token 一律 401（2026-11-02 起两个后端都校验）；**升级后没有 `status` 的旧 token 全部失效，已登录用户需要重新登录一次**
 - Google OAuth 生产回调建议设为 `https://moyan.0x81.uk/api/auth/google/callback`（`MOYAN_GOOGLE_REDIRECT_URL`）
 - CORS 允许来源：`MOYAN_ALLOWED_ORIGINS`（默认含 `https://moyan.0x81.uk` 与 `https://admin-moyan.0x81.uk`，另保留了旧名 `https://admin.moyan.0x81.uk`——旧名已无 DNS，这条留着只是无害的兼容）
@@ -239,8 +239,8 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 ## 生产部署（私有 GHCR 镜像）
 
 生产 VPS **不构建任何镜像**：镜像在 GitHub Actions 或本地强机构建后推送到私有 GHCR，VPS
-只拉镜像并按 `docker-compose.prod.yml` 运行。`docker-compose.yml` 保留给本地开发（`build` +
-`./bin` 挂载），不再用于生产发布。
+只拉镜像并按 `docker-compose.prod.yml` 运行。`docker-compose.yml` 保留给本地开发（`build`；
+`website-rs` 仍挂载 `./bin`，`moyan-backend` 直接构建 `full` stage），不再用于生产发布。
 
 ### 镜像与 tag
 
@@ -458,9 +458,10 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 ## Rust 服务的构建与部署（CI 编译，服务器只运行）
 
 > 生产部署已切换为上一节的 **私有 GHCR 镜像**流程：`docker-compose.prod.yml` 使用 Dockerfile
-> 默认的 full stage（二进制在镜像内），服务器只 `pull` / `up`。本节描述的 GitHub Release
-> 二进制 + `fetch-rust.sh` + runtime 镜像挂载仍用于**本地开发 / 应急后备**，以及
-> `release-rust-binaries.yml` 的既有行为。
+> 默认的 full stage（二进制在镜像内），服务器只 `pull` / `up`。本地 `docker-compose.yml` 里
+> `moyan-backend` 也改为直接构建 `full` stage（容器内自带 yt-dlp，不依赖宿主机或 `./bin`）；
+> 本节描述的 GitHub Release 二进制 + `fetch-rust.sh` + runtime 镜像挂载保留给 `website-rs`
+> 与应急后备，以及 `release-rust-binaries.yml` 的既有行为。
 
 `website-rs` 与 `moyan-backend` 的镜像**只含运行时依赖**：二进制在 CI 里编译成 GitHub Release
 资产，服务器按 tag 下载后挂载进容器。服务器上没有 cargo / Rust 工具链，`git pull` 也不再搬运
@@ -538,8 +539,8 @@ workflow 的 matrix。
                      ├ /certs           ← ./certs
                      └ healthcheck GET /health
 
-   moyan-backend   :4323      0x81/moyan-backend-runtime:local（另加 yt-dlp 独立二进制、libsqlite3-0）
-                     ├ /app/moyan-backend ← bin/moyan-backend
+   moyan-backend   :4323      本地 docker-compose.yml：0x81/moyan-backend:local（Dockerfile full stage，
+                     镜像内自带二进制、yt-dlp 独立二进制、libsqlite3-0）
                      ├ /data              ← ${MOYAN_DATA_DIR:-./moyan-backend/data}（SQLite）
                      │                       dev 默认在仓库里；生产在 .env 里指向数据盘
                      │                       （本机 MOYAN_DATA_DIR=/data/moyan-data，/data 是 /dev/vdb1）
@@ -676,12 +677,12 @@ moyan-db-backup --force          # 即使数据没变化也生成一份新备份
   它和其它密钥一样写在**仓库根** `.env` 里（脚本就从那里读，见下一节），不会写进任何产物。
   注意别填过期 token：GitHub 对无效凭证连公开资源也回 401，脚本会先验一次并自动丢弃。
 - 两个 Dockerfile 都拆成 `runtime`（仅运行时依赖）与 `full`（把二进制 COPY 进镜像）两段。
-  compose 用 `build.target: runtime` + 挂载 `./bin/<service>`；
-  `docker build ./website-rs` 的默认行为仍是 `full`，不受影响。
-- `0x81/website-rs-runtime:local` / `0x81/moyan-backend-runtime:local` 这两个镜像**只存在于
-  本机**（本机构建产物，不在任何 registry）。compose 里给了 `pull_policy: build`，所以它不会
-  去 registry 找它们：`docker compose pull` 会把这 8 个服务全报成
-  `Skipped` / `No image to be pulled`（这是正常的），`up` 则在镜像缺失时自动补建。
+  本地 `docker-compose.yml` 里 `website-rs` 用 `build.target: runtime` + 挂载
+  `./bin/website-rs`；`moyan-backend` 直接 `build.target: full`，不再挂载 `./bin/moyan-backend`
+  （本地容器内自带 yt-dlp，不依赖宿主机）。`docker build ./website-rs` 的默认行为仍是 `full`，不受影响。
+- `0x81/website-rs-runtime:local` 这个镜像**只存在于本机**（本机构建产物，不在任何 registry）。
+  compose 里给了 `pull_policy: build`，所以它不会去 registry 找它们：`docker compose pull` 会把
+  这些服务报成 `Skipped` / `No image to be pulled`（这是正常的），`up` 则在镜像缺失时自动补建。
   如果看到 `pull access denied for 0x81/website-rs-runtime, repository does not exist or may
   require 'docker login'`，说明 compose 版本较旧或镜像还没构建过 —— 别把 `docker compose pull`
   放进部署流程，用 `docker compose up -d`（需要时加 `--build`）即可。
@@ -749,8 +750,8 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
 
 - **位置只有一个**：与 `docker-compose.yml` 同级的 `.env`（compose 的"项目目录"）。服务器上是
   `/root/Projects/0x81-website/.env`；`scripts/fetch-rust.sh` 先 `cd` 到仓库根再读同一个文件，
-  两处一致。`moyan-backend/.env`、`moyan-web/.env` 等**子目录** `.env` 只服务本地
-  `dev-run.sh` / `vite dev`，compose 完全不看它们。
+  两处一致。`moyan-backend/.env`、`moyan-web/.env` 等**子目录** `.env` 只服务手动宿主机
+  `dev-run.sh` / `vite dev`，compose 完全不看它们（本地 Docker 后端也读根 `.env`）。
 - **前缀按归属分**：`AUTH_*` 是两个后端共用的认证件（`AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN`，
   compose 用 `:?` 强制，缺了直接启动失败）；`MOYAN_*` 只喂墨言；`REHEARSE_*` 只喂职演。
   compose 里写的是 `JWT_SECRET=${AUTH_JWT_SECRET:?...}` 这种映射，直接写 `JWT_SECRET=` 不会进容器。
@@ -796,9 +797,19 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
 ## 本地运行
 
 ```bash
-scripts/build-rust.sh     # 首次需要：生成 bin/ 下的两个二进制（Rust 服务挂载用）
+scripts/build-rust.sh website-rs   # 首次需要：website-rs 仍挂载 ./bin/website-rs
 docker compose up -d --build
 ```
+
+- `moyan-backend` 在本地 `docker-compose.yml` 里直接构建 Dockerfile 的 `full` stage
+  （多阶段编译，容器内自带 `yt-dlp` / `libsqlite3` / 匹配的 glibc），**不需要**宿主机
+  安装 yt-dlp，也不需要先编译 `bin/moyan-backend`。
+- 墨言本地前后端一键启停用 `scripts/moyan-dev.sh start`：后端走
+  `docker compose up -d --build moyan-backend`，前端（5000）与管理后台（5001）仍是本机
+  `vite dev`。详见脚本头部注释。
+- 本地 Docker 是 arm64（Apple Silicon 上的 Colima）时，`moyan-dev.sh` 会优先使用本机原生
+  镜像 `rust:1.99-bookworm` / `debian:trixie-slim` 构建，避免把 Rust 编译放进 QEMU；可用
+  `MOYAN_RUST_IMAGE` / `MOYAN_DEBIAN_IMAGE` 覆盖，未设时回退 Dockerfile 默认镜像。
 
 服务：
 
