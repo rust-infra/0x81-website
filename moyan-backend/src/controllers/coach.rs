@@ -34,8 +34,10 @@ pub async fn quota(
     } else {
         Some(limit.saturating_sub(used))
     };
-    let stt_configured = state.services.stt.is_configured().await;
-    let tts_configured = state.services.tts.is_configured().await;
+    // 字段名沿用 stt_configured / tts_configured 兼容现有客户端，含义是
+    // 「已配置且已启用」——任一条件不满足都应为 false。
+    let stt_configured = state.services.stt.is_available().await;
+    let tts_configured = state.services.tts.is_available().await;
     Ok(Json(serde_json::json!({
         "success": true,
         "data": {

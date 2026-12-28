@@ -369,7 +369,7 @@ class InkApi {
 
   /// 服务端语音识别：上传录音字节（如 m4a/wav），返回转写文本。
   ///
-  /// 需要服务端已在管理端配置 STT（`/api/coach/quota` 的 `stt_configured`）。
+  /// 需要服务端已在管理端配置并启用 STT（`/api/coach/quota` 的 `stt_configured`）。
   /// 未配置时服务端返回 503；超出上限返回 429。`language` 传 BCP-47（如 `en-US`）。
   Future<String> transcribeAudio(
     Uint8List bytes, {

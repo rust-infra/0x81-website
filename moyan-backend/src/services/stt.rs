@@ -60,6 +60,9 @@ impl SttService {
         req: UpdateSttSettingsRequest,
     ) -> Result<SttSettingsPublic, AppError> {
         let mut stored = self.load_stored().await?;
+        if let Some(enabled) = req.enabled {
+            stored.enabled = enabled;
+        }
         if let Some(provider) = req.provider {
             let provider = provider.trim().to_lowercase();
             if !provider.is_empty() {
@@ -93,10 +96,10 @@ impl SttService {
         Ok(to_public(&stored))
     }
 
-    /// 服务端是否已配置可用的 STT（供 `/api/coach/quota` 暴露给客户端）。
-    pub async fn is_configured(&self) -> bool {
+    /// 服务端是否已配置且启用 STT（供 `/api/coach/quota` 暴露给客户端）。
+    pub async fn is_available(&self) -> bool {
         match self.load_stored().await {
-            Ok(stored) => stored.is_configured(),
+            Ok(stored) => stored.is_available(),
             Err(_) => false,
         }
     }
@@ -122,6 +125,11 @@ impl SttService {
         if !stored.is_configured() {
             return Err(AppError::ServiceUnavailable(
                 "Speech recognition is not configured".into(),
+            ));
+        }
+        if !stored.is_enabled() {
+            return Err(AppError::ServiceUnavailable(
+                "Speech recognition is disabled".into(),
             ));
         }
         if stored.effective_provider() != STT_PROVIDER_ALIYUN {
@@ -281,6 +289,7 @@ fn fill_from_env_if_empty(stored: &mut SttSettingsStored) {
 fn to_public(stored: &SttSettingsStored) -> SttSettingsPublic {
     SttSettingsPublic {
         provider: stored.effective_provider().to_string(),
+        enabled: stored.is_enabled(),
         model: stored.effective_model().to_string(),
         base_url: stored.effective_base_url().to_string(),
         api_key_set: !stored.api_key.trim().is_empty(),

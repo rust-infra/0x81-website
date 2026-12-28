@@ -413,6 +413,7 @@ export interface UpdateLlmSettingsInput {
 
 export interface SttSettings {
   provider: string;
+  enabled: boolean;
   model: string;
   base_url: string;
   api_key_set: boolean;
@@ -422,6 +423,7 @@ export interface SttSettings {
 
 export interface UpdateSttSettingsInput {
   provider?: string;
+  enabled?: boolean;
   api_key?: string;
   base_url?: string;
   model?: string;
@@ -430,6 +432,7 @@ export interface UpdateSttSettingsInput {
 
 export interface TtsSettings {
   provider: string;
+  enabled: boolean;
   model: string;
   base_url: string;
   voice: string;
@@ -440,6 +443,7 @@ export interface TtsSettings {
 
 export interface UpdateTtsSettingsInput {
   provider?: string;
+  enabled?: boolean;
   api_key?: string;
   base_url?: string;
   model?: string;

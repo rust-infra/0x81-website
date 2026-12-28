@@ -104,10 +104,12 @@ function SettingsField({
 
 function ConfigStatus({
   ok,
+  statusText,
   label,
   children,
 }: {
   ok: boolean;
+  statusText?: string;
   label: ReactNode;
   children?: ReactNode;
 }) {
@@ -118,7 +120,7 @@ function ConfigStatus({
           color={ok ? "success" : "warning"}
           style={{ marginInlineEnd: 0 }}
         >
-          {ok ? "已配置" : "未配置"}
+          {statusText ?? (ok ? "已配置" : "未配置")}
         </Tag>
         <Typography.Text strong>{label}</Typography.Text>
       </div>
@@ -145,6 +147,7 @@ export default function SettingsPage() {
   const [stt, setStt] = useState<SttSettings | null>(null);
   const [sttLoading, setSttLoading] = useState(true);
   const [sttSaving, setSttSaving] = useState(false);
+  const [sttEnabled, setSttEnabled] = useState(false);
   const [sttProvider, setSttProvider] = useState("aliyun");
   const [sttBaseUrl, setSttBaseUrl] = useState("");
   const [sttModel, setSttModel] = useState("");
@@ -153,6 +156,7 @@ export default function SettingsPage() {
   const [tts, setTts] = useState<TtsSettings | null>(null);
   const [ttsLoading, setTtsLoading] = useState(true);
   const [ttsSaving, setTtsSaving] = useState(false);
+  const [ttsEnabled, setTtsEnabled] = useState(false);
   const [ttsProvider, setTtsProvider] = useState("aliyun");
   const [ttsBaseUrl, setTtsBaseUrl] = useState("");
   const [ttsModel, setTtsModel] = useState("");
@@ -219,6 +223,7 @@ export default function SettingsPage() {
     try {
       const data = await getSttSettings();
       setStt(data);
+      setSttEnabled(data.enabled);
       setSttProvider(data.provider || "aliyun");
       setSttBaseUrl(data.base_url || "");
       setSttModel(data.model || "");
@@ -238,12 +243,14 @@ export default function SettingsPage() {
     try {
       const payload: UpdateSttSettingsInput = {
         provider: sttProvider || "aliyun",
+        enabled: sttEnabled,
       };
       if (sttBaseUrl.trim()) payload.base_url = sttBaseUrl.trim();
       if (sttModel.trim()) payload.model = sttModel.trim();
       if (sttKey.trim()) payload.api_key = sttKey.trim();
       const data = await updateSttSettings(payload);
       setStt(data);
+      setSttEnabled(data.enabled);
       setSttKey("");
       message.success("语音识别设置已保存");
     } catch (err) {
@@ -258,6 +265,7 @@ export default function SettingsPage() {
     try {
       const data = await updateSttSettings({ clear_api_key: true });
       setStt(data);
+      setSttEnabled(data.enabled);
       message.success("已清除语音识别 Key");
     } catch (err) {
       message.error(err instanceof Error ? err.message : "清除失败");
@@ -271,6 +279,7 @@ export default function SettingsPage() {
     try {
       const data = await getTtsSettings();
       setTts(data);
+      setTtsEnabled(data.enabled);
       setTtsProvider(data.provider || "aliyun");
       setTtsBaseUrl(data.base_url || "");
       setTtsModel(data.model || "");
@@ -291,6 +300,7 @@ export default function SettingsPage() {
     try {
       const payload: UpdateTtsSettingsInput = {
         provider: ttsProvider || "aliyun",
+        enabled: ttsEnabled,
         voice: ttsVoice.trim() || "Cherry",
       };
       if (ttsBaseUrl.trim()) payload.base_url = ttsBaseUrl.trim();
@@ -298,6 +308,7 @@ export default function SettingsPage() {
       if (ttsKey.trim()) payload.api_key = ttsKey.trim();
       const data = await updateTtsSettings(payload);
       setTts(data);
+      setTtsEnabled(data.enabled);
       setTtsKey("");
       message.success("语音合成设置已保存");
     } catch (err) {
@@ -312,6 +323,7 @@ export default function SettingsPage() {
     try {
       const data = await updateTtsSettings({ clear_api_key: true });
       setTts(data);
+      setTtsEnabled(data.enabled);
       message.success("已清除语音合成 Key");
     } catch (err) {
       message.error(err instanceof Error ? err.message : "清除失败");
@@ -588,7 +600,7 @@ export default function SettingsPage() {
                 <div className="settings-hint">
                   <InfoCircleOutlined />
                   <span>
-                    阿里云百炼 API Key 可在 STT / TTS / 大模型之间共用；控制台入口：
+                    阿里云百炼 API Key 可在 STT / TTS / 大模型之间共用；配置保存后还需开启卡片右上角的启用开关才会生效。控制台入口：
                     <Typography.Link
                       href="https://bailian.console.aliyun.com/?apiKey=1"
                       target="_blank"
@@ -603,9 +615,29 @@ export default function SettingsPage() {
                     className="settings-card"
                     title="语音识别（STT）"
                     loading={sttLoading}
+                    extra={
+                      <Space size={6}>
+                        <Typography.Text type="secondary">启用</Typography.Text>
+                        <Switch
+                          aria-label="启用语音识别"
+                          checked={sttEnabled}
+                          onChange={setSttEnabled}
+                          disabled={sttLoading}
+                          checkedChildren="开"
+                          unCheckedChildren="关"
+                        />
+                      </Space>
+                    }
                   >
                     <ConfigStatus
-                      ok={!!stt?.configured}
+                      ok={!!stt?.configured && !!stt?.enabled}
+                      statusText={
+                        !stt?.configured
+                          ? "未配置"
+                          : stt?.enabled
+                            ? "已启用"
+                            : "已停用"
+                      }
                       label={
                         stt?.configured
                           ? `${stt.provider} · ${stt.model}`
@@ -618,12 +650,14 @@ export default function SettingsPage() {
                             Key {stt.api_key_masked ?? "***"} · {stt.base_url}
                           </div>
                           <div>
-                            App 的陪练麦克风会通过服务端调用阿里云百炼转写。
+                            {stt.enabled
+                              ? "App 的陪练麦克风会通过服务端调用阿里云百炼转写。"
+                              : "配置已保存但未启用；开启右上角开关并保存后才会调用服务端。"}
                           </div>
                         </>
                       ) : (
                         <div>
-                          未配置时 /api/coach/transcribe 返回 503，陪练麦克风回退到系统识别。请在下方填入阿里云百炼（DashScope）API Key。
+                          未配置时 /api/coach/transcribe 返回 503，陪练麦克风回退到系统识别。请在下方填入阿里云百炼（DashScope）API Key，并开启右上角启用开关。
                         </div>
                       )}
                     </ConfigStatus>
@@ -736,9 +770,29 @@ export default function SettingsPage() {
                     className="settings-card"
                     title="语音合成（TTS）"
                     loading={ttsLoading}
+                    extra={
+                      <Space size={6}>
+                        <Typography.Text type="secondary">启用</Typography.Text>
+                        <Switch
+                          aria-label="启用语音合成"
+                          checked={ttsEnabled}
+                          onChange={setTtsEnabled}
+                          disabled={ttsLoading}
+                          checkedChildren="开"
+                          unCheckedChildren="关"
+                        />
+                      </Space>
+                    }
                   >
                     <ConfigStatus
-                      ok={!!tts?.configured}
+                      ok={!!tts?.configured && !!tts?.enabled}
+                      statusText={
+                        !tts?.configured
+                          ? "未配置"
+                          : tts?.enabled
+                            ? "已启用"
+                            : "已停用"
+                      }
                       label={
                         tts?.configured
                           ? `${tts.provider} · ${tts.model} · ${tts.voice}`
@@ -751,12 +805,14 @@ export default function SettingsPage() {
                             Key {tts.api_key_masked ?? "***"} · {tts.base_url}
                           </div>
                           <div>
-                            App 的播客/陪练朗读会通过服务端调用阿里云百炼合成语音。
+                            {tts.enabled
+                              ? "App 的播客/陪练朗读会通过服务端调用阿里云百炼合成语音。"
+                              : "配置已保存但未启用；开启右上角开关并保存后才会调用服务端。"}
                           </div>
                         </>
                       ) : (
                         <div>
-                          未配置时 /api/coach/tts 返回 503，App 回退到系统朗读。请在下方填入阿里云百炼（DashScope）API Key（可与 STT 使用同一个 Key）。
+                          未配置时 /api/coach/tts 返回 503，App 回退到系统朗读。请在下方填入阿里云百炼（DashScope）API Key（可与 STT 使用同一个 Key），并开启右上角启用开关。
                         </div>
                       )}
                     </ConfigStatus>

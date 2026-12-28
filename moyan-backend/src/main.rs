@@ -592,6 +592,102 @@ mod tests {
         assert!(body["data"]["resets_at"].is_string());
         assert_eq!(body["data"]["enabled"], true);
         assert!(body["data"]["llm_configured"].is_boolean());
+        assert_eq!(body["data"]["stt_configured"], false);
+        assert_eq!(body["data"]["tts_configured"], false);
+        Ok(())
+    }
+
+    /// `/api/coach/quota` 的 stt_configured / tts_configured 只在「已配置且已启用」时为 true。
+    #[tokio::test]
+    async fn coach_quota_voice_flags_require_enabled() -> anyhow::Result<()> {
+        let state = test_state(Arc::new(
+            SqliteRepositories::connect("sqlite::memory:").await?,
+        ));
+        let sub = seed_test_user(&state).await;
+        state
+            .services
+            .stt
+            .update_settings(crate::models::UpdateSttSettingsRequest {
+                provider: None,
+                enabled: Some(false),
+                api_key: Some("sk-test".to_string()),
+                base_url: None,
+                model: None,
+                clear_api_key: false,
+            })
+            .await
+            .expect("configure STT");
+        state
+            .services
+            .tts
+            .update_settings(crate::models::UpdateTtsSettingsRequest {
+                provider: Some("edge".to_string()),
+                enabled: Some(false),
+                api_key: None,
+                base_url: None,
+                model: None,
+                voice: None,
+                clear_api_key: false,
+            })
+            .await
+            .expect("configure TTS");
+        let app = build_app(state.clone());
+        let bearer = format!("Bearer {}", test_bearer_for(&sub));
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/coach/quota")
+                    .header("authorization", bearer.clone())
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["stt_configured"], false);
+        assert_eq!(body["data"]["tts_configured"], false);
+
+        state
+            .services
+            .stt
+            .update_settings(crate::models::UpdateSttSettingsRequest {
+                provider: None,
+                enabled: Some(true),
+                api_key: None,
+                base_url: None,
+                model: None,
+                clear_api_key: false,
+            })
+            .await
+            .expect("enable STT");
+        state
+            .services
+            .tts
+            .update_settings(crate::models::UpdateTtsSettingsRequest {
+                provider: None,
+                enabled: Some(true),
+                api_key: None,
+                base_url: None,
+                model: None,
+                voice: None,
+                clear_api_key: false,
+            })
+            .await
+            .expect("enable TTS");
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/coach/quota")
+                    .header("authorization", bearer)
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["stt_configured"], true);
+        assert_eq!(body["data"]["tts_configured"], true);
         Ok(())
     }
 
@@ -844,6 +940,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body = read_json(response).await?;
         assert_eq!(body["data"]["provider"], "aliyun");
+        assert_eq!(body["data"]["enabled"], false);
         assert_eq!(body["data"]["api_key_set"], false);
         assert_eq!(body["data"]["configured"], false);
         assert_eq!(body["data"]["model"], "qwen3-asr-flash");
@@ -864,6 +961,24 @@ mod tests {
         assert_eq!(body["data"]["api_key_set"], true);
         assert_eq!(body["data"]["api_key_masked"], "sk-***6789");
         assert_eq!(body["data"]["configured"], true);
+        assert_eq!(body["data"]["enabled"], false);
+
+        // 配置完整但未启用：enabled 单独更新，configured 保持 true
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/settings/stt")
+                    .header("x-admin-token", "test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"enabled":true}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["configured"], true);
+        assert_eq!(body["data"]["enabled"], true);
 
         // 读回确认落库
         let response = app
@@ -878,6 +993,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body = read_json(response).await?;
         assert_eq!(body["data"]["api_key_set"], true);
+        assert_eq!(body["data"]["enabled"], true);
 
         // 未知 provider 拒绝
         let response = app
@@ -901,7 +1017,7 @@ mod tests {
             SqliteRepositories::connect("sqlite::memory:").await?,
         ));
         let sub = seed_test_user(&state).await;
-        let app = build_app(state);
+        let app = build_app(state.clone());
         let bearer = format!("Bearer {}", test_bearer_for(&sub));
 
         let response = app
@@ -933,6 +1049,35 @@ mod tests {
 
         // 带 audio 但未配置 STT → 503
         let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/transcribe")
+                    .header("authorization", bearer.clone())
+                    .header("content-type", "multipart/form-data; boundary=XBOUND")
+                    .body(Body::from(
+                        "--XBOUND\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"a.m4a\"\r\nContent-Type: audio/m4a\r\n\r\nAAAA\r\n--XBOUND--\r\n",
+                    ))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        // 配好 Key 但未启用 → 仍 503，且明确提示未启用（不发起上游请求）
+        state
+            .services
+            .stt
+            .update_settings(crate::models::UpdateSttSettingsRequest {
+                provider: None,
+                enabled: Some(false),
+                api_key: Some("sk-test".to_string()),
+                base_url: None,
+                model: None,
+                clear_api_key: false,
+            })
+            .await
+            .expect("configure disabled STT");
+        let response = app
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -945,6 +1090,11 @@ mod tests {
             )
             .await?;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = read_json(response).await?;
+        assert_eq!(
+            body["error"]["message"],
+            "Speech recognition is disabled"
+        );
         Ok(())
     }
 
@@ -979,6 +1129,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body = read_json(response).await?;
         assert_eq!(body["data"]["provider"], "aliyun");
+        assert_eq!(body["data"]["enabled"], false);
         assert_eq!(body["data"]["api_key_set"], false);
         assert_eq!(body["data"]["configured"], false);
         assert_eq!(body["data"]["model"], "qwen3-tts-flash");
@@ -1001,7 +1152,25 @@ mod tests {
         let body = read_json(response).await?;
         assert_eq!(body["data"]["api_key_set"], true);
         assert_eq!(body["data"]["configured"], true);
+        assert_eq!(body["data"]["enabled"], false);
         assert_eq!(body["data"]["voice"], "Ethan");
+
+        // 配置完整后再显式启用
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/settings/tts")
+                    .header("x-admin-token", "tts-test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"enabled":true}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["configured"], true);
+        assert_eq!(body["data"]["enabled"], true);
 
         // 读回确认落库
         let response = app
@@ -1016,6 +1185,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body = read_json(response).await?;
         assert_eq!(body["data"]["api_key_set"], true);
+        assert_eq!(body["data"]["enabled"], true);
         assert_eq!(body["data"]["voice"], "Ethan");
 
         // 切到 edge：无需 API Key 也算已配置
@@ -1034,7 +1204,25 @@ mod tests {
         let body = read_json(response).await?;
         assert_eq!(body["data"]["provider"], "edge");
         assert_eq!(body["data"]["configured"], true);
+        assert_eq!(body["data"]["enabled"], true);
         assert_eq!(body["data"]["voice"], "en-US-AriaNeural");
+
+        // 已配置的 provider 关闭启用标志后仍保留配置，但不再生效
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/admin/settings/tts")
+                    .header("x-admin-token", "tts-test-admin-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"enabled":false}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = read_json(response).await?;
+        assert_eq!(body["data"]["configured"], true);
+        assert_eq!(body["data"]["enabled"], false);
 
         // 未知 provider 拒绝
         let response = app
@@ -1058,7 +1246,7 @@ mod tests {
             SqliteRepositories::connect("sqlite::memory:").await?,
         ));
         let sub = seed_test_user(&state).await;
-        let app = build_app(state);
+        let app = build_app(state.clone());
         let bearer = format!("Bearer {}", test_bearer_for(&sub));
 
         let response = app
@@ -1100,6 +1288,34 @@ mod tests {
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 
         let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/coach/tts")
+                    .header("authorization", bearer.clone())
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"text":"hello"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        // Edge 无需 Key，但未启用时同样 503（启用标志是总开关）
+        state
+            .services
+            .tts
+            .update_settings(crate::models::UpdateTtsSettingsRequest {
+                provider: Some("edge".to_string()),
+                enabled: Some(false),
+                api_key: None,
+                base_url: None,
+                model: None,
+                voice: None,
+                clear_api_key: false,
+            })
+            .await
+            .expect("configure disabled TTS");
+        let response = app
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -1110,6 +1326,8 @@ mod tests {
             )
             .await?;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = read_json(response).await?;
+        assert_eq!(body["error"]["message"], "Speech synthesis is disabled");
         Ok(())
     }
 
@@ -1122,6 +1340,20 @@ mod tests {
             SqliteRepositories::connect("sqlite::memory:").await?,
         ));
         let sub = seed_test_user(&state).await;
+        state
+            .services
+            .tts
+            .update_settings(crate::models::UpdateTtsSettingsRequest {
+                provider: Some("edge".to_string()),
+                enabled: Some(true),
+                api_key: None,
+                base_url: None,
+                model: None,
+                voice: None,
+                clear_api_key: false,
+            })
+            .await
+            .expect("enable Edge TTS for live test");
         let app = build_app(state);
         let bearer = format!("Bearer {}", test_bearer_for(&sub));
 

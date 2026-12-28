@@ -77,6 +77,9 @@ impl TtsService {
         req: UpdateTtsSettingsRequest,
     ) -> Result<TtsSettingsPublic, AppError> {
         let mut stored = self.load_stored().await?;
+        if let Some(enabled) = req.enabled {
+            stored.enabled = enabled;
+        }
         if let Some(provider) = req.provider {
             let provider = provider.trim().to_lowercase();
             if !provider.is_empty() {
@@ -123,10 +126,10 @@ impl TtsService {
         Ok(to_public(&stored))
     }
 
-    /// 服务端是否已配置可用的 TTS（供 `/api/coach/quota` 暴露给客户端）。
-    pub async fn is_configured(&self) -> bool {
+    /// 服务端是否已配置且启用 TTS（供 `/api/coach/quota` 暴露给客户端）。
+    pub async fn is_available(&self) -> bool {
         match self.load_stored().await {
-            Ok(stored) => stored.is_configured(),
+            Ok(stored) => stored.is_available(),
             Err(_) => false,
         }
     }
@@ -151,6 +154,11 @@ impl TtsService {
             )));
         }
         let stored = self.load_stored().await?;
+        if !stored.is_enabled() {
+            return Err(AppError::ServiceUnavailable(
+                "Speech synthesis is disabled".into(),
+            ));
+        }
         let requested_provider = provider
             .map(str::trim)
             .filter(|value| !value.is_empty())
@@ -641,6 +649,7 @@ fn fill_from_env_if_empty(stored: &mut TtsSettingsStored) {
 fn to_public(stored: &TtsSettingsStored) -> TtsSettingsPublic {
     TtsSettingsPublic {
         provider: stored.effective_provider().to_string(),
+        enabled: stored.is_enabled(),
         model: stored.effective_model().to_string(),
         base_url: stored.effective_base_url().to_string(),
         voice: stored.effective_voice().to_string(),

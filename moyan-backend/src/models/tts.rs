@@ -18,6 +18,9 @@ pub struct TtsSettingsStored {
     /// 语音合成提供方；支持 `aliyun` 与 `edge`。
     #[serde(default)]
     pub provider: String,
+    /// 管理端总开关；配置完整但未启用时同样不生效。
+    #[serde(default)]
+    pub enabled: bool,
     #[serde(default)]
     pub api_key: String,
     #[serde(default)]
@@ -32,6 +35,7 @@ impl Default for TtsSettingsStored {
     fn default() -> Self {
         Self {
             provider: TTS_PROVIDER_ALIYUN.to_string(),
+            enabled: false,
             api_key: String::new(),
             base_url: String::new(),
             model: String::new(),
@@ -87,11 +91,21 @@ impl TtsSettingsStored {
             _ => false,
         }
     }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// 真正可对外提供服务：既配置完整，又已启用。
+    pub fn is_available(&self) -> bool {
+        self.is_enabled() && self.is_configured()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TtsSettingsPublic {
     pub provider: String,
+    pub enabled: bool,
     pub model: String,
     pub base_url: String,
     pub voice: String,
@@ -103,6 +117,7 @@ pub struct TtsSettingsPublic {
 #[derive(Debug, Clone, Deserialize)]
 pub struct UpdateTtsSettingsRequest {
     pub provider: Option<String>,
+    pub enabled: Option<bool>,
     pub api_key: Option<String>,
     pub base_url: Option<String>,
     pub model: Option<String>,
@@ -123,24 +138,33 @@ mod tests {
         assert_eq!(stored.effective_model(), TTS_ALIYUN_DEFAULT_MODEL);
         assert_eq!(stored.effective_voice(), TTS_ALIYUN_DEFAULT_VOICE);
         assert!(!stored.is_configured());
+        assert!(!stored.is_enabled());
+        assert!(!stored.is_available());
     }
 
     #[test]
-    fn configured_requires_aliyun_key() {
+    fn available_requires_both_configuration_and_enabled() {
         let mut stored = TtsSettingsStored::default();
         stored.api_key = "test-key-for-tts".to_string();
         assert!(stored.is_configured());
+        assert!(!stored.is_available());
+        stored.enabled = true;
+        assert!(stored.is_available());
         stored.provider = "google".to_string();
         assert!(!stored.is_configured());
+        assert!(!stored.is_available());
     }
 
     #[test]
     fn edge_is_configured_without_key_and_has_its_own_default_voice() {
-        let stored = TtsSettingsStored {
+        let mut stored = TtsSettingsStored {
             provider: TTS_PROVIDER_EDGE.to_string(),
             ..Default::default()
         };
         assert!(stored.is_configured());
+        assert!(!stored.is_available());
+        stored.enabled = true;
+        assert!(stored.is_available());
         assert_eq!(stored.effective_voice(), TTS_EDGE_DEFAULT_VOICE);
     }
 
