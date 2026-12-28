@@ -22,6 +22,8 @@ import {
   type UpdateSttSettingsInput,
   type UpdateTtsSettingsInput,
 } from "@/api/admin";
+import PageHeader from "@/components/PageHeader";
+import { collectServiceIssues } from "@/utils/serviceStatus";
 import {
   Alert,
   Button,
@@ -39,6 +41,7 @@ import {
 } from "antd";
 import { InfoCircleOutlined } from "@ant-design/icons";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 
 /**
  * 阿里云百炼（DashScope）OpenAI 兼容接口下可用的语音识别模型。
@@ -130,6 +133,10 @@ function ConfigStatus({
 }
 
 export default function SettingsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const activeTab =
+    rawTab === "voice" || rawTab === "products" ? rawTab : "llm";
   const [form] = Form.useForm<UpdateLlmSettingsInput>();
   const [coachForm] = Form.useForm<CoachSettings>();
   const [rehearseForm] = Form.useForm<UpdateRehearseSettingsInput>();
@@ -163,6 +170,31 @@ export default function SettingsPage() {
   const [ttsCustomModel, setTtsCustomModel] = useState(false);
   const [ttsVoice, setTtsVoice] = useState("Cherry");
   const [ttsKey, setTtsKey] = useState("");
+
+  const serviceIssues = useMemo(
+    () =>
+      collectServiceIssues({
+        llm: settings,
+        stt,
+        tts,
+        podcast,
+        rehearse,
+      }),
+    [settings, stt, tts, podcast, rehearse],
+  );
+  const allSettingsLoaded = Boolean(
+    settings && stt && tts && podcast && rehearse,
+  );
+
+  const handleTabChange = (key: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (key === "llm") {
+      next.delete("tab");
+    } else {
+      next.set("tab", key);
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const sttModelOptions = useMemo(() => {
     const known = STT_MODELS.some((m) => m.value === sttModel);
@@ -481,24 +513,28 @@ export default function SettingsPage() {
 
   return (
     <div className="settings-page">
-      <div className="settings-header">
-        <div>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            设置
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            按模块管理大模型、语音与产品配置。
-          </Typography.Text>
-        </div>
-      </div>
+      <PageHeader
+        title="服务设置"
+        description="先确认哪些服务没有生效，再只改对应的那一张卡；保存后以状态标签为准。"
+        meta={
+          !loading && allSettingsLoaded ? (
+            serviceIssues.length > 0 ? (
+              <Tag color="warning">{serviceIssues.length} 项未生效</Tag>
+            ) : (
+              <Tag color="success">核心服务均已生效</Tag>
+            )
+          ) : null
+        }
+      />
 
       <Tabs
         className="settings-tabs"
-        defaultActiveKey="llm"
+        activeKey={activeTab}
+        onChange={handleTabChange}
         items={[
           {
             key: "llm",
-            label: "大模型",
+            label: "模型",
             forceRender: true,
             children: (
               <div className="settings-panel">
@@ -511,7 +547,7 @@ export default function SettingsPage() {
                 </div>
                 <Card
                   className="settings-card"
-                  title="OpenAI 兼容接口"
+                  title="模型接口"
                   loading={loading}
                   extra={
                     <Tag
@@ -600,7 +636,7 @@ export default function SettingsPage() {
                 <div className="settings-hint">
                   <InfoCircleOutlined />
                   <span>
-                    阿里云百炼 API Key 可在 STT / TTS / 大模型之间共用；配置保存后还需开启卡片右上角的启用开关才会生效。控制台入口：
+                    阿里云百炼 API Key 可在 STT / TTS / 模型之间共用；配置保存后还需开启卡片右上角的启用开关才会生效。控制台入口：
                     <Typography.Link
                       href="https://bailian.console.aliyun.com/?apiKey=1"
                       target="_blank"
@@ -940,7 +976,7 @@ export default function SettingsPage() {
           },
           {
             key: "products",
-            label: "产品配置",
+            label: "产品与配额",
             forceRender: true,
             children: (
               <div className="settings-panel">
@@ -1071,12 +1107,12 @@ export default function SettingsPage() {
                             {rehearse.base_url}
                           </div>
                           <div>
-                            换模型或换 Key 请到「大模型」区域，保存会双写到这里。
+                            换模型或换 Key 请到「模型」页签，保存会双写到这里。
                           </div>
                         </>
                       ) : (
                         <div>
-                          未配置时 /api/rehearse/turn 与 /summary 会返回 503。请到「大模型」区域填写并保存——保存会同时写入职演。
+                          未配置时 /api/rehearse/turn 与 /summary 会返回 503。请到「模型」页签填写并保存——保存会同时写入职演。
                         </div>
                       )}
                     </ConfigStatus>

@@ -8,6 +8,7 @@ import {
   type CollectJob,
   type Deck,
 } from "@/api/admin";
+import PageHeader from "@/components/PageHeader";
 import {
   POLL_MS,
   draftRowsFromJob,
@@ -23,17 +24,21 @@ import {
   ArrowLeftOutlined,
   CopyOutlined,
   DeleteOutlined,
+  MoreOutlined,
   PauseCircleOutlined,
 } from "@ant-design/icons";
 import {
+  Alert,
   Button,
+  Checkbox,
+  Dropdown,
   Input,
-  Popconfirm,
+  Modal,
   Progress,
   Radio,
   Select,
+  Skeleton,
   Space,
-  Statistic,
   Steps,
   Table,
   Tag,
@@ -41,9 +46,17 @@ import {
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { serialColumn } from "@/utils/tableColumns";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+
+const JOB_STATUS_HINT: Record<string, string> = {
+  queued: "任务已提交，等待开始拉取字幕。",
+  fetching_captions: "正在拉取字幕，完成后进入 LLM 整理。",
+  extracting: "正在用 LLM 整理候选卡片，完成后可检查并导入。",
+  ready: "任务已完成，请检查候选卡片后导入词库。",
+  failed: "任务失败；查看原因后复制为新任务重试。",
+  paused: "任务已暂停；可复制为新任务重新开始。",
+};
 
 export default function CollectJobDetailPage() {
   const { jobId } = useParams<{ jobId: string }>();
@@ -138,6 +151,20 @@ export default function CollectJobDetailPage() {
     }
   };
 
+  const confirmDelete = () => {
+    if (!job) return;
+    Modal.confirm({
+      title: "删除这个采集任务？",
+      content: job.title
+        ? `「${job.title}」的候选卡片和任务进度都会被删除。`
+        : "候选卡片和任务进度都会被删除。",
+      okText: "删除任务",
+      okButtonProps: { danger: true },
+      cancelText: "取消",
+      onOk: handleDelete,
+    });
+  };
+
   const handleImport = async () => {
     const selected = rows.filter((r) => r.selected);
     if (selected.length === 0) {
@@ -145,11 +172,11 @@ export default function CollectJobDetailPage() {
       return;
     }
     if (targetMode === "create" && !deckName.trim()) {
-      message.error("请填写新建卡组名称");
+      message.error("请填写新建词库名称");
       return;
     }
     if (targetMode === "merge" && !mergeDeckId) {
-      message.error("请选择目标卡组");
+      message.error("请选择目标词库");
       return;
     }
 
@@ -184,18 +211,14 @@ export default function CollectJobDetailPage() {
 
   const previewColumns: ColumnsType<PreviewRow> = useMemo(
     () => [
-      serialColumn<PreviewRow>({
-        page: previewPage,
-        pageSize: previewPageSize,
-      }),
       {
         title: "选",
         dataIndex: "selected",
-        width: 56,
+        width: 48,
         render: (_: boolean, record) => (
-          <input
-            type="checkbox"
+          <Checkbox
             checked={record.selected}
+            aria-label={`选择卡片 ${record.front || record.key}`}
             onChange={(e) => {
               const checked = e.target.checked;
               setRows((prev) =>
@@ -272,8 +295,13 @@ export default function CollectJobDetailPage() {
             : "—",
       },
     ],
-    [previewPage, previewPageSize],
+    [],
   );
+
+  const selectedCount = rows.filter((row) => row.selected).length;
+  const toggleAllRows = (checked: boolean) => {
+    setRows((prev) => prev.map((row) => ({ ...row, selected: checked })));
+  };
 
   if (!jobId) {
     return null;
@@ -282,14 +310,24 @@ export default function CollectJobDetailPage() {
   if (!loading && !job) {
     return (
       <div>
-        <Button
-          icon={<ArrowLeftOutlined />}
-          onClick={() => navigate("/collect")}
-          style={{ marginBottom: 16 }}
-        >
-          返回列表
-        </Button>
-        <Typography.Paragraph type="secondary">任务不存在或已删除</Typography.Paragraph>
+        <PageHeader
+          title="采集任务"
+          description="检查候选卡片并导入词库。"
+          actions={
+            <Button
+              icon={<ArrowLeftOutlined />}
+              onClick={() => navigate("/collect")}
+            >
+              返回任务列表
+            </Button>
+          }
+        />
+        <Alert
+          type="warning"
+          showIcon
+          message="任务不存在或已删除"
+          description="请返回任务列表重新选择。"
+        />
       </div>
     );
   }
@@ -301,226 +339,255 @@ export default function CollectJobDetailPage() {
 
   return (
     <div>
-      <Space
-        style={{
-          width: "100%",
-          justifyContent: "space-between",
-          marginBottom: 16,
-        }}
-        wrap
-      >
-        <Space wrap>
-          <Button
-            icon={<ArrowLeftOutlined />}
-            onClick={() => navigate("/collect")}
-          >
-            返回列表
-          </Button>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            任务详情
-          </Typography.Title>
-          {job ? (
-            <Tag color={statusColor(job.status)}>{statusLabel(job.status)}</Tag>
-          ) : null}
-        </Space>
-        {job ? (
-          <Space>
-            <Button
-              icon={<PauseCircleOutlined />}
-              disabled={!isRunningStatus(job.status)}
-              onClick={() => void handlePause()}
-            >
-              暂停
-            </Button>
-            <Button icon={<CopyOutlined />} onClick={() => void handleCopy()}>
-              复制为新任务
-            </Button>
-            <Popconfirm
-              title="确定删除该任务？"
-              onConfirm={() => void handleDelete()}
-            >
-              <Button danger icon={<DeleteOutlined />}>
-                删除
+      <PageHeader
+        title={job?.title || "采集任务"}
+        description={
+          job
+            ? JOB_STATUS_HINT[job.status] ?? "查看任务状态和候选卡片。"
+            : "查看任务状态和候选卡片。"
+        }
+        meta={
+          job ? (
+            <>
+              <Tag color={statusColor(job.status)}>
+                {statusLabel(job.status)}
+              </Tag>
+              {job.video_id ? <Tag>{job.video_id}</Tag> : null}
+            </>
+          ) : null
+        }
+        actions={
+          job ? (
+            <Space wrap>
+              <Button
+                icon={<ArrowLeftOutlined />}
+                onClick={() => navigate("/collect")}
+              >
+                返回任务列表
               </Button>
-            </Popconfirm>
-          </Space>
-        ) : null}
-      </Space>
+              {isRunningStatus(job.status) ? (
+                <Button
+                  icon={<PauseCircleOutlined />}
+                  onClick={() => void handlePause()}
+                >
+                  暂停任务
+                </Button>
+              ) : null}
+              <Dropdown
+                trigger={["click"]}
+                menu={{
+                  items: [
+                    {
+                      key: "copy",
+                      icon: <CopyOutlined />,
+                      label: "复制为新任务",
+                      onClick: () => void handleCopy(),
+                    },
+                    { type: "divider" },
+                    {
+                      key: "delete",
+                      icon: <DeleteOutlined />,
+                      label: "删除任务",
+                      danger: true,
+                      onClick: confirmDelete,
+                    },
+                  ],
+                }}
+              >
+                <Button icon={<MoreOutlined />}>更多</Button>
+              </Dropdown>
+            </Space>
+          ) : null
+        }
+      />
+
+      {loading && !job ? (
+        <div className="surface-panel">
+          <Skeleton active paragraph={{ rows: 5 }} />
+        </div>
+      ) : null}
 
       {job ? (
         <>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-            {job.title
-              ? `${job.title}（${job.video_id || "—"}）`
-              : job.url}
-          </Typography.Paragraph>
-          <Typography.Paragraph
-            type="secondary"
-            copyable={{ text: job.id }}
-            style={{ fontSize: 12 }}
-          >
-            {job.id}
-          </Typography.Paragraph>
-          {pipeline ? (
-            <Steps
-              size="small"
-              current={pipeline.current}
-              items={pipeline.items}
-              style={{ maxWidth: 720, marginBottom: 16 }}
-            />
-          ) : null}
-          {llmProgress ? (
-            <div
-              style={{
-                maxWidth: 720,
-                marginBottom: 16,
-                padding: "12px 16px",
-                background: "var(--admin-surface-subtle)",
-                border: "1px solid var(--admin-line)",
-                borderRadius: 10,
-              }}
-            >
-              <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
-                LLM 整理进度
-              </Typography.Text>
-              <Progress
-                percent={llmProgress.percent}
-                status={
-                  job.status === "failed"
-                    ? "exception"
-                    : llmProgress.active
-                      ? "active"
-                      : "success"
-                }
-                format={() =>
-                  llmProgress.chunkTotal > 0
-                    ? `${llmProgress.chunkDone}/${llmProgress.chunkTotal}`
-                    : `${llmProgress.percent}%`
-                }
-              />
-              <Space size="large" wrap style={{ marginTop: 8 }}>
-                <Statistic
-                  title="字幕分段"
-                  value={
-                    llmProgress.chunkTotal > 0
-                      ? llmProgress.active
-                        ? `正在处理第 ${Math.min(
-                            llmProgress.chunkDone + 1,
-                            llmProgress.chunkTotal,
-                          )} / ${llmProgress.chunkTotal} 段`
-                        : `已完成 ${llmProgress.chunkDone}/${llmProgress.chunkTotal} 段`
-                      : llmProgress.active
-                        ? "准备中…"
-                        : "—"
-                  }
-                  valueStyle={{ fontSize: 16 }}
-                />
-                <Statistic
-                  title={llmProgress.active ? "已提取词汇" : "词汇总量"}
-                  value={llmProgress.cardCount}
-                  suffix="个"
-                  valueStyle={{ fontSize: 16 }}
-                />
-                <Statistic
-                  title={llmProgress.active ? "LLM 已耗时" : "LLM 总耗时"}
-                  value={
-                    llmProgress.elapsedMs != null
-                      ? formatDuration(llmProgress.elapsedMs)
-                      : "—"
-                  }
-                  valueStyle={{ fontSize: 16 }}
-                />
-                {llmProgress.active && llmProgress.etaMs != null ? (
-                  <Statistic
-                    title="预计剩余"
-                    value={formatDuration(llmProgress.etaMs)}
-                    valueStyle={{ fontSize: 16 }}
-                  />
-                ) : null}
-              </Space>
-              <Typography.Paragraph
+          <section className="surface-panel">
+            <div className="section-head">
+              <div>
+                <h2>任务来源</h2>
+                <p>
+                  <Typography.Link
+                    href={job.source_url || job.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {job.title || job.url}
+                  </Typography.Link>
+                </p>
+              </div>
+              <Typography.Text
                 type="secondary"
-                style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}
+                copyable={{ text: job.id }}
+                className="job-id"
               >
-                按字幕分段调用 LLM（非逐词）；进度每约 2 秒刷新，耗时每秒更新。
-              </Typography.Paragraph>
+                {job.id}
+              </Typography.Text>
             </div>
+
+            {pipeline ? (
+              <Steps
+                size="small"
+                current={pipeline.current}
+                items={pipeline.items}
+              />
+            ) : null}
+
+            {llmProgress ? (
+              <div className="progress-summary">
+                <div className="progress-summary__row">
+                  <strong>
+                    LLM 整理{" "}
+                    {llmProgress.chunkTotal > 0
+                      ? `${llmProgress.chunkDone}/${llmProgress.chunkTotal} 段`
+                      : llmProgress.active
+                        ? "准备中"
+                        : "已完成"}
+                  </strong>
+                  <span>
+                    已提取 {llmProgress.cardCount} 个词汇
+                    {llmProgress.elapsedMs != null
+                      ? ` · 已耗时 ${formatDuration(llmProgress.elapsedMs)}`
+                      : ""}
+                    {llmProgress.active && llmProgress.etaMs != null
+                      ? ` · 预计剩余 ${formatDuration(llmProgress.etaMs)}`
+                      : ""}
+                  </span>
+                </div>
+                <Progress
+                  percent={llmProgress.percent}
+                  showInfo={false}
+                  status={
+                    job.status === "failed"
+                      ? "exception"
+                      : llmProgress.active
+                        ? "active"
+                        : "success"
+                  }
+                />
+              </div>
+            ) : null}
+
+            {job.error ? (
+              <Alert
+                type="error"
+                showIcon
+                message="采集失败"
+                description={job.error}
+                style={{ marginTop: 16 }}
+              />
+            ) : null}
+
+            {isRunningStatus(job.status) ? (
+              <Typography.Text
+                type="secondary"
+                className="progress-refresh-note"
+              >
+                页面每 2 秒自动刷新进度。
+              </Typography.Text>
+            ) : null}
+          </section>
+
+          {rows.length > 0 ? (
+            <section className="surface-panel">
+              <div className="section-head">
+                <div>
+                  <h2>候选卡片</h2>
+                  <p>
+                    已选 {selectedCount} / {rows.length} 张；可直接修改内容后再导入。
+                  </p>
+                </div>
+                <Space wrap>
+                  <Button size="small" onClick={() => toggleAllRows(true)}>
+                    全选
+                  </Button>
+                  <Button size="small" onClick={() => toggleAllRows(false)}>
+                    清空选择
+                  </Button>
+                </Space>
+              </div>
+
+              <div className="import-action-bar">
+                <div className="import-target">
+                  <span className="form-block__label">导入到</span>
+                  <Radio.Group
+                    value={targetMode}
+                    onChange={(e) => setTargetMode(e.target.value)}
+                  >
+                    <Radio value="create">新建词库</Radio>
+                    <Radio value="merge">合并到已有词库</Radio>
+                  </Radio.Group>
+                  {targetMode === "create" ? (
+                    <Input
+                      value={deckName}
+                      onChange={(e) => setDeckName(e.target.value)}
+                      placeholder="词库名称"
+                    />
+                  ) : (
+                    <Select
+                      placeholder="选择目标词库"
+                      value={mergeDeckId}
+                      onChange={setMergeDeckId}
+                      options={decks.map((deck) => ({
+                        value: deck.id,
+                        label: deck.name,
+                      }))}
+                      style={{ minWidth: 220 }}
+                    />
+                  )}
+                </div>
+                <Button
+                  type="primary"
+                  loading={importing}
+                  disabled={selectedCount === 0}
+                  onClick={() => void handleImport()}
+                >
+                  导入已选 {selectedCount} 张
+                </Button>
+              </div>
+
+              <Table
+                rowKey="key"
+                columns={previewColumns}
+                dataSource={rows}
+                pagination={{
+                  current: previewPage,
+                  pageSize: previewPageSize,
+                  showSizeChanger: true,
+                  showTotal: (count) => `共 ${count} 张候选`,
+                  onChange: (nextPage, nextSize) => {
+                    setPreviewPage(nextPage);
+                    setPreviewPageSize(nextSize);
+                  },
+                }}
+                size="small"
+                scroll={{ x: 900 }}
+              />
+            </section>
           ) : null}
-          {job.error ? (
-            <Typography.Paragraph type="danger">{job.error}</Typography.Paragraph>
-          ) : null}
-          {isRunningStatus(job.status) && !llmProgress?.active ? (
-            <Typography.Paragraph type="secondary">
-              任务进行中，页面会自动刷新进度…
-            </Typography.Paragraph>
+
+          {job.status === "ready" && rows.length === 0 ? (
+            <section className="surface-panel">
+              <div className="empty-state">
+                <h3>任务完成了，但没有候选卡片</h3>
+                <p>可以复制为新任务，补充字幕后重新整理。</p>
+                <Button
+                  icon={<CopyOutlined />}
+                  onClick={() => void handleCopy()}
+                >
+                  复制为新任务
+                </Button>
+              </div>
+            </section>
           ) : null}
         </>
-      ) : (
-        <Typography.Paragraph type="secondary">加载中…</Typography.Paragraph>
-      )}
-
-      {rows.length > 0 ? (
-        <>
-          <Typography.Title level={5}>预览导入</Typography.Title>
-          <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
-            <Radio.Group
-              value={targetMode}
-              onChange={(e) => setTargetMode(e.target.value)}
-            >
-              <Radio value="create">新建卡组</Radio>
-              <Radio value="merge">合并到已有卡组</Radio>
-            </Radio.Group>
-            {targetMode === "create" ? (
-              <Input
-                style={{ maxWidth: 480 }}
-                value={deckName}
-                onChange={(e) => setDeckName(e.target.value)}
-                placeholder="卡组名称"
-              />
-            ) : (
-              <Select
-                style={{ maxWidth: 480 }}
-                placeholder="选择系统卡组"
-                value={mergeDeckId}
-                onChange={setMergeDeckId}
-                options={decks.map((d) => ({ value: d.id, label: d.name }))}
-              />
-            )}
-          </Space>
-
-          <Table
-            rowKey="key"
-            columns={previewColumns}
-            dataSource={rows}
-            pagination={{
-              current: previewPage,
-              pageSize: previewPageSize,
-              showSizeChanger: true,
-              showTotal: (count) => `共 ${count} 条`,
-              onChange: (nextPage, nextSize) => {
-                setPreviewPage(nextPage);
-                setPreviewPageSize(nextSize);
-              },
-            }}
-            size="small"
-            style={{ marginBottom: 16 }}
-            scroll={{ x: 900 }}
-          />
-
-          <Button
-            type="primary"
-            loading={importing}
-            onClick={() => void handleImport()}
-          >
-            确认导入（已选 {rows.filter((r) => r.selected).length}）
-          </Button>
-        </>
-      ) : null}
-
-      {job?.status === "ready" && rows.length === 0 ? (
-        <Typography.Paragraph type="secondary">
-          该任务已完成，但没有候选卡片。
-        </Typography.Paragraph>
       ) : null}
     </div>
   );

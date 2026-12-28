@@ -8,6 +8,7 @@ import DecksPage from "@/pages/DecksPage";
 import ImportExportPage from "@/pages/ImportExportPage";
 import LoginPage from "@/pages/LoginPage";
 import SettingsPage from "@/pages/SettingsPage";
+import TodayPage from "@/pages/TodayPage";
 import UserDetailPage from "@/pages/UserDetailPage";
 import UsersPage from "@/pages/UsersPage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -19,7 +20,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<AdminLayout />}>
-            <Route path="/" element={<Navigate to="/decks" replace />} />
+            <Route path="/" element={<Navigate to="/today" replace />} />
+            <Route path="/today" element={<TodayPage />} />
             <Route path="/decks" element={<DecksPage />} />
             <Route path="/decks/:deckId/cards" element={<DeckCardsPage />} />
             <Route path="/import" element={<ImportExportPage />} />

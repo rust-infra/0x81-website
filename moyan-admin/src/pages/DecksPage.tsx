@@ -5,20 +5,22 @@ import {
   updateDeck,
   type Deck,
 } from "@/api/admin";
+import PageHeader from "@/components/PageHeader";
 import {
   DeleteOutlined,
   EditOutlined,
+  MoreOutlined,
   PlusOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons";
 import {
   Button,
   ColorPicker,
+  Dropdown,
   Form,
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Space,
   Switch,
   Table,
@@ -26,7 +28,6 @@ import {
   Typography,
   message,
 } from "antd";
-import { serialColumn } from "@/utils/tableColumns";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -145,78 +146,93 @@ export default function DecksPage() {
     }
   };
 
-  const handleDelete = async (deckId: string) => {
-    try {
-      await deleteDeck(deckId);
-      message.success("词库已删除");
-      void loadDecks(search, page);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : "删除失败");
-    }
+  const handleDelete = (deck: Deck) => {
+    Modal.confirm({
+      title: "删除这个词库？",
+      content: `「${deck.name}」下的 ${deck.card_count} 张卡片也会一起删除，无法恢复。`,
+      okText: "删除词库",
+      okButtonProps: { danger: true },
+      cancelText: "取消",
+      onOk: async () => {
+        try {
+          await deleteDeck(deck.id);
+          message.success("词库已删除");
+          void loadDecks(search, page);
+        } catch (err) {
+          message.error(err instanceof Error ? err.message : "删除失败");
+          throw err;
+        }
+      },
+    });
   };
 
   const columns: ColumnsType<Deck> = [
-    serialColumn<Deck>({ page, pageSize: PAGE_SIZE }),
     {
-      title: "名称",
-      dataIndex: "name",
+      title: "词库",
       key: "name",
-      render: (name: string, record) => (
-        <Space>
-          {record.color ? (
-            <span
-              style={{
-                display: "inline-block",
-                width: 12,
-                height: 12,
-                borderRadius: 2,
-                background: record.color,
-              }}
-            />
-          ) : null}
-          <span>{name}</span>
-        </Space>
+      render: (_: unknown, record) => (
+        <div className="cell-main">
+          <span className="cell-title">
+            {record.color ? (
+              <span
+                className="cell-swatch"
+                style={{ background: record.color }}
+              />
+            ) : null}
+            {record.name}
+          </span>
+          <span className="cell-sub">
+            {record.description || "未填写说明"}
+          </span>
+        </div>
       ),
-    },
-    {
-      title: "source_key",
-      dataIndex: "source_key",
-      key: "source_key",
-      render: (value: string | null) => value ?? "—",
     },
     {
       title: "卡片数",
       dataIndex: "card_count",
       key: "card_count",
-      width: 90,
-    },
-    {
-      title: "排序",
-      dataIndex: "sort_order",
-      key: "sort_order",
-      width: 80,
+      width: 96,
+      render: (count: number) => `${count} 张`,
     },
     {
       title: "状态",
       dataIndex: "is_active",
       key: "is_active",
-      width: 90,
+      width: 96,
       render: (active: boolean) =>
-        active ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>,
+        active ? <Tag color="success">已启用</Tag> : <Tag>已停用</Tag>,
+    },
+    {
+      title: "来源标识",
+      dataIndex: "source_key",
+      key: "source_key",
+      width: 180,
+      render: (value: string | null) =>
+        value ? (
+          <Typography.Text code>{value}</Typography.Text>
+        ) : (
+          <Typography.Text type="secondary">手动维护</Typography.Text>
+        ),
+    },
+    {
+      title: "排序",
+      dataIndex: "sort_order",
+      key: "sort_order",
+      width: 72,
     },
     {
       title: "操作",
       key: "actions",
-      width: 220,
+      width: 210,
       render: (_, record) => (
-        <Space size="small">
+        <Space size={2}>
           <Button
             type="link"
             size="small"
             icon={<UnorderedListOutlined />}
             onClick={() => navigate(`/decks/${record.id}/cards`)}
           >
-            卡片
+            管理卡片
           </Button>
           <Button
             type="link"
@@ -226,15 +242,27 @@ export default function DecksPage() {
           >
             编辑
           </Button>
-          <Popconfirm
-            title="确认删除该词库？"
-            description="关联卡片将一并删除"
-            onConfirm={() => void handleDelete(record.id)}
+          <Dropdown
+            trigger={["click"]}
+            menu={{
+              items: [
+                {
+                  key: "delete",
+                  danger: true,
+                  icon: <DeleteOutlined />,
+                  label: "删除词库",
+                  onClick: () => handleDelete(record),
+                },
+              ],
+            }}
           >
-            <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-              删除
-            </Button>
-          </Popconfirm>
+            <Button
+              type="text"
+              size="small"
+              icon={<MoreOutlined />}
+              aria-label={`更多操作：${record.name}`}
+            />
+          </Dropdown>
         </Space>
       ),
     },
@@ -242,34 +270,37 @@ export default function DecksPage() {
 
   return (
     <div>
-      <Space
-        style={{
-          width: "100%",
-          justifyContent: "space-between",
-          marginBottom: 16,
-        }}
-      >
-        <Typography.Title level={3} style={{ margin: 0 }}>
-          系统卡组
-        </Typography.Title>
-        <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-          新建词库
-        </Button>
-      </Space>
-
-      <Input.Search
-        placeholder="搜索词库名称或 source_key"
-        allowClear
-        onChange={(e) => handleSearchChange(e.target.value)}
-        onSearch={(value) => {
-          if (debounceRef.current) {
-            clearTimeout(debounceRef.current);
-          }
-          setPage(1);
-          setSearch(value.trim());
-        }}
-        style={{ marginBottom: 16, maxWidth: 360 }}
+      <PageHeader
+        title="系统词库"
+        description="维护所有用户共用的词库；卡片和启用状态会直接影响学习端。"
+        actions={
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={openCreateModal}
+          >
+            新建词库
+          </Button>
+        }
       />
+
+      <div className="page-toolbar">
+        <Input.Search
+          aria-label="搜索系统词库"
+          placeholder="搜索词库名称、说明或来源标识"
+          allowClear
+          onChange={(e) => handleSearchChange(e.target.value)}
+          onSearch={(value) => {
+            if (debounceRef.current) {
+              clearTimeout(debounceRef.current);
+            }
+            setPage(1);
+            setSearch(value.trim());
+          }}
+          style={{ width: 340 }}
+        />
+        <span className="page-toolbar__meta">共 {total} 个词库</span>
+      </div>
 
       <Table
         rowKey="id"
@@ -281,9 +312,11 @@ export default function DecksPage() {
           pageSize: PAGE_SIZE,
           total,
           showSizeChanger: false,
-          showTotal: (count) => `共 ${count} 条`,
+          showTotal: (count) => `共 ${count} 个词库`,
           onChange: (nextPage) => setPage(nextPage),
         }}
+        locale={{ emptyText: "还没有词库。点击右上角「新建词库」开始。" }}
+        scroll={{ x: 940 }}
       />
 
       <Modal
@@ -292,33 +325,43 @@ export default function DecksPage() {
         onCancel={() => setModalOpen(false)}
         onOk={() => void handleSubmit()}
         confirmLoading={submitting}
+        okText={editingDeck ? "保存修改" : "创建词库"}
+        cancelText="取消"
         destroyOnHidden
       >
         <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
           <Form.Item
             name="name"
-            label="名称"
+            label="词库名称"
             rules={[{ required: true, message: "请输入名称" }]}
           >
             <Input />
           </Form.Item>
-          <Form.Item name="description" label="描述">
+          <Form.Item name="description" label="说明（可选）">
             <Input.TextArea rows={3} />
           </Form.Item>
-          <Form.Item name="color" label="颜色">
+          <Form.Item name="color" label="主题色">
             <ColorPicker
               showText
               onChange={(_, hex) => form.setFieldValue("color", hex)}
             />
           </Form.Item>
-          <Form.Item name="source_key" label="source_key">
-            <Input placeholder="可选，系统词库标识" />
+          <Form.Item
+            name="source_key"
+            label="来源标识"
+            extra="预置词库的固定标识，普通用户不可见；手动创建可留空。"
+          >
+            <Input placeholder="可选" />
           </Form.Item>
-          <Form.Item name="sort_order" label="排序">
+          <Form.Item name="sort_order" label="排序（越小越靠前）">
             <InputNumber style={{ width: "100%" }} />
           </Form.Item>
-          <Form.Item name="is_active" label="启用" valuePropName="checked">
-            <Switch />
+          <Form.Item
+            name="is_active"
+            label="对用户可见"
+            valuePropName="checked"
+          >
+            <Switch checkedChildren="显示" unCheckedChildren="隐藏" />
           </Form.Item>
         </Form>
       </Modal>

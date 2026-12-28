@@ -3,39 +3,32 @@ import {
   patchUser,
   type AdminUser,
 } from "@/api/admin";
-import { EyeOutlined } from "@ant-design/icons";
+import PageHeader from "@/components/PageHeader";
+import { formatDateTime, providerLabel } from "@/utils/format";
 import {
   Button,
   Input,
   Select,
-  Space,
   Switch,
   Table,
-  Tag,
-  Typography,
   message,
 } from "antd";
-import { serialColumn } from "@/utils/tableColumns";
 import type { ColumnsType } from "antd/es/table";
-import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 const PAGE_SIZE = 20;
 
-function formatTime(value: string | null): string {
-  return value ? dayjs(value).format("YYYY-MM-DD HH:mm") : "—";
-}
-
 export default function UsersPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statusFilter =
+    (searchParams.get("status") as AdminUser["status"] | null) ?? "";
+  const roleFilter =
+    (searchParams.get("role") as AdminUser["role"] | null) ?? "";
   const [items, setItems] = useState<AdminUser[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<AdminUser["status"] | "">(
-    "",
-  );
-  const [roleFilter, setRoleFilter] = useState<AdminUser["role"] | "">("");
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,8 +40,8 @@ export default function UsersPage() {
         q: search || undefined,
         page,
         page_size: PAGE_SIZE,
-        status: statusFilter || undefined,
-        role: roleFilter || undefined,
+        status: (statusFilter || undefined) as AdminUser["status"] | undefined,
+        role: (roleFilter || undefined) as AdminUser["role"] | undefined,
       });
       setItems(result.items);
       setTotal(result.total);
@@ -62,6 +55,24 @@ export default function UsersPage() {
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [roleFilter, statusFilter]);
+
+  const updateFilter = (key: "status" | "role", value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) {
+      next.set(key, value);
+    } else {
+      next.delete(key);
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const clearFilters = () => {
+    setSearchParams({}, { replace: true });
+  };
 
   const handleSearchChange = (value: string) => {
     if (debounceRef.current) {
@@ -92,27 +103,27 @@ export default function UsersPage() {
   };
 
   const columns: ColumnsType<AdminUser> = [
-    serialColumn<AdminUser>({ page, pageSize: PAGE_SIZE }),
     {
-      title: "邮箱",
-      dataIndex: "email",
-      key: "email",
-      width: 200,
-      render: (email: string, record) => (
-        <Link to={`/users/${record.id}`}>{email}</Link>
+      title: "用户",
+      key: "user",
+      width: 260,
+      render: (_: unknown, record) => (
+        <div className="cell-main">
+          <Link className="cell-title" to={`/users/${record.id}`}>
+            {record.email}
+          </Link>
+          <span className="cell-sub">
+            {record.name || "未填写姓名"} · ID {record.id.slice(0, 8)}
+          </span>
+        </div>
       ),
     },
     {
-      title: "姓名",
-      dataIndex: "name",
-      key: "name",
-      width: 96,
-    },
-    {
-      title: "登录方式",
+      title: "登录来源",
       dataIndex: "provider",
       key: "provider",
       width: 110,
+      render: (provider: string) => providerLabel(provider),
     },
     {
       title: "状态",
@@ -123,7 +134,7 @@ export default function UsersPage() {
         <Switch
           checked={status === "active"}
           checkedChildren="启用"
-          unCheckedChildren="禁用"
+          unCheckedChildren="停用"
           loading={updatingId === record.id}
           onChange={(checked) =>
             void updateUser(record.id, {
@@ -158,31 +169,29 @@ export default function UsersPage() {
       dataIndex: "created_at",
       key: "created_at",
       width: 160,
-      render: (value: string) => formatTime(value),
+      render: (value: string) => formatDateTime(value),
     },
     {
       title: "最近登录",
       dataIndex: "last_login_at",
       key: "last_login_at",
       width: 160,
-      render: (value: string | null) => formatTime(value),
+      render: (value: string | null) => formatDateTime(value, "从未登录"),
     },
     {
       title: "最近同步",
       dataIndex: "last_sync_at",
       key: "last_sync_at",
       width: 160,
-      render: (value: string | null) => formatTime(value),
+      render: (value: string | null) => formatDateTime(value, "从未同步"),
     },
     {
       title: "操作",
       key: "actions",
-      width: 90,
+      width: 72,
       render: (_, record) => (
         <Link to={`/users/${record.id}`}>
-          <Button type="link" size="small" icon={<EyeOutlined />}>
-            详情
-          </Button>
+          <Button type="link" size="small">查看</Button>
         </Link>
       ),
     },
@@ -190,61 +199,63 @@ export default function UsersPage() {
 
   return (
     <div>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
-        用户管理
-      </Typography.Title>
+      <PageHeader
+        title="用户"
+        description="查找账号、调整角色，或停用异常账号。"
+      />
 
-      <Space wrap style={{ marginBottom: 16 }}>
-        <Input.Search
-          placeholder="搜索邮箱、姓名或 ID"
-          allowClear
-          onChange={(e) => handleSearchChange(e.target.value)}
-          onSearch={(value) => {
-            if (debounceRef.current) {
-              clearTimeout(debounceRef.current);
-            }
-            setPage(1);
-            setSearch(value.trim());
-          }}
-          style={{ width: 280 }}
-        />
-        <Select
-          allowClear
-          placeholder="状态"
-          style={{ width: 120 }}
-          value={statusFilter || undefined}
-          options={[
-            { value: "active", label: "启用" },
-            { value: "disabled", label: "禁用" },
-          ]}
-          onChange={(value) => {
-            setPage(1);
-            setStatusFilter(value ?? "");
-          }}
-        />
-        <Select
-          allowClear
-          placeholder="角色"
-          style={{ width: 120 }}
-          value={roleFilter || undefined}
-          options={[
-            { value: "user", label: "用户" },
-            { value: "admin", label: "管理员" },
-          ]}
-          onChange={(value) => {
-            setPage(1);
-            setRoleFilter(value ?? "");
-          }}
-        />
-        {statusFilter || roleFilter ? (
-          <Tag>
-            筛选：
-            {statusFilter ? `状态=${statusFilter}` : null}
-            {statusFilter && roleFilter ? " · " : null}
-            {roleFilter ? `角色=${roleFilter}` : null}
-          </Tag>
-        ) : null}
-      </Space>
+      <div className="page-toolbar">
+        <div className="page-toolbar__filters">
+          <Input.Search
+            aria-label="搜索用户"
+            placeholder="搜索邮箱、姓名或 ID"
+            allowClear
+            onChange={(e) => handleSearchChange(e.target.value)}
+            onSearch={(value) => {
+              if (debounceRef.current) {
+                clearTimeout(debounceRef.current);
+              }
+              setPage(1);
+              setSearch(value.trim());
+            }}
+            style={{ width: 280 }}
+          />
+          <Select
+            aria-label="按账号状态筛选"
+            allowClear
+            placeholder="全部状态"
+            style={{ width: 120 }}
+            value={statusFilter || undefined}
+            options={[
+              { value: "active", label: "已启用" },
+              { value: "disabled", label: "已停用" },
+            ]}
+            onChange={(value) => updateFilter("status", value ?? "")}
+          />
+          <Select
+            aria-label="按账号角色筛选"
+            allowClear
+            placeholder="全部角色"
+            style={{ width: 120 }}
+            value={roleFilter || undefined}
+            options={[
+              { value: "user", label: "用户" },
+              { value: "admin", label: "管理员" },
+            ]}
+            onChange={(value) => updateFilter("role", value ?? "")}
+          />
+          {statusFilter || roleFilter ? (
+            <Button type="text" size="small" onClick={clearFilters}>
+              清除筛选
+            </Button>
+          ) : null}
+        </div>
+        <span className="page-toolbar__meta">
+          {statusFilter || roleFilter
+            ? `筛选到 ${total} 位用户`
+            : `共 ${total} 位用户`}
+        </span>
+      </div>
 
       <Table
         rowKey="id"
@@ -256,9 +267,11 @@ export default function UsersPage() {
           pageSize: PAGE_SIZE,
           total,
           showSizeChanger: false,
-          showTotal: (count) => `共 ${count} 条`,
+          showTotal: (count) => `共 ${count} 位用户`,
           onChange: (nextPage) => setPage(nextPage),
         }}
+        locale={{ emptyText: "没有匹配的用户。可以清空搜索或筛选条件。" }}
+        scroll={{ x: 980 }}
       />
     </div>
   );

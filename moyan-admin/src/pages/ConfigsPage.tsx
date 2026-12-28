@@ -5,6 +5,7 @@ import {
   type ConfigEntry,
   type JsonValue,
 } from "@/api/admin";
+import PageHeader from "@/components/PageHeader";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -237,29 +238,29 @@ export default function ConfigsPage() {
 
   return (
     <div>
-      <Space
-        style={{
-          width: "100%",
-          justifyContent: "space-between",
-          marginBottom: 16,
-        }}
-        wrap
-      >
-        <div>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            配置管理
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            通用 Key / Value 配置中心，Value 默认使用 JSON 格式存储。
-          </Typography.Text>
-        </div>
-        <Space wrap>
+      <PageHeader
+        title="运行配置"
+        description="管理运行时开关和参数；保存后立即影响线上行为。"
+        actions={
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={openCreateModal}
+          >
+            新增配置
+          </Button>
+        }
+      />
+
+      <div className="page-toolbar">
+        <div className="page-toolbar__filters">
           <Input.Search
+            aria-label="搜索配置 Key"
             placeholder="搜索配置 Key"
             allowClear
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            style={{ width: 240 }}
+            style={{ width: 280 }}
           />
           <Button
             icon={<ReloadOutlined />}
@@ -268,15 +269,13 @@ export default function ConfigsPage() {
           >
             刷新
           </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={openCreateModal}
-          >
-            新增配置
-          </Button>
-        </Space>
-      </Space>
+        </div>
+        <span className="page-toolbar__meta">
+          {search.trim()
+            ? `匹配到 ${filteredItems.length} 项配置`
+            : `共 ${filteredItems.length} 项配置`}
+        </span>
+      </div>
 
       <Table
         rowKey="key"
@@ -286,14 +285,20 @@ export default function ConfigsPage() {
         pagination={{
           pageSize: 20,
           showSizeChanger: true,
-          showTotal: (count) => `共 ${count} 项`,
+          showTotal: (count) => `共 ${count} 项配置`,
         }}
+        locale={{
+          emptyText: search.trim()
+            ? "没有匹配的配置 Key。"
+            : "还没有运行配置。点击右上角「新增配置」开始。",
+        }}
+        scroll={{ x: 900 }}
       />
 
       <Modal
         open={modalOpen}
         forceRender
-        title={editing ? "查看 / 修改配置" : "新增配置"}
+        title={editing ? "编辑配置" : "新增配置"}
         width={720}
         okText="保存"
         cancelText="取消"
@@ -309,7 +314,7 @@ export default function ConfigsPage() {
         <Form form={form} layout="vertical" requiredMark={false}>
           <Form.Item
             name="key"
-            label="Key"
+            label="配置 Key"
             rules={[
               {
                 required: true,
@@ -341,19 +346,19 @@ export default function ConfigsPage() {
             name="value"
             label={
               <Space size="small">
-                <span>Value（JSON）</span>
+                <span>配置值（JSON）</span>
                 <Button
                   type="link"
                   size="small"
                   style={{ padding: 0, height: "auto" }}
                   onClick={handleFormatJson}
                 >
-                  格式化
+                  格式化 JSON
                 </Button>
               </Space>
             }
             rules={[{ validator: validateJsonText }]}
-            extra="支持对象、数组及任意合法 JSON 值，默认 {}，最大 64 KB。"
+            extra="支持对象、数组及任意合法 JSON 值，默认 {}，最大 64 KB；保存前请确认影响范围。"
           >
             <Input.TextArea
               rows={14}

@@ -6,6 +6,7 @@ import {
   type Card,
   type CardExampleInput,
 } from "@/api/admin";
+import PageHeader from "@/components/PageHeader";
 import {
   ArrowLeftOutlined,
   DeleteOutlined,
@@ -25,7 +26,6 @@ import {
   Typography,
   message,
 } from "antd";
-import { serialColumn } from "@/utils/tableColumns";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -192,31 +192,31 @@ export default function DeckCardsPage() {
   };
 
   const columns: ColumnsType<Card> = [
-    serialColumn<Card>({ page, pageSize: PAGE_SIZE }),
     {
-      title: "正面",
-      dataIndex: "front",
-      key: "front",
-      width: 160,
+      title: "卡片",
+      key: "card",
+      width: 260,
+      render: (_: unknown, record) => (
+        <div className="cell-main">
+          <span className="cell-title">{record.front}</span>
+          <span className="cell-sub">
+            {record.pronunciation || "未填写音标"}
+          </span>
+        </div>
+      ),
     },
     {
-      title: "背面",
+      title: "背面 / 释义",
       dataIndex: "back",
       key: "back",
-      width: 180,
+      width: 240,
       ellipsis: true,
-    },
-    {
-      title: "发音",
-      dataIndex: "pronunciation",
-      key: "pronunciation",
-      width: 140,
-      render: (value: string | null) => value ?? "—",
     },
     {
       title: "例句",
       key: "examples",
       ellipsis: true,
+      width: 280,
       render: (_: unknown, record) => formatExamples(record.examples),
     },
     {
@@ -238,7 +238,7 @@ export default function DeckCardsPage() {
     {
       title: "操作",
       key: "actions",
-      width: 160,
+      width: 140,
       render: (_, record) => (
         <Space size="small">
           <Button
@@ -268,42 +268,45 @@ export default function DeckCardsPage() {
 
   return (
     <div>
-      <Space
-        style={{
-          width: "100%",
-          justifyContent: "space-between",
-          marginBottom: 16,
-        }}
-      >
-        <Space>
-          <Button
-            icon={<ArrowLeftOutlined />}
-            onClick={() => navigate("/decks")}
-          >
-            返回
-          </Button>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            卡片管理
-          </Typography.Title>
-        </Space>
-        <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-          新建卡片
-        </Button>
-      </Space>
-
-      <Input.Search
-        placeholder="搜索正面、背面或发音"
-        allowClear
-        onChange={(e) => handleSearchChange(e.target.value)}
-        onSearch={(value) => {
-          if (debounceRef.current) {
-            clearTimeout(debounceRef.current);
-          }
-          setPage(1);
-          setSearch(value.trim());
-        }}
-        style={{ marginBottom: 16, maxWidth: 360 }}
+      <PageHeader
+        title="词库卡片"
+        description="编辑当前词库的卡片内容；保存后学习端立即可见。"
+        actions={
+          <Space wrap>
+            <Button
+              icon={<ArrowLeftOutlined />}
+              onClick={() => navigate("/decks")}
+            >
+              返回词库
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={openCreateModal}
+            >
+              新建卡片
+            </Button>
+          </Space>
+        }
       />
+
+      <div className="page-toolbar">
+        <Input.Search
+          aria-label="搜索卡片"
+          placeholder="搜索正面、背面或发音"
+          allowClear
+          onChange={(e) => handleSearchChange(e.target.value)}
+          onSearch={(value) => {
+            if (debounceRef.current) {
+              clearTimeout(debounceRef.current);
+            }
+            setPage(1);
+            setSearch(value.trim());
+          }}
+          style={{ width: 340 }}
+        />
+        <span className="page-toolbar__meta">共 {total} 张卡片</span>
+      </div>
 
       <Table
         rowKey="id"
@@ -315,9 +318,13 @@ export default function DeckCardsPage() {
           pageSize: PAGE_SIZE,
           total,
           showSizeChanger: false,
-          showTotal: (count) => `共 ${count} 条`,
+          showTotal: (count) => `共 ${count} 张卡片`,
           onChange: (nextPage) => setPage(nextPage),
         }}
+        locale={{
+          emptyText: "这个词库还没有卡片。可以新建，或到「导入导出」批量导入。",
+        }}
+        scroll={{ x: 900 }}
       />
 
       <Modal
@@ -326,28 +333,30 @@ export default function DeckCardsPage() {
         onCancel={() => setModalOpen(false)}
         onOk={() => void handleSubmit()}
         confirmLoading={submitting}
+        okText={editingCard ? "保存修改" : "创建卡片"}
+        cancelText="取消"
         destroyOnHidden
         width={640}
       >
         <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
           <Form.Item
             name="front"
-            label="正面"
+            label="正面内容"
             rules={[{ required: true, message: "请输入正面内容" }]}
           >
             <Input />
           </Form.Item>
           <Form.Item
             name="back"
-            label="背面"
+            label="背面释义"
             rules={[{ required: true, message: "请输入背面内容" }]}
           >
             <Input.TextArea rows={3} />
           </Form.Item>
-          <Form.Item name="pronunciation" label="发音">
+          <Form.Item name="pronunciation" label="音标 / 发音（可选）">
             <Input placeholder="/ˈæp.əl/" />
           </Form.Item>
-          <Form.Item name="tags" label="标签">
+          <Form.Item name="tags" label="标签" extra="输入后回车添加；可留空。">
             <Select mode="tags" placeholder="输入后回车添加标签" />
           </Form.Item>
           <Form.List name="examples">
