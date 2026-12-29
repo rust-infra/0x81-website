@@ -1,0 +1,7 @@
+:4328 {
+    root * /usr/share/caddy/html
+    encode gzip
+    # Serve /zh directly from zh/index.html so the canonical no-slash URL stays 200.
+    try_files {path}/index.html {path} {path}.html /404.html
+    file_server
+}

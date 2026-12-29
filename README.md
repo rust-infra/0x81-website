@@ -9,6 +9,7 @@ Host 分流网关 + 多个产品站点与服务：
 | `crab.0x81.uk` | `crab-web` | CrabBridge 产品落地页 |
 | `rust-micro.0x81.uk` | `micro-web` | **rust-micro 产品落地页**。go-micro v5 的地道 Rust 移植（`micro-web/`，Astro 静态站，端口 `4326`） |
 | `memory.0x81.uk` | `memory-web` | **auto-memory-rs 产品落地页**。本地优先的 Rust 知识库，Obsidian Markdown 经 SQLite 与 MCP 提供给 AI Agent（`memory-web/`，Astro 静态站，端口 `4327`） |
+| `inkspeak.0x81.uk` | `inkspeak-web` | **InkSpeak 产品落地页**。暖纸 / 暮色双主题、中英双语，含可交互三轮口语样本（`inkspeak-web/`，Astro 静态站，端口 `4328`） |
 | `moyan.0x81.uk` | `moyan-web` | 墨言（词汇 / 打字训练） |
 | `admin-moyan.0x81.uk` | `moyan-admin` | 墨言管理后台（网关也认旧名 `admin.moyan.0x81.uk`，两者都路由到 5001；**旧名已无 DNS 记录**，实测见「管理后台的域名与 TLS」） |
 | `auth.0x81.uk` | `moyan-backend` | **统一登录入口**。跨产品的能力域名，直连后端 `:4323`（不经前端）。与 `moyan.0x81.uk` 现在指向同一个后端，但语义不同——前者是「登录」这个能力，后者是墨言这个产品。客户端只认前者，所以将来 auth 抽成独立服务时只改网关一条路由，App 不用发版。设计见 `docs/superpowers/specs/2026-10-02-gateway-auth-design.md` |
@@ -29,6 +30,7 @@ website-rs :80/:443     Axum 网关
       ├─ Host: crab.0x81.uk           →  crab-web :4322
       ├─ Host: rust-micro.0x81.uk     →  micro-web :4326
       ├─ Host: memory.0x81.uk         →  memory-web :4327
+      ├─ Host: inkspeak.0x81.uk       →  inkspeak-web :4328
       ├─ Host: moyan.0x81.uk          →  moyan-web :5000（/api → moyan-backend :4323）
       ├─ Host: admin-moyan.0x81.uk    →  moyan-admin :5001（/api → moyan-backend :4323）
       │  （旧名 admin.moyan.0x81.uk 网关也收、同样路由到 5001，但它已无 DNS 记录，
@@ -56,6 +58,7 @@ website-rs :80/:443     Axum 网关
 ├── crab-web/         # CrabBridge 站（Astro → Bun :4322）
 ├── micro-web/        # rust-micro 站（Astro → Caddy :4326）
 ├── memory-web/       # auto-memory-rs 站（Astro → Caddy :4327）
+├── inkspeak-web/     # InkSpeak 站（Astro → Caddy :4328）
 ├── moyan-web/        # 墨言前端（Vite → Caddy :5000）
 ├── moyan-admin/      # 墨言管理后台（Vite → Caddy :5001）
 ├── moyan-backend/    # 墨言 API（Axum :4323）
@@ -93,12 +96,13 @@ Compose 环境变量：
 - `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`（Agent API 入口；HTTP `/api/v1` 由 micro-gateway 转成 gRPC 再打给 agent-api）
 - `PROXY_UPSTREAM_HOST_MICRO=micro-web`（rust-micro 产品站；端口写死 4326）
 - `PROXY_UPSTREAM_HOST_MEMORY=memory-web`（auto-memory-rs 产品站；端口写死 4327）
+- `PROXY_UPSTREAM_HOST_INKSPEAK=inkspeak-web`（InkSpeak 产品站；端口写死 4328）
 
 ### 网关横切能力
 
 | 能力 | 说明 |
 |------|------|
-| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`agent` → 8080（micro-gateway → agent-api）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
+| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`inkspeak` → 4328，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`agent` → 8080（micro-gateway → agent-api）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
 | TLS | rustls 监听 443（`TLS_CERT_PATH` / `TLS_KEY_PATH`，Cloudflare Origin Certificate）；未配置则仅 HTTP |
 | 压缩 | `CompressionLayer` |
 | CORS | `CorsLayer::permissive()` |
@@ -155,7 +159,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - 按钮与面板沿用站点自己的视觉语言；文案放在 i18n 的 `shareFab` 键，中英文同步。
 - 验收：1440 / 390 / 320 不遮挡关键操作、不横向溢出，复制、社交链接、原生分享与关闭交互正常。
 
-参考实现：`memory-web`、`website`、`crab-web`、`micro-web`、`0xindex` 的 `ShareFab.astro`。
+参考实现：`memory-web`、`website`、`crab-web`、`micro-web`、`inkspeak-web`、`0xindex` 的 `ShareFab.astro`。
 
 ### `0xindex`（产品索引）
 
@@ -206,6 +210,17 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - 文案在 `src/i18n/{en,zh}.json`，两侧 key 与数组长度必须保持一致
 - 设计说明：`docs/superpowers/specs/2026-12-27-memory-web-design.md`
 
+### `inkspeak-web`（InkSpeak）
+
+- 暖纸 / 暮色双主题、珊瑚橙 + 暮色蓝的产品官网：`/` 英文、`/zh` 中文，端口 `4328`，域名 `inkspeak.0x81.uk`
+- 叙事：Hero Focus Walk 三站预览（词汇 / AI 陪练 / 播客）→ 一张书桌三种练习 → 三轮脚本化口语演示（选项 / 反馈 / 复盘）→ AI 面试官 → 产品原则 → CTA
+- 视觉：延续 App 的 Focus Walk · Cozy Diorama；复用真实播客封面、狐狸头像与阶段图；支持暖纸 / 暮色主题切换与移动端
+- 交互：Hero 三站切换、三轮陪练（选项 / 反馈 / 复盘 / 重开）、主题持久化、移动菜单、悬浮分享面板
+- 说明：InkSpeak App 尚在开发中，站点不提供伪造的商店下载链接；主 CTA 指向站内可用演示
+- Astro 静态 + Caddy；本地字体（Bricolage Grotesque / Atkinson Hyperlegible Next / Azeret Mono）与素材在 `inkspeak-web/public/`
+- 文案在 `src/i18n/{en,zh}.json`，两侧 key 与数组长度必须保持一致
+- 设计说明：`docs/superpowers/specs/2026-12-29-inkspeak-web-design.md`
+
 ### `moyan-web` / `moyan-admin` / `moyan-backend`（墨言）
 
 - 前端：Vite 构建 + Caddy，主机映射 `5000:5000`，域名 `moyan.0x81.uk`
@@ -244,8 +259,8 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 ### 镜像与 tag
 
-- 13 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
-  `crab-web`、`micro-web`、`memory-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`rehearse-backend`、`rehearse-web`、`website-rs`、
+- 14 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
+  `crab-web`、`micro-web`、`memory-web`、`inkspeak-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`rehearse-backend`、`rehearse-web`、`website-rs`、
   `agent-api`、`micro-gateway`）。
 - 每次构建推不可变 tag **`sha-<完整 commit>`**；推 `v*` tag 时再推一个同名 tag（如 `v0.2.0`）。
   不生成 `latest`，部署只用不可变 tag。
@@ -273,7 +288,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 | 方式 | 命令 / 触发 | 说明 |
 |------|-------------|------|
-| GitHub Actions（CI） | 推 `main`：构建并推全部 13 个镜像；推 `develop`：只验证构建；推 `v*` tag：构建并推送（另加同名 tag）；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
+| GitHub Actions（CI） | 推 `main`：构建并推全部 14 个镜像；推 `develop`：只验证构建；推 `v*` tag：构建并推送（另加同名 tag）；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
 | 本地强机构建 | `scripts/release-images.sh` | 走与 CI 相同的 Dockerfile / build-arg / tag，推同一套 GHCR。适合 Rust 编译重、或不想烧 Actions 分钟时 |
 
 本地发布：
@@ -281,14 +296,14 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 ```bash
 echo "$GHCR_WRITE_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 scripts/release-images.sh --dry-run                  # 先看会执行哪些 docker buildx 命令
-scripts/release-images.sh                            # 全部 13 个服务，tag=sha-<完整 HEAD>
+scripts/release-images.sh                            # 全部 14 个服务，tag=sha-<完整 HEAD>
 scripts/release-images.sh website-rs moyan-backend   # 只构建指定服务
 scripts/release-images.sh --tag v0.2.0               # 指定 tag
 ```
 
 `release-images.sh` 要求工作区干净（镜像必须对应一个已提交 commit），默认 `linux/amd64`。
 Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建机（或在 Actions 里构建）。
-只传部分服务适合补推同一 tag 下遗漏/失败的镜像；部署前该 tag 的 13 个镜像必须齐全
+只传部分服务适合补推同一 tag 下遗漏/失败的镜像；部署前该 tag 的 14 个镜像必须齐全
 （`docker-compose.prod.yml` 统一用同一个 `IMAGE_TAG`，缺任何一个都会在 `pull` 阶段失败）。
 首次推送后在 GitHub → Packages 确认各 package 的 Visibility 为 Private。
 
@@ -334,7 +349,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   回滚成功后 previous 变成回滚前的版本，可来回切）。旧 tag 本地被清理后，回滚会重新从 GHCR
   `pull`，因此需要网络和足够容纳「旧版本」的磁盘空间。
 - 本地/特殊场景要跳过 TLS 自检：`SKIP_TLS_CHECK=1 scripts/deploy-images.sh <tag>`。
-- 旧镜像自动清理：默认只保留当前 tag 的 13 个镜像；`KEEP_PREVIOUS_IMAGES=1` 同时保留
+- 旧镜像自动清理：默认只保留当前 tag 的 14 个镜像；`KEEP_PREVIOUS_IMAGES=1` 同时保留
   `.deploy/previous`（离线回滚更快，但多占一份空间）；`PRUNE_OLD_IMAGES=0` 关闭自动清理。
   只匹配 `ghcr.io/rust-infra/0x81-website-*`，不会动其它镜像/容器/卷。
 - 手动清理（立即释放旧空间或 dry-run 查看）：
@@ -508,8 +523,8 @@ workflow 的 matrix。
       ├─ scripts/fetch-rust.sh v0.1.0      ← 匿名即可（仓库 public），走 api.github.com
       │    └ 下到临时目录 → 校验 sha256 + ELF 架构 → bin/x.new → rename 覆盖
       └─ docker compose up -d              ← 只建 runtime 层（apt/pip，之后走缓存）
-           └ 13 个容器起来：2 个 Rust 服务挂载 bin/，`agent-api`/`micro-gateway` 镜像自带 Rust 二进制，
-             1 个 Go 服务（职演）直接构建，8 个前端照常构建
+           └ 14 个容器起来：2 个 Rust 服务挂载 bin/，`agent-api`/`micro-gateway` 镜像自带 Rust 二进制，
+             1 个 Go 服务（职演）直接构建，9 个前端照常构建
 ```
 
 ### 服务器上的落盘与容器拓扑
@@ -551,10 +566,10 @@ workflow 的 matrix。
                      └ healthcheck /rehearse -healthcheck（二进制自探）
                         ⚠️ 新卷第一次起来要先跑一次 /migrate，见「职演」一节
 
-   前端 8 个      0xindex:4320 · website:4321 · crab-web:4322 · micro-web:4326 · memory-web:4327 · moyan-web:5000 · moyan-admin:5001 · rehearse-web:4324
+   前端 9 个      0xindex:4320 · website:4321 · crab-web:4322 · micro-web:4326 · memory-web:4327 · inkspeak-web:4328 · moyan-web:5000 · moyan-admin:5001 · rehearse-web:4324
                      └ 常规多阶段构建（node 构建 → Caddy 托管 dist），与 Rust 二进制无关
 
- 流量：Cloudflare → website-rs:80/443 →（按 Host 反代，规则见上面「架构」）→ 8 个前端
+ 流量：Cloudflare → website-rs:80/443 →（按 Host 反代，规则见上面「架构」）→ 9 个前端
                                                             ├ /api → moyan-backend:4323
                                                             └ auth.0x81.uk / rehearse.0x81.uk 直连两个后端
 ```
@@ -821,13 +836,14 @@ docker compose up -d --build
 | `crab-web` | `4322` | CrabBridge（也可直接访问） |
 | `micro-web` | `4326` | rust-micro（也可直接访问） |
 | `memory-web` | `4327` | auto-memory-rs（也可直接访问） |
+| `inkspeak-web` | `4328` | InkSpeak（也可直接访问） |
 | `moyan-backend` | `4323` | 墨言 API（也是统一登录入口 `auth.0x81.uk` 的上游） |
 | `moyan-web` | `5000` | 墨言前端（Caddy；`/api` 反代到 backend） |
 | `moyan-admin` | `5001` | 墨言管理后台（Caddy；`/api` 反代到 backend，职演设置走单独分流） |
 | `rehearse-backend` | `4324` | 职演 API（Go；默认 SQLite，可用 Postgres） |
 | `prometheus` | 无（经网关） | 监控查询 UI；经 `prometheus.0x81.uk` → `website-rs` → `prometheus:9090`；抓 `website-rs:9100/metrics` |
 
-本地按 Host 访问时，需把 `0x81.uk` / `tact.0x81.uk` / `crab.0x81.uk` / `rust-micro.0x81.uk` / `memory.0x81.uk` / `moyan.0x81.uk` / `admin-moyan.0x81.uk` / `auth.0x81.uk` / `rehearse.0x81.uk` / `prometheus.0x81.uk` 指到本机（`/etc/hosts` 或本地 DNS）。本地若经 HTTP 访问 Prometheus，在 `.env` 设 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
+本地按 Host 访问时，需把 `0x81.uk` / `tact.0x81.uk` / `crab.0x81.uk` / `rust-micro.0x81.uk` / `memory.0x81.uk` / `inkspeak.0x81.uk` / `moyan.0x81.uk` / `admin-moyan.0x81.uk` / `auth.0x81.uk` / `rehearse.0x81.uk` / `prometheus.0x81.uk` 指到本机（`/etc/hosts` 或本地 DNS）。本地若经 HTTP 访问 Prometheus，在 `.env` 设 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
 
 单独开发前端：
 
@@ -841,6 +857,8 @@ cd crab-web && bun install && bun run dev
 cd micro-web && npm install && npm run dev
 # 或
 cd memory-web && npm install && npm run dev
+# 或
+cd inkspeak-web && npm install && npm run dev
 ```
 
 职演 App（Expo dev client；iOS 模拟器 / 真机）：
@@ -858,6 +876,7 @@ npx expo start --dev-client --port 8083   # 8081 常被墨言的 Metro 占用
 - CrabBridge 站设计：`docs/superpowers/specs/2026-07-14-crab-web-design.md`
 - rust-micro 站设计：`docs/superpowers/specs/2026-12-27-micro-web-design.md`
 - auto-memory-rs 站设计：`docs/superpowers/specs/2026-12-27-memory-web-design.md`
+- InkSpeak 站设计：`docs/superpowers/specs/2026-12-29-inkspeak-web-design.md`
 - 职演设计：`docs/superpowers/specs/2026-10-02-rehearse-design.md`（PRD 同名 `-prd.md`）
 - 统一登录入口设计：`docs/superpowers/specs/2026-10-02-gateway-auth-design.md`
 - 职演 App 验收记录：`docs/superpowers/verification/2026-10-18-rehearse-app-simulator-qa.md`

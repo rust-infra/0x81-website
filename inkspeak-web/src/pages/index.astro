@@ -1,0 +1,28 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Nav from "../components/Nav.astro";
+import Hero from "../components/Hero.astro";
+import Practice from "../components/Practice.astro";
+import CoachDemo from "../components/CoachDemo.astro";
+import Interview from "../components/Interview.astro";
+import Principles from "../components/Principles.astro";
+import Footer from "../components/Footer.astro";
+import ShareFab from "../components/ShareFab.astro";
+
+import en from "../i18n/en.json";
+
+const t = en;
+---
+
+<BaseLayout title={t.site.title} description={t.site.description} lang="en">
+  <Nav t={t} currentLang="en" />
+  <main id="main">
+    <Hero {t} />
+    <Practice {t} />
+    <CoachDemo {t} />
+    <Interview {t} />
+    <Principles {t} />
+  </main>
+  <Footer t={t} currentLang="en" />
+  <ShareFab {t} />
+</BaseLayout>

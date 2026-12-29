@@ -287,6 +287,9 @@ fn resolve_upstream(host: &str) -> Option<(&'static str, u16)> {
         // auto-memory-rs 产品站（`memory-web`，Astro 静态站，监听 4327）。
         // 一层子域，被 Universal SSL 的 *.0x81.uk 覆盖。
         "memory.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_MEMORY", 4327)),
+        // InkSpeak 产品站（`inkspeak-web`，Astro 静态站，监听 4328）。
+        // 一层子域，被 Universal SSL 的 *.0x81.uk 覆盖。
+        "inkspeak.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_INKSPEAK", 4328)),
         "0x81.uk" | "www.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_INDEX", 4320)),
         _ => None,
     }
@@ -618,6 +621,8 @@ mod tests {
             ("rust-micro.0x81.uk", "PROXY_UPSTREAM_HOST_MICRO", 4326),
             // auto-memory-rs 产品站（memory-web，内部监听 4327）
             ("memory.0x81.uk", "PROXY_UPSTREAM_HOST_MEMORY", 4327),
+            // InkSpeak 产品站（inkspeak-web，内部监听 4328）
+            ("inkspeak.0x81.uk", "PROXY_UPSTREAM_HOST_INKSPEAK", 4328),
             ("0x81.uk", "PROXY_UPSTREAM_HOST_INDEX", 4320),
             ("www.0x81.uk", "PROXY_UPSTREAM_HOST_INDEX", 4320),
         ] {

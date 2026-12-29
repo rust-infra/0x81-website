@@ -58,6 +58,14 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  inkspeak-web:
+    # InkSpeak 产品站（inkspeak.0x81.uk）。Astro 静态站 + Caddy，端口 4328。
+    image: ghcr.io/rust-infra/0x81-website-inkspeak-web:${IMAGE_TAG:?IMAGE_TAG is required}
+    ports:
+      - "4328:4328"
+    restart: unless-stopped
+    logging: *default-logging
+
   moyan-backend:
     image: ghcr.io/rust-infra/0x81-website-moyan-backend:${IMAGE_TAG:?IMAGE_TAG is required}
     ports:
@@ -257,6 +265,7 @@ services:
       - PROXY_UPSTREAM_HOST_AGENT=micro-gateway
       - PROXY_UPSTREAM_HOST_MICRO=micro-web
       - PROXY_UPSTREAM_HOST_MEMORY=memory-web
+      - PROXY_UPSTREAM_HOST_INKSPEAK=inkspeak-web
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
@@ -268,6 +277,7 @@ services:
       - crab-web
       - micro-web
       - memory-web
+      - inkspeak-web
       - moyan-web
       - moyan-admin
       - rehearse-web

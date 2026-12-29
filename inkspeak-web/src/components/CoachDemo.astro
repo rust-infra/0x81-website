@@ -1,0 +1,734 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const demo = t.demo;
+const steps = demo.steps as Array<{
+  coach: string;
+  options: Array<{ text: string; natural: string; note: string }>;
+}>;
+const summary = demo.summary;
+---
+
+<section class="section demo" id="coach-demo">
+  <div class="container">
+    <header class="section-head section-head--split">
+      <h2>{demo.title}</h2>
+      <p>{demo.desc}</p>
+    </header>
+
+    <div
+      class="demo-shell"
+      data-demo
+      data-complete-label={demo.badge}
+      data-side-note={demo.sideNote}
+      data-complete-note={demo.completeNote}
+    >
+      <aside class="demo-side">
+        <div class="demo-side-top">
+          <span class="demo-badge">{demo.badge}</span>
+          <span class="demo-turn" data-demo-turn data-turn-template={demo.turnLabel}>
+            {demo.turnLabel.replace("{current}", "1").replace("{total}", String(steps.length))}
+          </span>
+        </div>
+
+        <div class="demo-coach">
+          <img
+            src="/images/fox-head.png"
+            alt=""
+            width="360"
+            height="380"
+            loading="eager"
+            decoding="async"
+          />
+          <div>
+            <strong>{demo.coachName}</strong>
+            <small>{demo.coachRole}</small>
+          </div>
+        </div>
+
+        <div class="demo-progress" aria-hidden="true">
+          {steps.map((_, index) => (
+            <i class={index === 0 ? "is-on" : ""} data-demo-dot={index}></i>
+          ))}
+        </div>
+
+        <p class="demo-side-note" data-demo-side-note>{demo.sideNote}</p>
+      </aside>
+
+      <div class="demo-main">
+        <div class="demo-steps">
+          {
+            steps.map((step, index) => (
+              <div class="demo-step" data-demo-step={index} hidden={index !== 0}>
+                <div class="demo-bubble demo-bubble--coach">
+                  <img
+                    src="/images/fox-head.png"
+                    alt=""
+                    width="360"
+                    height="380"
+                    loading="eager"
+                    decoding="async"
+                  />
+                  <p>{step.coach}</p>
+                </div>
+
+                <div class="demo-options" role="group" aria-label={demo.choose}>
+                  {step.options.map((option, optionIndex) => (
+                    <button
+                      class="demo-option"
+                      type="button"
+                      data-demo-option={optionIndex}
+                      data-text={option.text}
+                      data-natural={option.natural}
+                      data-note={option.note}
+                    >
+                      <span class="option-letter" aria-hidden="true">
+                        {String.fromCharCode(65 + optionIndex)}
+                      </span>
+                      <span>{option.text}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div class="demo-feedback" data-demo-feedback hidden>
+                  <div class="demo-bubble demo-bubble--user">
+                    <span class="bubble-label">{demo.yourLine}</span>
+                    <p data-demo-chosen></p>
+                  </div>
+
+                  <div class="demo-review" aria-live="polite">
+                    <div class="demo-review-head">
+                      <span>{demo.feedbackLabel}</span>
+                    </div>
+                    <strong data-demo-natural></strong>
+                    <div class="demo-note">
+                      <small>{demo.noteLabel}</small>
+                      <p data-demo-note></p>
+                    </div>
+                  </div>
+
+                  <button class="btn btn-primary demo-next" type="button" data-demo-next>
+                    {index === steps.length - 1 ? demo.finish : demo.next}
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M5 12h14M13 6l6 6-6 6"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            ))
+          }
+        </div>
+
+        <div class="demo-summary" data-demo-summary hidden>
+          <span class="demo-summary-badge">{demo.badge}</span>
+          <h3 tabindex="-1">{summary.title}</h3>
+          <p>{summary.desc}</p>
+
+          <div class="demo-takeaways">
+            <small>{summary.takeawaysTitle}</small>
+            <ul>
+              {
+                summary.takeaways.map((item: { phrase: string; meaning: string }) => (
+                  <li>
+                    <strong>{item.phrase}</strong>
+                    <span>{item.meaning}</span>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+
+          <div class="demo-next-card">
+            <small>{summary.nextTitle}</small>
+            <p>{summary.nextDesc}</p>
+          </div>
+
+          <button class="btn btn-outline" type="button" data-demo-restart>
+            {demo.restart}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-demo]");
+  if (root) {
+    const steps = [...root.querySelectorAll<HTMLElement>("[data-demo-step]")];
+    const dots = [...root.querySelectorAll<HTMLElement>("[data-demo-dot]")];
+    const turnLabel = root.querySelector<HTMLElement>("[data-demo-turn]");
+    const summary = root.querySelector<HTMLElement>("[data-demo-summary]");
+    const sideNote = root.querySelector<HTMLElement>("[data-demo-side-note]");
+    const turnTemplate = turnLabel?.dataset.turnTemplate ?? "";
+
+    const setTurnLabel = (index: number) => {
+      if (!turnLabel) return;
+      turnLabel.textContent = turnTemplate
+        .replace("{current}", String(index + 1))
+        .replace("{total}", String(steps.length));
+    };
+
+    const setProgress = (activeIndex: number, allDone = false) => {
+      dots.forEach((dot, index) => {
+        dot.classList.toggle("is-on", allDone || index <= activeIndex);
+      });
+    };
+
+    const showStep = (index: number, focus = false) => {
+      steps.forEach((step, stepIndex) => {
+        step.hidden = stepIndex !== index;
+      });
+      root.classList.remove("is-complete");
+      if (summary) summary.hidden = true;
+      if (sideNote && root.dataset.sideNote) sideNote.textContent = root.dataset.sideNote;
+      setTurnLabel(index);
+      setProgress(index);
+      if (focus) {
+        steps[index]?.querySelector<HTMLButtonElement>("[data-demo-option]")?.focus();
+      }
+    };
+
+    const resetStep = (step: HTMLElement) => {
+      const options = [...step.querySelectorAll<HTMLButtonElement>("[data-demo-option]")];
+      const feedback = step.querySelector<HTMLElement>("[data-demo-feedback]");
+      const chosen = step.querySelector<HTMLElement>("[data-demo-chosen]");
+      const natural = step.querySelector<HTMLElement>("[data-demo-natural]");
+      const note = step.querySelector<HTMLElement>("[data-demo-note]");
+
+      options.forEach((option) => {
+        option.disabled = false;
+        option.classList.remove("is-chosen", "is-dim");
+        option.removeAttribute("aria-pressed");
+      });
+      if (feedback) feedback.hidden = true;
+      if (chosen) chosen.textContent = "";
+      if (natural) natural.textContent = "";
+      if (note) note.textContent = "";
+    };
+
+    steps.forEach((step, stepIndex) => {
+      const options = [...step.querySelectorAll<HTMLButtonElement>("[data-demo-option]")];
+      const feedback = step.querySelector<HTMLElement>("[data-demo-feedback]");
+      const chosen = step.querySelector<HTMLElement>("[data-demo-chosen]");
+      const natural = step.querySelector<HTMLElement>("[data-demo-natural]");
+      const note = step.querySelector<HTMLElement>("[data-demo-note]");
+      const next = step.querySelector<HTMLButtonElement>("[data-demo-next]");
+
+      options.forEach((option) => {
+        option.addEventListener("click", () => {
+          options.forEach((candidate) => {
+            candidate.disabled = true;
+            candidate.setAttribute("aria-pressed", String(candidate === option));
+            candidate.classList.toggle("is-chosen", candidate === option);
+            candidate.classList.toggle("is-dim", candidate !== option);
+          });
+          if (chosen) chosen.textContent = option.dataset.text ?? "";
+          if (natural) natural.textContent = option.dataset.natural ?? "";
+          if (note) note.textContent = option.dataset.note ?? "";
+          if (feedback) feedback.hidden = false;
+        });
+      });
+
+      next?.addEventListener("click", () => {
+        if (stepIndex === steps.length - 1) {
+          steps.forEach((item) => {
+            item.hidden = true;
+          });
+          if (summary) {
+            summary.hidden = false;
+            summary.querySelector<HTMLElement>("h3")?.focus?.();
+          }
+          root.classList.add("is-complete");
+          if (turnLabel) turnLabel.textContent = root.dataset.completeLabel ?? turnLabel.textContent;
+          if (sideNote && root.dataset.completeNote) sideNote.textContent = root.dataset.completeNote;
+          setProgress(steps.length - 1, true);
+          return;
+        }
+        showStep(stepIndex + 1, true);
+      });
+    });
+
+    root.querySelector<HTMLButtonElement>("[data-demo-restart]")?.addEventListener("click", () => {
+      steps.forEach(resetStep);
+      showStep(0, true);
+    });
+  }
+</script>
+
+<style>
+  .demo {
+    padding: 104px 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background: var(--paper-2);
+  }
+
+  .demo-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 0.34fr) minmax(0, 0.66fr);
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    background: var(--card);
+    box-shadow: 0 30px 80px var(--shadow);
+  }
+
+  .demo-shell.is-complete {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .demo-shell.is-complete .demo-side {
+    display: none;
+  }
+
+  .demo-shell.is-complete .demo-main {
+    justify-content: center;
+    padding: 38px 30px;
+  }
+
+  .demo-shell.is-complete .demo-steps {
+    display: none;
+  }
+
+  .demo-shell.is-complete .demo-summary {
+    max-width: 760px;
+    margin-inline: auto;
+  }
+
+  .demo-side {
+    display: flex;
+    flex-direction: column;
+    padding: 28px;
+    border-right: 1px solid var(--line);
+    background: var(--card-2);
+  }
+
+  .demo-side-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .demo-badge,
+  .demo-summary-badge {
+    display: inline-flex;
+    width: fit-content;
+    align-items: center;
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--coral-soft);
+    color: var(--coral-deep);
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .demo-turn {
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    white-space: nowrap;
+  }
+
+  .demo-coach {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-top: 30px;
+  }
+
+  .demo-coach img {
+    width: 48px;
+    height: 48px;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .demo-coach div {
+    display: grid;
+    gap: 3px;
+  }
+
+  .demo-coach strong {
+    color: var(--ink);
+    font-size: 0.92rem;
+    line-height: 1.25;
+  }
+
+  .demo-coach small {
+    color: var(--muted);
+    font-size: 0.74rem;
+  }
+
+  .demo-progress {
+    display: flex;
+    gap: 6px;
+    margin-top: 26px;
+  }
+
+  .demo-progress i {
+    height: 5px;
+    flex: 1;
+    border-radius: 999px;
+    background: var(--line);
+    transition: background-color 0.25s ease;
+  }
+
+  .demo-progress i.is-on {
+    background: var(--coral);
+  }
+
+  .demo-side-note {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.55;
+  }
+
+  .demo-main {
+    display: flex;
+    min-width: 0;
+    align-items: stretch;
+    padding: 28px;
+  }
+
+  .demo-steps {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .demo-step {
+    display: grid;
+    gap: 14px;
+    animation: step-in 0.28s var(--ease) both;
+  }
+
+  .demo-step[hidden],
+  .demo-feedback[hidden],
+  .demo-summary[hidden] {
+    display: none;
+  }
+
+  .demo-bubble {
+    max-width: 92%;
+    padding: 14px 16px;
+    border-radius: 18px;
+    font-size: 0.94rem;
+    line-height: 1.55;
+  }
+
+  .demo-bubble--coach {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border: 1px solid var(--line);
+    border-bottom-left-radius: 6px;
+    background: var(--card-2);
+    color: var(--ink-2);
+  }
+
+  .demo-bubble--coach img {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .demo-options {
+    display: grid;
+    gap: 10px;
+    margin-top: 2px;
+  }
+
+  .demo-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    background: var(--card);
+    color: var(--ink);
+    font-size: 0.92rem;
+    line-height: 1.5;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 0.18s ease,
+      background-color 0.18s ease,
+      opacity 0.18s ease;
+  }
+
+  .demo-option:hover:not(:disabled) {
+    border-color: var(--coral);
+    background: var(--coral-soft);
+  }
+
+  .demo-option:disabled {
+    cursor: default;
+  }
+
+  .demo-option.is-chosen {
+    border-color: var(--coral);
+    background: var(--coral-soft);
+  }
+
+  .demo-option.is-dim {
+    opacity: 0.46;
+  }
+
+  .option-letter {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--card-2);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    line-height: 1;
+  }
+
+  .demo-option.is-chosen .option-letter {
+    border-color: transparent;
+    background: var(--coral);
+    color: #fff9ef;
+  }
+
+  .demo-feedback {
+    display: grid;
+    gap: 12px;
+    margin-top: 2px;
+    animation: step-in 0.28s var(--ease) both;
+  }
+
+  .demo-bubble--user {
+    margin-left: auto;
+    border-bottom-right-radius: 6px;
+    background: var(--coral-soft);
+    color: var(--ink);
+  }
+
+  .bubble-label {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--coral-deep);
+    font-size: 0.64rem;
+    font-weight: 700;
+  }
+
+  .demo-review {
+    display: grid;
+    gap: 6px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--amber-soft);
+  }
+
+  .demo-review-head span {
+    color: var(--amber-deep);
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .demo-review > strong {
+    color: var(--ink);
+    font-size: 1.08rem;
+    line-height: 1.35;
+  }
+
+  .demo-note {
+    margin-top: 5px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .demo-note small,
+  .demo-takeaways small,
+  .demo-next-card small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+
+  .demo-note p {
+    margin-top: 4px;
+    color: var(--ink-2);
+    font-size: 0.86rem;
+    line-height: 1.55;
+  }
+
+  .demo-next {
+    justify-self: start;
+    margin-top: 2px;
+  }
+
+  .demo-summary {
+    display: grid;
+    width: 100%;
+    gap: 14px;
+    align-content: start;
+    animation: step-in 0.28s var(--ease) both;
+  }
+
+  .demo-summary h3 {
+    font-size: clamp(1.75rem, 3vw, 2.35rem);
+    outline: none;
+  }
+
+  .demo-summary > p {
+    max-width: 56ch;
+    color: var(--ink-2);
+    font-size: 0.96rem;
+    line-height: 1.68;
+  }
+
+  .demo-takeaways {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--card-2);
+  }
+
+  .demo-takeaways ul {
+    display: grid;
+    gap: 9px;
+    margin-top: 11px;
+    list-style: none;
+  }
+
+  .demo-takeaways li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .demo-takeaways li:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .demo-takeaways li strong {
+    color: var(--ink);
+    font-size: 0.9rem;
+  }
+
+  .demo-takeaways li span {
+    color: var(--muted);
+    font-size: 0.8rem;
+    text-align: right;
+  }
+
+  .demo-next-card {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--sky-soft);
+  }
+
+  .demo-next-card small {
+    color: var(--sky-deep);
+  }
+
+  .demo-next-card p {
+    margin-top: 4px;
+    color: var(--ink-2);
+    font-size: 0.88rem;
+    line-height: 1.55;
+  }
+
+  .demo-summary .btn {
+    justify-self: start;
+  }
+
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (max-width: 900px) {
+    .demo {
+      padding: 82px 0;
+    }
+
+    .demo-shell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .demo-side {
+      padding: 22px;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .demo-coach {
+      margin-top: 20px;
+    }
+
+    .demo-progress {
+      margin-top: 18px;
+    }
+
+    .demo-main {
+      padding: 22px;
+    }
+
+    .demo-shell.is-complete .demo-main {
+      padding: 26px 22px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .demo {
+      padding: 68px 0;
+    }
+
+    .demo-side,
+    .demo-main {
+      padding: 18px;
+    }
+
+    .demo-shell.is-complete .demo-main {
+      padding: 22px 18px;
+    }
+
+    .demo-bubble {
+      max-width: 100%;
+    }
+
+    .demo-takeaways li {
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .demo-takeaways li span {
+      text-align: left;
+    }
+  }
+</style>

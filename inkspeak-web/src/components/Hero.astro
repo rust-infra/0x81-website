@@ -1,0 +1,1212 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const route = t.hero.route as Array<{
+  id: string;
+  label: string;
+  detail: string;
+  caption: string;
+}>;
+const phone = t.hero.phone;
+const coachCard = t.practice.coach.card;
+const wave = [8, 14, 22, 12, 18, 26, 10, 20, 16, 24, 9, 17, 21, 13, 19, 11, 15, 8];
+---
+
+<section class="hero" id="top">
+  <div class="hero-glow hero-glow--peach" aria-hidden="true"></div>
+  <div class="hero-glow hero-glow--sky" aria-hidden="true"></div>
+
+  <div class="container hero-layout">
+    <div class="hero-copy">
+      <h1>
+        <span>{t.hero.title1}</span>
+        <span class="title-accent">{t.hero.title2}</span>
+      </h1>
+
+      <p class="hero-sub">{t.hero.subtitle}</p>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#coach-demo">
+          {t.hero.ctaDemo}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6"></path>
+          </svg>
+        </a>
+        <a class="btn btn-outline" href="#practice">
+          {t.hero.ctaPractice}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 5v14M6 13l6 6 6-6"></path>
+          </svg>
+        </a>
+      </div>
+
+      <ul class="hero-meta">
+        {t.hero.meta.map((item: string) => <li>{item}</li>)}
+      </ul>
+    </div>
+
+    <div class="hero-stage" data-hero-stage aria-label={t.hero.stageLabel}>
+      <div class="stage-window" aria-hidden="true"></div>
+      <div class="stage-desk" aria-hidden="true"></div>
+
+      <div class="walk-route" role="tablist" aria-label={t.a11y.heroTabs}>
+        {
+          route.map((item, index) => (
+            <button
+              class="walk-stop"
+              type="button"
+              role="tab"
+              id={`hero-tab-${item.id}`}
+              aria-selected={index === 0 ? "true" : "false"}
+              aria-controls={`hero-panel-${item.id}`}
+              tabindex={index === 0 ? 0 : -1}
+              data-hero-tab={item.id}
+              data-caption={item.caption}
+            >
+              <span class="walk-icon" aria-hidden="true">
+                {index === 0 && (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5Z"></path>
+                    <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5Z"></path>
+                  </svg>
+                )}
+                {index === 1 && (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="9" y="3.5" width="6" height="11" rx="3"></rect>
+                    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M8.5 20.5h7"></path>
+                  </svg>
+                )}
+                {index === 2 && (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M4 14v-2a8 8 0 0 1 16 0v2"></path>
+                    <rect x="3" y="13" width="4" height="7" rx="2"></rect>
+                    <rect x="17" y="13" width="4" height="7" rx="2"></rect>
+                  </svg>
+                )}
+              </span>
+              <span class="walk-copy">
+                <strong>{item.label}</strong>
+                <small>{item.detail}</small>
+              </span>
+            </button>
+          ))
+        }
+      </div>
+
+      <figure class="cover-card">
+        <img
+          src="/images/inkspeak-cover.png"
+          alt=""
+          width="1024"
+          height="1024"
+          loading="eager"
+          decoding="async"
+        />
+        <figcaption>{t.hero.coverCaption}</figcaption>
+      </figure>
+
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="phone-top">
+            <span>{phone.status}</span>
+            <span class="phone-notch" aria-hidden="true"></span>
+            <span class="phone-status-icons" aria-hidden="true">
+              <span>5G</span>
+              <i></i>
+            </span>
+          </div>
+
+          <div class="phone-screen">
+            <div
+              class="phone-panel is-active"
+              id="hero-panel-home"
+              role="tabpanel"
+              aria-labelledby="hero-tab-home"
+              data-hero-panel="home"
+            >
+              <div class="phone-head">
+                <span class="phone-brand">
+                  <span class="mini-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="9" y="3.5" width="6" height="11" rx="3"></rect>
+                      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"></path>
+                    </svg>
+                  </span>
+                  {phone.brand}
+                </span>
+                <span class="phone-pill">{phone.homeSub}</span>
+              </div>
+
+              <div class="diorama">
+                <span class="diorama-sun" aria-hidden="true"></span>
+                <span class="diorama-window" aria-hidden="true"></span>
+                <div class="diorama-fox">
+                  <img
+                    src="/images/fox-stage.png"
+                    alt=""
+                    width="520"
+                    height="690"
+                    loading="eager"
+                    decoding="async"
+                  />
+                </div>
+                <span class="diorama-desk" aria-hidden="true"></span>
+              </div>
+
+              <div class="phone-word-card">
+                <span>{phone.homeSub}</span>
+                <strong>{phone.homeWord}</strong>
+                <small>{phone.homeDue}</small>
+                <div class="phone-dots" aria-hidden="true">
+                  <i class="is-on"></i>
+                  <i class="is-on"></i>
+                  <i class="is-on"></i>
+                  <i class="is-on"></i>
+                  <i></i>
+                  <i></i>
+                </div>
+                <span class="phone-cta">
+                  {phone.homeButton}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6"></path>
+                  </svg>
+                </span>
+              </div>
+            </div>
+
+            <div
+              class="phone-panel"
+              id="hero-panel-coach"
+              role="tabpanel"
+              aria-labelledby="hero-tab-coach"
+              data-hero-panel="coach"
+              hidden
+            >
+              <div class="phone-head">
+                <strong>{phone.coachTitle}</strong>
+                <span class="phone-pill">{phone.coachSub}</span>
+              </div>
+
+              <div class="phone-chat">
+                <div class="mini-bubble coach">
+                  <img src="/images/fox-head.png" alt="" width="360" height="380" loading="eager" decoding="async" />
+                  <p>{phone.coachLine}</p>
+                </div>
+                <div class="mini-bubble user">
+                  <p>{coachCard.userLine}</p>
+                </div>
+                <div class="mini-feedback">
+                  <span>{phone.coachFeedbackLabel}</span>
+                  <strong>{phone.coachFeedback}</strong>
+                  <small>{phone.coachTakeaway}</small>
+                </div>
+                <div class="mini-next">
+                  <span>{phone.nextLineLabel}</span>
+                  <p>{phone.nextLine}</p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              class="phone-panel"
+              id="hero-panel-podcast"
+              role="tabpanel"
+              aria-labelledby="hero-tab-podcast"
+              data-hero-panel="podcast"
+              hidden
+            >
+              <div class="phone-head">
+                <strong>{phone.podcastTitle}</strong>
+                <span class="phone-pill">{phone.podcastSub}</span>
+              </div>
+
+              <div class="mini-podcast-cover">
+                <img
+                  src="/images/inkspeak-cover.png"
+                  alt=""
+                  width="1024"
+                  height="1024"
+                  loading="eager"
+                  decoding="async"
+                />
+              </div>
+
+              <div class="mini-wave" aria-hidden="true">
+                {wave.map((height) => <i style={`height:${height}px`}></i>)}
+              </div>
+
+              <p class="mini-transcript">{phone.podcastLine}</p>
+              <p class="mini-translation">{phone.podcastLineZh}</p>
+
+              <div class="mini-pills">
+                <span>{phone.podcastMode}</span>
+                <span>{phone.podcastSpeed}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="phone-nav" aria-hidden="true">
+            <span class="phone-nav-item is-active" data-phone-nav="home">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3.5 11.5 12 4l8.5 7.5M5.5 10.5V20h13v-9.5"></path>
+              </svg>
+              {phone.navHome}
+            </span>
+            <span class="phone-nav-item" data-phone-nav="coach">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="9" y="3.5" width="6" height="11" rx="3"></rect>
+                <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"></path>
+              </svg>
+              {phone.navCoach}
+            </span>
+            <span class="phone-nav-item" data-phone-nav="podcast">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M4 14v-2a8 8 0 0 1 16 0v2"></path>
+                <rect x="3" y="13" width="4" height="7" rx="2"></rect>
+                <rect x="17" y="13" width="4" height="7" rx="2"></rect>
+              </svg>
+              {phone.navPodcast}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <p class="stage-caption" data-hero-caption>{route[0].caption}</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  const stage = document.querySelector<HTMLElement>("[data-hero-stage]");
+  if (stage) {
+    const tabs = [...stage.querySelectorAll<HTMLButtonElement>("[data-hero-tab]")];
+    const panels = [...stage.querySelectorAll<HTMLElement>("[data-hero-panel]")];
+    const navItems = [...stage.querySelectorAll<HTMLElement>("[data-phone-nav]")];
+    const caption = stage.querySelector<HTMLElement>("[data-hero-caption]");
+
+    const select = (id: string, focusTab = false) => {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.heroTab === id;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        if (active && focusTab) tab.focus();
+      });
+      panels.forEach((panel) => {
+        const active = panel.dataset.heroPanel === id;
+        panel.hidden = !active;
+        panel.classList.toggle("is-active", active);
+      });
+      navItems.forEach((item) => {
+        item.classList.toggle("is-active", item.dataset.phoneNav === id);
+      });
+      const activeTab = tabs.find((tab) => tab.dataset.heroTab === id);
+      if (caption && activeTab?.dataset.caption) {
+        caption.textContent = activeTab.dataset.caption;
+      }
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => {
+        const id = tab.dataset.heroTab;
+        if (id) select(id);
+      });
+
+      tab.addEventListener("keydown", (event) => {
+        if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+          return;
+        }
+        event.preventDefault();
+        const direction = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
+        const nextIndex = (index + direction + tabs.length) % tabs.length;
+        const next = tabs[nextIndex];
+        const id = next.dataset.heroTab;
+        if (id) select(id, true);
+      });
+    });
+  }
+</script>
+
+<style>
+  .hero {
+    position: relative;
+    padding: 58px 0 108px;
+    overflow: hidden;
+  }
+
+  .hero-glow {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    filter: blur(18px);
+  }
+
+  .hero-glow--peach {
+    top: -160px;
+    left: -120px;
+    width: 520px;
+    height: 520px;
+    background: radial-gradient(closest-side, rgba(255, 214, 166, 0.6), transparent 72%);
+  }
+
+  .hero-glow--sky {
+    top: 20px;
+    right: -160px;
+    width: 620px;
+    height: 620px;
+    background: radial-gradient(closest-side, rgba(192, 225, 247, 0.56), transparent 72%);
+  }
+
+  .hero-layout {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 48px;
+    align-items: center;
+  }
+
+  .hero-copy {
+    min-width: 0;
+    animation: hero-in 0.72s var(--ease) both;
+  }
+
+  h1 {
+    margin-bottom: 24px;
+  }
+
+  h1 span {
+    display: block;
+  }
+
+  .title-accent {
+    color: var(--coral-deep);
+  }
+
+  .hero-sub {
+    max-width: 51ch;
+    margin-bottom: 30px;
+    color: var(--ink-2);
+    font-size: 1.05rem;
+    line-height: 1.72;
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin-top: 28px;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.79rem;
+  }
+
+  .hero-meta li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+
+  .hero-meta li::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--coral);
+    opacity: 0.7;
+  }
+
+  .hero-stage {
+    position: relative;
+    min-width: 0;
+    min-height: 640px;
+    animation: hero-in 0.82s 0.12s var(--ease) both;
+  }
+
+  .stage-window {
+    position: absolute;
+    top: 0;
+    right: 10px;
+    width: 438px;
+    height: 524px;
+    border: 1px solid var(--line);
+    border-radius: 230px 230px 32px 32px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.3), transparent 46%),
+      linear-gradient(160deg, var(--amber-soft), var(--sky-soft));
+    box-shadow: inset 0 0 0 10px rgba(255, 255, 255, 0.14);
+    pointer-events: none;
+  }
+
+  html[data-theme="dusk"] .stage-window {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 46%),
+      linear-gradient(160deg, rgba(74, 50, 31, 0.7), rgba(30, 45, 59, 0.72));
+  }
+
+  .stage-desk {
+    position: absolute;
+    right: 0;
+    bottom: 14px;
+    left: 44px;
+    height: 122px;
+    border-radius: 50% 50% 0 0 / 34px;
+    background: linear-gradient(180deg, transparent, var(--paper-3) 38%, var(--paper-2));
+    opacity: 0.7;
+    pointer-events: none;
+  }
+
+  .walk-route {
+    position: absolute;
+    top: 34px;
+    left: 0;
+    z-index: 2;
+    display: grid;
+    width: 214px;
+    gap: 10px;
+  }
+
+  .walk-route::before {
+    position: absolute;
+    top: 24px;
+    bottom: 24px;
+    left: 19px;
+    border-left: 1px dashed var(--line-strong);
+    content: "";
+    pointer-events: none;
+  }
+
+  .walk-stop {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 10px 10px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+    text-align: left;
+    box-shadow: 0 12px 30px transparent;
+    cursor: pointer;
+    transition:
+      border-color 0.2s ease,
+      box-shadow 0.2s ease,
+      transform 0.2s var(--ease);
+  }
+
+  .walk-stop:hover {
+    border-color: var(--coral);
+    transform: translateX(3px);
+  }
+
+  .walk-stop[aria-selected="true"] {
+    border-color: var(--coral);
+    box-shadow: 0 16px 36px var(--shadow);
+    transform: translateX(4px);
+  }
+
+  .walk-icon {
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--coral-soft);
+    color: var(--coral-deep);
+  }
+
+  .walk-stop:nth-child(2) .walk-icon {
+    background: var(--sky-soft);
+    color: var(--sky-deep);
+  }
+
+  .walk-stop:nth-child(3) .walk-icon {
+    background: var(--sage-soft);
+    color: var(--sage-deep);
+  }
+
+  .walk-stop[aria-selected="true"] .walk-icon {
+    background: var(--coral);
+    color: #fff9ef;
+  }
+
+  .walk-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .walk-copy {
+    min-width: 0;
+  }
+
+  .walk-copy strong {
+    display: block;
+    color: var(--ink);
+    font-size: 0.86rem;
+    line-height: 1.25;
+  }
+
+  .walk-copy small {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 0.7rem;
+    line-height: 1.35;
+  }
+
+  .cover-card {
+    position: absolute;
+    bottom: 24px;
+    left: 8px;
+    z-index: 2;
+    width: 166px;
+    padding: 10px 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--card);
+    box-shadow: 0 24px 48px var(--shadow-strong);
+    transform: rotate(-5deg);
+    transition: transform 0.3s var(--ease);
+  }
+
+  .cover-card:hover {
+    transform: rotate(-2deg) translateY(-4px);
+  }
+
+  .cover-card img {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 13px;
+    object-fit: cover;
+  }
+
+  .cover-card figcaption {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 0.65rem;
+    line-height: 1.35;
+    text-align: center;
+  }
+
+  .phone-wrap {
+    position: absolute;
+    top: 18px;
+    right: 26px;
+    z-index: 3;
+    width: 292px;
+  }
+
+  .phone {
+    padding: 10px 10px 0;
+    border-radius: 44px;
+    background: var(--dark);
+    box-shadow:
+      0 38px 86px var(--shadow-strong),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    transform: rotate(1.2deg);
+  }
+
+  .phone-top {
+    position: relative;
+    display: flex;
+    height: 25px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 15px;
+    color: var(--on-dark-muted);
+    font-family: var(--font-mono);
+    font-size: 0.54rem;
+  }
+
+  .phone-notch {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 68px;
+    height: 18px;
+    border-radius: 999px;
+    background: #0b0a09;
+    transform: translateX(-50%);
+  }
+
+  .phone-status-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.5rem;
+  }
+
+  .phone-status-icons i {
+    display: block;
+    width: 16px;
+    height: 8px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px var(--dark);
+  }
+
+  .phone-screen {
+    display: flex;
+    min-height: 500px;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px 12px 0;
+    border-radius: 34px 34px 0 0;
+    background: var(--card);
+    color: var(--ink);
+  }
+
+  .phone-panel {
+    display: flex;
+    min-height: 450px;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .phone-panel[hidden] {
+    display: none;
+  }
+
+  .phone-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 1px 2px 0;
+  }
+
+  .phone-head strong {
+    font-family: var(--font-display);
+    font-size: 0.86rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .phone-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-display);
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .mini-mark {
+    display: inline-flex;
+    width: 22px;
+    height: 22px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--coral);
+    color: #fff6e9;
+  }
+
+  .mini-mark svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .phone-pill {
+    max-width: 56%;
+    overflow: hidden;
+    padding: 4px 7px;
+    border-radius: 999px;
+    background: var(--coral-soft);
+    color: var(--coral-deep);
+    font-size: 0.52rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .diorama {
+    position: relative;
+    height: 168px;
+    flex: none;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background:
+      radial-gradient(circle at 76% 20%, rgba(255, 248, 231, 0.95), transparent 28%),
+      linear-gradient(180deg, var(--amber-soft), var(--coral-soft));
+  }
+
+  .diorama-sun {
+    position: absolute;
+    top: 18px;
+    right: 24px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--amber);
+    opacity: 0.78;
+  }
+
+  .diorama-window {
+    position: absolute;
+    top: 18px;
+    left: 16px;
+    width: 112px;
+    height: 96px;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.38);
+  }
+
+  .diorama-fox {
+    position: absolute;
+    right: 8px;
+    bottom: 0;
+    width: 132px;
+    height: 168px;
+    overflow: hidden;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .diorama-fox img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+    filter: saturate(0.95) contrast(0.98);
+  }
+
+  .diorama-desk {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 44px;
+    background: linear-gradient(180deg, rgba(217, 179, 138, 0.25), rgba(185, 137, 91, 0.72));
+  }
+
+  .phone-word-card {
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--card-2);
+  }
+
+  .phone-word-card > span:first-child {
+    color: var(--muted);
+    font-size: 0.6rem;
+    font-weight: 700;
+  }
+
+  .phone-word-card strong {
+    font-family: var(--font-display);
+    font-size: 1.28rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.08;
+  }
+
+  .phone-word-card small {
+    color: var(--ink-2);
+    font-size: 0.67rem;
+  }
+
+  .phone-dots {
+    display: flex;
+    gap: 4px;
+    margin: 5px 0 3px;
+  }
+
+  .phone-dots i {
+    width: 15px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line);
+  }
+
+  .phone-dots i.is-on {
+    background: var(--coral);
+  }
+
+  .phone-cta {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 3px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .phone-cta svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .phone-chat {
+    display: grid;
+    gap: 8px;
+  }
+
+  .mini-bubble {
+    padding: 10px 11px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card-2);
+    color: var(--ink-2);
+    font-size: 0.71rem;
+    line-height: 1.45;
+  }
+
+  .mini-bubble.coach {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+  }
+
+  .mini-bubble.coach img {
+    width: 25px;
+    height: 25px;
+    flex: none;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .mini-bubble.user {
+    margin-left: 18px;
+    border-color: transparent;
+    background: var(--coral-soft);
+    color: var(--ink);
+  }
+
+  .mini-feedback {
+    padding: 10px 11px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--amber-soft);
+  }
+
+  .mini-feedback span,
+  .mini-next span {
+    display: block;
+    color: var(--amber-deep);
+    font-size: 0.58rem;
+    font-weight: 700;
+  }
+
+  .mini-feedback strong {
+    display: block;
+    margin: 3px 0 2px;
+    color: var(--ink);
+    font-size: 0.76rem;
+    line-height: 1.35;
+  }
+
+  .mini-feedback small {
+    color: var(--ink-2);
+    font-size: 0.64rem;
+  }
+
+  .mini-next {
+    padding: 10px 11px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card-2);
+  }
+
+  .mini-next span {
+    color: var(--sky-deep);
+  }
+
+  .mini-next p {
+    margin-top: 3px;
+    color: var(--ink);
+    font-size: 0.71rem;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .mini-podcast-cover {
+    display: flex;
+    height: 126px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--amber-soft);
+  }
+
+  .mini-podcast-cover img {
+    width: 112px;
+    height: 112px;
+    border-radius: 13px;
+    object-fit: cover;
+  }
+
+  .mini-wave {
+    display: flex;
+    height: 28px;
+    align-items: center;
+    gap: 3px;
+    padding: 0 2px;
+  }
+
+  .mini-wave i {
+    width: 3px;
+    border-radius: 999px;
+    background: var(--coral);
+    opacity: 0.72;
+  }
+
+  .mini-transcript {
+    color: var(--ink);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.45;
+  }
+
+  .mini-translation {
+    color: var(--muted);
+    font-size: 0.66rem;
+    line-height: 1.45;
+  }
+
+  .mini-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .mini-pills span {
+    padding: 4px 7px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card-2);
+    color: var(--ink-2);
+    font-size: 0.6rem;
+  }
+
+  .phone-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    margin: 10px -12px 0;
+    padding: 8px 4px 12px;
+    border-top: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 0.54rem;
+  }
+
+  .phone-nav-item {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    line-height: 1.1;
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease;
+  }
+
+  .phone-nav-item svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .phone-nav-item.is-active {
+    background: var(--coral-soft);
+    color: var(--coral-deep);
+    font-weight: 700;
+  }
+
+  .stage-caption {
+    position: absolute;
+    top: 340px;
+    left: 0;
+    width: 206px;
+    color: var(--muted);
+    font-size: 0.77rem;
+    line-height: 1.5;
+  }
+
+  @keyframes hero-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (max-width: 1080px) {
+    .hero {
+      padding: 44px 0 82px;
+    }
+
+    .hero-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 36px;
+    }
+
+    .hero-copy {
+      max-width: 720px;
+    }
+
+    .hero-stage {
+      width: 100%;
+      max-width: 760px;
+      min-height: 640px;
+      margin-inline: auto;
+    }
+
+    .walk-route {
+      left: 24px;
+    }
+
+    .cover-card {
+      left: 32px;
+    }
+
+    .stage-caption {
+      left: 24px;
+    }
+
+    .phone-wrap {
+      right: 64px;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .hero {
+      padding: 30px 0 62px;
+    }
+
+    .hero-layout {
+      gap: 28px;
+    }
+
+    .hero-sub {
+      margin-bottom: 24px;
+      font-size: 0.98rem;
+    }
+
+    .hero-actions .btn {
+      flex: 1 1 auto;
+    }
+
+    .hero-meta {
+      gap: 8px 14px;
+      margin-top: 20px;
+      font-size: 0.73rem;
+    }
+
+    .hero-stage {
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding-top: 6px;
+    }
+
+    .stage-window,
+    .stage-desk,
+    .cover-card {
+      display: none;
+    }
+
+    .walk-route {
+      position: static;
+      order: 1;
+      width: 100%;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 2px 4px;
+    }
+
+    .walk-route::before {
+      display: none;
+    }
+
+    .walk-stop {
+      flex-direction: column;
+      gap: 6px;
+      padding: 9px 8px;
+      text-align: center;
+    }
+
+    .walk-stop:hover,
+    .walk-stop[aria-selected="true"] {
+      transform: none;
+    }
+
+    .walk-copy strong {
+      font-size: 0.78rem;
+    }
+
+    .walk-copy small {
+      display: none;
+    }
+
+    .phone-wrap {
+      position: static;
+      order: 2;
+      width: min(292px, 100%);
+    }
+
+    .phone {
+      transform: none;
+    }
+
+    .stage-caption {
+      position: static;
+      order: 3;
+      width: 100%;
+      padding: 0 8px;
+      text-align: center;
+      font-size: 0.78rem;
+    }
+  }
+
+  @media (max-width: 380px) {
+    .phone-wrap {
+      width: 270px;
+    }
+
+    .phone-screen {
+      min-height: 478px;
+    }
+
+    .phone-panel {
+      min-height: 428px;
+    }
+
+    .walk-copy strong {
+      font-size: 0.72rem;
+    }
+  }
+</style>

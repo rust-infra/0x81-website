@@ -60,6 +60,9 @@ jobs:
           - name: memory-web
             context: ./memory-web
             debian_image: debian:bookworm-slim
+          - name: inkspeak-web
+            context: ./inkspeak-web
+            debian_image: debian:bookworm-slim
           - name: moyan-web
             context: ./moyan-web
             debian_image: debian:bookworm-slim

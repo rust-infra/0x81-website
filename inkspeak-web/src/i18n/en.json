@@ -1,0 +1,365 @@
+{
+  "site": {
+    "title": "InkSpeak — a quieter way to learn English",
+    "description": "InkSpeak is a cozy English practice app: spaced-repetition vocabulary, a voice-first AI coach, and course podcasts with shadowing. Built around one small daily walk."
+  },
+  "a11y": {
+    "skip": "Skip to content",
+    "menuOpen": "Open menu",
+    "menuClose": "Close menu",
+    "heroTabs": "InkSpeak focus walk preview"
+  },
+  "nav": {
+    "homeAria": "InkSpeak home",
+    "practice": "Practice",
+    "coach": "Coach demo",
+    "podcast": "Podcast",
+    "interview": "Interviewer",
+    "principles": "Principles",
+    "themeToggle": "Switch between light and dusk themes",
+    "themeToDusk": "Switch to dusk theme",
+    "themeToLight": "Switch to light theme",
+    "menu": "Menu",
+    "primaryLabel": "Primary",
+    "mobileLabel": "Mobile",
+    "switchLang": "中文",
+    "switchLangAria": "Switch to Chinese"
+  },
+  "hero": {
+    "title1": "A quieter way",
+    "title2": "to learn English.",
+    "subtitle": "InkSpeak puts spaced-repetition vocabulary, a voice-first AI coach, and course podcasts on the same desk. One small daily walk—no streak to chase, just English you can keep.",
+    "ctaDemo": "Try a 3-turn demo",
+    "ctaPractice": "See the daily route",
+    "meta": [
+      "iOS & Android · in development",
+      "Voice + keyboard",
+      "Light & dusk themes"
+    ],
+    "stageLabel": "InkSpeak focus walk: choose a stop to preview the app",
+    "coverCaption": "Course podcast · Book 1",
+    "route": [
+      {
+        "id": "home",
+        "label": "Vocabulary",
+        "detail": "A short daily review",
+        "caption": "A short route: due words, one diorama, and a clear place to start."
+      },
+      {
+        "id": "coach",
+        "label": "AI Coach",
+        "detail": "Feedback for the next turn",
+        "caption": "Daily Standup with Alex: corrections, takeaway lines, and what you could say next."
+      },
+      {
+        "id": "podcast",
+        "label": "Podcast",
+        "detail": "Listen, loop, shadow",
+        "caption": "Course dialogues with line-by-line transcripts, loop-line, and shadowing."
+      }
+    ],
+    "phone": {
+      "status": "9:41",
+      "brand": "InkSpeak",
+      "homeSub": "Today's focus",
+      "homeWord": "backpressure",
+      "homeDue": "6 words due · 4 min",
+      "homeButton": "Start review",
+      "coachTitle": "Daily Standup",
+      "coachSub": "Alex · Tech Lead · en-US",
+      "coachLine": "Morning! Ready for standup? How's your work going?",
+      "coachFeedbackLabel": "More natural",
+      "coachFeedback": "I'm wrapping up the main flow.",
+      "coachTakeaway": "on track · wrap up",
+      "nextLineLabel": "Next line",
+      "nextLine": "I'll wrap up the main flow and start on the tests.",
+      "podcastTitle": "Dialogue 2",
+      "podcastSub": "Talking about work experience",
+      "podcastLine": "I've been working on the checkout flow for about a year.",
+      "podcastLineZh": "我做结账流程大约一年了。",
+      "podcastMode": "Shadowing",
+      "podcastSpeed": "0.85×",
+      "navHome": "Home",
+      "navCoach": "Coach",
+      "navPodcast": "Podcast"
+    }
+  },
+  "practice": {
+    "title": "One desk. Three ways to practice.",
+    "desc": "Vocabulary, conversation and listening are not separate tools. They sit on the same daily route and feed each other.",
+    "vocab": {
+      "label": "Vocabulary",
+      "title": "Words that come back at the right moment.",
+      "body": "Spaced repetition decides what is due, while a small daily route keeps the session short enough to finish. Review decks, see seven-day trends, and keep the words you meet in real work.",
+      "points": [
+        "Spaced repetition",
+        "7-day trend",
+        "Deck editor"
+      ],
+      "card": {
+        "progressLabel": "Today's route",
+        "progress": "4 of 6 words",
+        "word": "backpressure",
+        "phonetic": "/ˈbækˌpreʃər/",
+        "meaning": "resistance; back pressure",
+        "example": "The queue applies backpressure when consumers fall behind.",
+        "note": "A word from the work you already read."
+      }
+    },
+    "coach": {
+      "label": "AI Coach",
+      "title": "Speak first. Get feedback that moves you forward.",
+      "body": "Pick a scenario—remote small talk, daily standup, code review, a one-on-one—and practice with an AI colleague. Turn-by-turn feedback or immersion mode; keyboard and voice are treated as equal ways to practice.",
+      "points": [
+        "Preset scenarios",
+        "Turn-by-turn feedback",
+        "Immersion mode"
+      ],
+      "card": {
+        "coachName": "Alex · Tech Lead",
+        "scenario": "Daily Standup",
+        "locale": "en-US",
+        "coachLine": "Morning! Ready for standup? How's your work going?",
+        "userLine": "The feature is on track. I am finishing the main flow.",
+        "feedbackLabel": "More natural",
+        "feedback": "I'm wrapping up the main flow.",
+        "takeawayLabel": "Takeaway",
+        "takeaway": "on track · wrap up"
+      }
+    },
+    "podcast": {
+      "label": "Course podcast",
+      "title": "Listen, loop, shadow, repeat.",
+      "body": "Course dialogues are arranged as short episodes with line-by-line transcripts, translation, speed control, loop-line and shadowing. The full-screen player keeps the stage and the text together.",
+      "points": [
+        "Line-by-line transcript",
+        "Loop line",
+        "Shadowing"
+      ],
+      "card": {
+        "episode": "Dialogue 2",
+        "title": "Talking about work experience",
+        "activeLine": "I've been working on the checkout flow for about a year.",
+        "zh": "我做结账流程大约一年了。",
+        "nextLine": "That's a solid foundation for backend work.",
+        "mode": "Shadowing",
+        "speed": "0.85×",
+        "loop": "Loop line"
+      }
+    }
+  },
+  "demo": {
+    "title": "Try three turns before you download anything.",
+    "desc": "This is a scripted product demo, not a live model. Pick a reply and see how the feedback changes.",
+    "badge": "Scripted demo",
+    "turnLabel": "Turn {current} of {total}",
+    "coachName": "Alex · Tech Lead",
+    "coachRole": "Daily Standup",
+    "choose": "Choose your reply",
+    "sideNote": "Pick a reply and see one clear upgrade.",
+    "completeNote": "Session complete. Take the phrases with you.",
+    "next": "Next turn",
+    "finish": "See the debrief",
+    "restart": "Start over",
+    "yourLine": "You",
+    "feedbackLabel": "More natural",
+    "noteLabel": "Why it works",
+    "steps": [
+      {
+        "coach": "Morning! Ready for standup? How's your work going?",
+        "options": [
+          {
+            "text": "The feature is on track. I am finishing the main flow.",
+            "natural": "I'm wrapping up the main flow.",
+            "note": "Contractions sound more natural in standup, and “wrap up” is what teammates actually say."
+          },
+          {
+            "text": "I finish the feature yesterday and now testing.",
+            "natural": "I've finished the feature and I'm testing it now.",
+            "note": "Use the present perfect for a finished result that matters now, and keep the auxiliary in the second clause."
+          }
+        ]
+      },
+      {
+        "coach": "Nice, good to hear it's on track. What's your plan for today?",
+        "options": [
+          {
+            "text": "I'll wrap up the main flow and start on the tests.",
+            "natural": "I'll wrap up the main flow and start on the tests.",
+            "note": "That already lands cleanly: one result, one next step. Keep the two verbs parallel."
+          },
+          {
+            "text": "I will do tests after finish main flow.",
+            "natural": "I'll start on the tests after I wrap up the main flow.",
+            "note": "Use a clause after “after,” and “start on the tests” sounds more natural than “do tests.”"
+          }
+        ]
+      },
+      {
+        "coach": "Any blockers?",
+        "options": [
+          {
+            "text": "I'm blocked on the API spec, though. I need a quick decision on the response shape.",
+            "natural": "I'm blocked on the API spec, though. I need a quick decision on the response shape.",
+            "note": "This gives the blocker and the ask in one breath—exactly what a standup needs."
+          },
+          {
+            "text": "The API spec is not clear, I cannot continue.",
+            "natural": "I'm blocked on the API spec. Could we decide the response shape today?",
+            "note": "“Blocked on” is the natural phrase, and a direct question makes the next step easy to answer."
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "title": "Three turns, three useful phrases.",
+      "desc": "This is the shape of a short InkSpeak session: say something real, get one clear upgrade, then try it in the next turn.",
+      "takeawaysTitle": "Take these with you",
+      "takeaways": [
+        {
+          "phrase": "on track",
+          "meaning": "going well, as planned"
+        },
+        {
+          "phrase": "wrap up",
+          "meaning": "finish something"
+        },
+        {
+          "phrase": "blocked on",
+          "meaning": "stuck because of"
+        }
+      ],
+      "nextTitle": "Next in the app",
+      "nextDesc": "Choose a scenario, speak or type, and keep the phrases you want to reuse."
+    }
+  },
+  "interview": {
+    "label": "AI Interviewer",
+    "title": "Listen first. Debrief after.",
+    "desc": "Upload a resume and a job posting. InkSpeak builds an interview profile, lets you remove sensitive details before the session, and runs an interviewer tailored to that role. There are no mid-interview corrections—you get the full debrief at the end.",
+    "steps": [
+      {
+        "title": "Add your materials",
+        "desc": "Paste text, upload a PDF or DOCX, or add a few photos."
+      },
+      {
+        "title": "Review the profile",
+        "desc": "Edit what the interviewer will know, and delete anything you do not want to be asked about."
+      },
+      {
+        "title": "Debrief at the end",
+        "desc": "Stay in the interview, then review strengths, gaps, and phrases to add."
+      }
+    ],
+    "sheet": {
+      "title": "Interview profile",
+      "roleLabel": "Target role",
+      "role": "Senior Backend Engineer",
+      "focusLabel": "Focus",
+      "focus": [
+        "System design",
+        "Incident stories",
+        "API trade-offs"
+      ],
+      "modeLabel": "Mode",
+      "mode": "Interview · no mid-session corrections",
+      "note": "Demo profile · no files are uploaded on this page."
+    }
+  },
+  "principles": {
+    "title": "Built for the quiet middle of learning.",
+    "desc": "No streak guilt. No shouting. Just a small route that is easy to return to.",
+    "items": [
+      {
+        "title": "A route, not a streak",
+        "desc": "A short daily path tells you what is due and when to stop."
+      },
+      {
+        "title": "Voice is optional",
+        "desc": "Keyboard and voice practice are treated as equal ways to answer."
+      },
+      {
+        "title": "Feedback for the next turn",
+        "desc": "Corrections come with a more natural line and phrases you can reuse."
+      },
+      {
+        "title": "A desk that changes with the light",
+        "desc": "Warm paper for daytime, dusk for late sessions, with adjustable speed and voices."
+      }
+    ],
+    "ctaTitle": "Take the first small step.",
+    "ctaDesc": "InkSpeak is in active development for iOS and Android. The demo above works right now.",
+    "ctaDemo": "Try the demo again",
+    "ctaTop": "Back to the top"
+  },
+  "shareFab": {
+    "label": "Share",
+    "title": "Share this page",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "native": "Share…",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "Weibo",
+    "close": "Close share menu"
+  },
+  "footer": {
+    "tagline": "One small walk a day, and English becomes part of your routine.",
+    "parent": "ai.0x81",
+    "columns": [
+      {
+        "title": "Practice",
+        "links": [
+          {
+            "label": "Vocabulary",
+            "href": "#practice"
+          },
+          {
+            "label": "AI Coach demo",
+            "href": "#coach-demo"
+          },
+          {
+            "label": "Course podcast",
+            "href": "#podcast"
+          },
+          {
+            "label": "AI Interviewer",
+            "href": "#interview"
+          }
+        ]
+      },
+      {
+        "title": "Product",
+        "links": [
+          {
+            "label": "Principles",
+            "href": "#principles"
+          },
+          {
+            "label": "Try the demo",
+            "href": "#coach-demo"
+          },
+          {
+            "label": "ai.0x81",
+            "href": "https://0x81.uk/"
+          }
+        ]
+      },
+      {
+        "title": "More",
+        "links": [
+          {
+            "label": "0x81.uk",
+            "href": "https://0x81.uk/"
+          },
+          {
+            "label": "Back to top",
+            "href": "#top"
+          }
+        ]
+      }
+    ],
+    "built": "Flutter · iOS / Android · Built by Rg0x80",
+    "copyright": "© 2026 0x81"
+  }
+}

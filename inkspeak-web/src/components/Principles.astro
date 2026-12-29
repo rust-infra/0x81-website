@@ -1,0 +1,242 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const principles = t.principles;
+---
+
+<section class="section principles" id="principles">
+  <div class="container">
+    <header class="section-head section-head--split">
+      <h2>{principles.title}</h2>
+      <p>{principles.desc}</p>
+    </header>
+
+    <div class="principles-grid">
+      {
+        principles.items.map((item: { title: string; desc: string }, index: number) => (
+          <article class="principle">
+            <span class={`principle-icon principle-icon--${index}`} aria-hidden="true">
+              {index === 0 && (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M5 18c0-4 4-4 7-4s7 0 7-4-4-4-7-4-7 0-7-4"></path>
+                  <circle cx="5" cy="18" r="2"></circle>
+                  <circle cx="19" cy="6" r="2"></circle>
+                </svg>
+              )}
+              {index === 1 && (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="3.5" y="6" width="17" height="12" rx="2.5"></rect>
+                  <path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"></path>
+                </svg>
+              )}
+              {index === 2 && (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M5 5.5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7l-4.5 3.5V16.5H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z"></path>
+                  <path d="M8 10h8M8 13h5"></path>
+                </svg>
+              )}
+              {index === 3 && (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+                </svg>
+              )}
+            </span>
+            <h3>{item.title}</h3>
+            <p>{item.desc}</p>
+          </article>
+        ))
+      }
+    </div>
+
+    <div class="closing">
+      <div class="closing-copy">
+        <h2>{principles.ctaTitle}</h2>
+        <p>{principles.ctaDesc}</p>
+      </div>
+      <div class="closing-actions">
+        <a class="btn btn-primary" href="#coach-demo">
+          {principles.ctaDemo}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6"></path>
+          </svg>
+        </a>
+        <a class="btn btn-outline" href="#top">
+          {principles.ctaTop}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 19V5M6 11l6-6 6 6"></path>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .principles {
+    padding-top: 104px;
+  }
+
+  .principles-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 68px;
+  }
+
+  .principle {
+    padding: 30px 0 34px;
+    border-top: 1px solid var(--line);
+  }
+
+  .principle-icon {
+    display: inline-flex;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--coral-soft);
+    color: var(--coral-deep);
+  }
+
+  .principle-icon--1 {
+    background: var(--sky-soft);
+    color: var(--sky-deep);
+  }
+
+  .principle-icon--2 {
+    background: var(--amber-soft);
+    color: var(--amber-deep);
+  }
+
+  .principle-icon--3 {
+    background: var(--sage-soft);
+    color: var(--sage-deep);
+  }
+
+  .principle-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .principle h3 {
+    margin: 16px 0 9px;
+    font-size: 1.25rem;
+    line-height: 1.2;
+  }
+
+  .principle p {
+    max-width: 42ch;
+    color: var(--ink-2);
+    font-size: 0.93rem;
+    line-height: 1.68;
+  }
+
+  .closing {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 36px;
+    align-items: center;
+    overflow: hidden;
+    margin-top: 78px;
+    padding: 44px 46px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 28px;
+    background:
+      radial-gradient(440px 240px at 88% 0%, rgba(238, 122, 97, 0.24), transparent 68%),
+      radial-gradient(340px 220px at 0% 100%, rgba(234, 176, 95, 0.14), transparent 70%),
+      var(--dark);
+    color: var(--on-dark);
+    box-shadow: 0 32px 86px var(--shadow-strong);
+  }
+
+  .closing-copy h2 {
+    max-width: 14ch;
+    margin-bottom: 12px;
+    color: var(--on-dark);
+  }
+
+  .closing-copy p {
+    max-width: 52ch;
+    color: var(--on-dark-muted);
+    font-size: 0.98rem;
+    line-height: 1.68;
+  }
+
+  .closing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .closing .btn-primary {
+    background: #f2eadd;
+    color: #1b1713;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  }
+
+  .closing .btn-primary:hover {
+    background: #fff9ef;
+    color: #1b1713;
+  }
+
+  .closing .btn-outline {
+    border-color: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--on-dark);
+  }
+
+  .closing .btn-outline:hover {
+    border-color: var(--coral);
+    color: var(--coral);
+  }
+
+  @media (max-width: 960px) {
+    .principles {
+      padding-top: 84px;
+    }
+
+    .principles-grid {
+      column-gap: 40px;
+    }
+
+    .closing {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 26px;
+      padding: 38px;
+    }
+
+    .closing-actions {
+      justify-content: flex-start;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .principles {
+      padding-top: 68px;
+    }
+
+    .principles-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .principle {
+      padding: 26px 0 28px;
+    }
+
+    .closing {
+      margin-top: 52px;
+      padding: 28px 22px;
+      border-radius: 24px;
+    }
+
+    .closing-actions .btn {
+      flex: 1 1 auto;
+    }
+  }
+</style>

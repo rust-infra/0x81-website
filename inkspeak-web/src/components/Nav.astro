@@ -1,0 +1,446 @@
+---
+export interface Props {
+  t: Record<string, any>;
+  currentLang: string;
+}
+
+const { t, currentLang } = Astro.props;
+const isZh = currentLang === "zh";
+const otherHref = isZh ? "/" : "/zh";
+const otherLang = isZh ? "en" : "zh-CN";
+const indexHref = isZh ? "https://0x81.uk/zh" : "https://0x81.uk/";
+const homeHref = isZh ? "/zh" : "/";
+
+const links = [
+  { href: "#practice", label: t.nav.practice },
+  { href: "#coach-demo", label: t.nav.coach },
+  { href: "#podcast", label: t.nav.podcast },
+  { href: "#interview", label: t.nav.interview },
+];
+---
+
+<header class="site-header" data-site-header>
+  <div class="container nav-inner">
+    <div class="brand-group">
+      <a class="parent-link" href={indexHref}>{t.footer.parent}</a>
+      <span class="brand-sep" aria-hidden="true">/</span>
+      <a class="brand" href={homeHref} aria-label={t.nav.homeAria}>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <rect x="9" y="3.5" width="6" height="11" rx="3"></rect>
+            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M8.5 20.5h7"></path>
+          </svg>
+        </span>
+        <span class="brand-name">InkSpeak</span>
+      </a>
+    </div>
+
+    <nav class="nav-links" aria-label={t.nav.primaryLabel}>
+      {links.map((link) => <a href={link.href}>{link.label}</a>)}
+    </nav>
+
+    <div class="nav-actions">
+      <button
+        class="icon-btn theme-btn"
+        type="button"
+        data-theme-toggle
+        data-label-dusk={t.nav.themeToDusk}
+        data-label-light={t.nav.themeToLight}
+        aria-label={t.nav.themeToggle}
+        title={t.nav.themeToggle}
+      >
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M20.2 14.1A8.4 8.4 0 0 1 9.9 3.8 8.5 8.5 0 1 0 20.2 14.1Z"></path>
+        </svg>
+      </button>
+
+      <a
+        class="lang-switch"
+        href={otherHref}
+        hreflang={otherLang}
+        aria-label={t.nav.switchLangAria}
+      >
+        {t.nav.switchLang}
+      </a>
+
+      <button
+        class="menu-btn"
+        type="button"
+        aria-label={t.a11y.menuOpen}
+        data-menu-label-open={t.a11y.menuOpen}
+        data-menu-label-close={t.a11y.menuClose}
+        aria-expanded="false"
+        aria-controls="mobile-menu"
+        data-menu-button
+      >
+        <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16"></path>
+        </svg>
+        <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="mobile-panel" id="mobile-menu" data-mobile-panel hidden>
+    <nav class="mobile-links" aria-label={t.nav.mobileLabel}>
+      {links.map((link) => <a href={link.href}>{link.label}</a>)}
+      <a href={otherHref} hreflang={otherLang}>{t.nav.switchLang}</a>
+    </nav>
+  </div>
+</header>
+
+<script>
+  const root = document.documentElement;
+  const themeButtons = document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]");
+  const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+
+  const applyTheme = (theme: "light" | "dusk", persist = true) => {
+    root.dataset.theme = theme;
+    if (persist) {
+      try {
+        localStorage.setItem("inkspeak-theme", theme);
+      } catch {
+        // Storage can be unavailable in strict privacy modes.
+      }
+    }
+    if (metaTheme) {
+      metaTheme.content = theme === "dusk" ? "#171411" : "#F7F3EA";
+    }
+    themeButtons.forEach((button) => {
+      const label =
+        theme === "dusk"
+          ? button.dataset.labelLight
+          : button.dataset.labelDusk;
+      if (label) {
+        button.setAttribute("aria-label", label);
+        button.setAttribute("title", label);
+      }
+    });
+  };
+
+  const initialTheme: "light" | "dusk" =
+    root.dataset.theme === "dusk" ? "dusk" : "light";
+  applyTheme(initialTheme, false);
+
+  themeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      applyTheme(root.dataset.theme === "dusk" ? "light" : "dusk");
+    });
+  });
+
+  const header = document.querySelector<HTMLElement>("[data-site-header]");
+  const menuButton = document.querySelector<HTMLButtonElement>("[data-menu-button]");
+  const panel = document.querySelector<HTMLElement>("[data-mobile-panel]");
+
+  if (header && menuButton && panel) {
+    const setOpen = (open: boolean) => {
+      menuButton.setAttribute("aria-expanded", String(open));
+      menuButton.setAttribute(
+        "aria-label",
+        open
+          ? menuButton.dataset.menuLabelClose ?? "Close menu"
+          : menuButton.dataset.menuLabelOpen ?? "Open menu",
+      );
+      panel.hidden = !open;
+      header.classList.toggle("menu-open", open);
+    };
+
+    menuButton.addEventListener("click", () => {
+      setOpen(menuButton.getAttribute("aria-expanded") !== "true");
+    });
+
+    panel.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => setOpen(false));
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") setOpen(false);
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!header.contains(event.target as Node)) setOpen(false);
+    });
+
+    window.addEventListener("resize", () => {
+      if (window.innerWidth > 920) setOpen(false);
+    });
+
+    const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+</script>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    border-bottom: 1px solid transparent;
+    transition:
+      background-color 0.24s ease,
+      border-color 0.24s ease,
+      backdrop-filter 0.24s ease;
+  }
+
+  .site-header.is-scrolled,
+  .site-header.menu-open {
+    border-bottom-color: var(--line);
+    background: color-mix(in srgb, var(--paper) 88%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    backdrop-filter: blur(18px) saturate(1.2);
+  }
+
+  .nav-inner {
+    display: flex;
+    min-height: 72px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .brand-group {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .parent-link {
+    color: var(--muted);
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .parent-link:hover {
+    color: var(--coral-deep);
+  }
+
+  .brand-sep {
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+
+  .brand {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink);
+  }
+
+  .brand:hover {
+    color: var(--ink);
+  }
+
+  .brand-mark {
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 24%, #f08a68, var(--coral) 52%, #bc4a34);
+    color: #fff6e9;
+    box-shadow: 0 6px 16px rgba(190, 74, 53, 0.26);
+  }
+
+  .brand-mark svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .brand-name {
+    overflow: hidden;
+    font-family: var(--font-display);
+    font-size: 1.18rem;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    color: var(--ink-2);
+    font-size: 0.88rem;
+  }
+
+  .nav-links a {
+    color: inherit;
+  }
+
+  .nav-links a:hover {
+    color: var(--coral-deep);
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .icon-btn,
+  .menu-btn {
+    display: inline-flex;
+    width: 38px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      border-color 0.18s ease,
+      color 0.18s ease,
+      transform 0.18s var(--ease);
+  }
+
+  .icon-btn:hover,
+  .menu-btn:hover {
+    border-color: var(--coral);
+    color: var(--coral-deep);
+    transform: translateY(-1px);
+  }
+
+  .icon-btn svg,
+  .menu-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .theme-btn .icon-sun,
+  .theme-btn .icon-moon {
+    display: none;
+  }
+
+  :global(html[data-theme="light"]) .theme-btn .icon-moon {
+    display: block;
+  }
+
+  :global(html[data-theme="dusk"]) .theme-btn .icon-sun {
+    display: block;
+  }
+
+  .lang-switch {
+    display: inline-flex;
+    min-height: 34px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--ink-2);
+    font-size: 0.76rem;
+    font-weight: 700;
+  }
+
+  .lang-switch:hover {
+    border-color: var(--coral);
+    color: var(--coral-deep);
+  }
+
+  .menu-btn {
+    display: none;
+    border-radius: 12px;
+  }
+
+  .menu-btn .icon-close {
+    display: none;
+  }
+
+  .menu-btn[aria-expanded="true"] .icon-open {
+    display: none;
+  }
+
+  .menu-btn[aria-expanded="true"] .icon-close {
+    display: block;
+  }
+
+  .mobile-panel {
+    display: none;
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+    padding: 8px 16px 18px;
+  }
+
+  .mobile-panel[hidden] {
+    display: none;
+  }
+
+  .mobile-links {
+    display: grid;
+  }
+
+  .mobile-links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 4px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 0.98rem;
+    font-weight: 700;
+  }
+
+  .mobile-links a:last-child {
+    border-bottom: 0;
+    color: var(--coral-deep);
+    font-size: 0.88rem;
+  }
+
+  @media (max-width: 980px) {
+    .nav-links {
+      display: none;
+    }
+
+    .menu-btn {
+      display: inline-flex;
+    }
+
+    .mobile-panel {
+      display: block;
+    }
+  }
+
+  @media (max-width: 460px) {
+    .parent-link,
+    .brand-sep {
+      display: none;
+    }
+
+    .nav-inner {
+      min-height: 64px;
+      gap: 12px;
+    }
+
+    .nav-actions {
+      gap: 7px;
+    }
+
+    .lang-switch {
+      display: none;
+    }
+
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+    }
+
+    .brand-name {
+      font-size: 1.08rem;
+    }
+  }
+</style>

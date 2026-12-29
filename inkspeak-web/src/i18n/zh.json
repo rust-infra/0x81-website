@@ -1,0 +1,365 @@
+{
+  "site": {
+    "title": "InkSpeak — 把英语，练成日常",
+    "description": "InkSpeak 是一款安静的英语练习 App：间隔重复词汇、语音优先的 AI 陪练，以及可跟读的课程播客。每天走一小段路，把英语慢慢练成自己的。"
+  },
+  "a11y": {
+    "skip": "跳到正文",
+    "menuOpen": "打开菜单",
+    "menuClose": "关闭菜单",
+    "heroTabs": "InkSpeak 专注散步预览"
+  },
+  "nav": {
+    "homeAria": "InkSpeak 首页",
+    "practice": "练习",
+    "coach": "陪练演示",
+    "podcast": "播客",
+    "interview": "面试官",
+    "principles": "原则",
+    "themeToggle": "在暖纸与暮色主题之间切换",
+    "themeToDusk": "切换到暮色主题",
+    "themeToLight": "切换到暖纸主题",
+    "menu": "菜单",
+    "primaryLabel": "主导航",
+    "mobileLabel": "移动导航",
+    "switchLang": "English",
+    "switchLangAria": "切换到英文"
+  },
+  "hero": {
+    "title1": "把英语，",
+    "title2": "练成日常。",
+    "subtitle": "InkSpeak 把间隔重复词汇、语音优先的 AI 陪练和可跟读的课程播客放进同一张书桌。每天走一小段路，不追连胜，只把英语慢慢练成自己的。",
+    "ctaDemo": "试一轮口语",
+    "ctaPractice": "看看怎么练",
+    "meta": [
+      "iOS 与 Android · 开发中",
+      "语音与键盘同等练习",
+      "暖纸与暮色主题"
+    ],
+    "stageLabel": "InkSpeak 专注散步：选择一站，预览 App",
+    "coverCaption": "课程播客 · 第一册",
+    "route": [
+      {
+        "id": "home",
+        "label": "词汇",
+        "detail": "短而清晰的每日复习",
+        "caption": "一条短路线：今天该复习的词、一张小景，以及明确的开始位置。"
+      },
+      {
+        "id": "coach",
+        "label": "AI 陪练",
+        "detail": "下一轮就能用上的反馈",
+        "caption": "和 Alex 练每日站会：纠错、可带走的表达，以及下一句可以怎么说。"
+      },
+      {
+        "id": "podcast",
+        "label": "播客",
+        "detail": "听、循环、跟读",
+        "caption": "课程对话带逐句字幕、单句循环和跟读，把听力和口语接在一起。"
+      }
+    ],
+    "phone": {
+      "status": "9:41",
+      "brand": "InkSpeak",
+      "homeSub": "今日专注",
+      "homeWord": "backpressure",
+      "homeDue": "6 个词待复习 · 约 4 分钟",
+      "homeButton": "开始复习",
+      "coachTitle": "每日站会",
+      "coachSub": "Alex · 技术负责人 · en-US",
+      "coachLine": "Morning! Ready for standup? How's your work going?",
+      "coachFeedbackLabel": "更自然的说法",
+      "coachFeedback": "I'm wrapping up the main flow.",
+      "coachTakeaway": "on track · wrap up",
+      "nextLineLabel": "下一句",
+      "nextLine": "I'll wrap up the main flow and start on the tests.",
+      "podcastTitle": "对话 2",
+      "podcastSub": "聊聊工作经历",
+      "podcastLine": "I've been working on the checkout flow for about a year.",
+      "podcastLineZh": "我做结账流程大约一年了。",
+      "podcastMode": "逐句跟读",
+      "podcastSpeed": "0.85×",
+      "navHome": "首页",
+      "navCoach": "陪练",
+      "navPodcast": "播客"
+    }
+  },
+  "practice": {
+    "title": "一张书桌，三种练习。",
+    "desc": "词汇、对话和听力不是三个割裂的工具。它们在同一条每日路线里，互相接上。",
+    "vocab": {
+      "label": "词汇",
+      "title": "在刚刚好的时候，再见一次。",
+      "body": "间隔重复决定今天哪些词该复习，一条短短的每日路线让练习短到能做完。复习词库、查看 7 天趋势，也把工作中遇到的词收进来。",
+      "points": [
+        "间隔重复",
+        "7 天趋势",
+        "词库编辑"
+      ],
+      "card": {
+        "progressLabel": "今日路线",
+        "progress": "6 个词中的第 4 个",
+        "word": "backpressure",
+        "phonetic": "/ˈbækˌpreʃər/",
+        "meaning": "阻力；背压",
+        "example": "The queue applies backpressure when consumers fall behind.",
+        "note": "从你正在读的工作材料里收进来的词。"
+      }
+    },
+    "coach": {
+      "label": "AI 陪练",
+      "title": "先开口，再拿到能马上用上的反馈。",
+      "body": "选一个场景——远程寒暄、每日站会、代码评审、一对一——和 AI 同事练一轮。逐轮纠错或沉浸模式都可以；键盘和语音是完全等价的练习方式。",
+      "points": [
+        "预置场景",
+        "逐轮反馈",
+        "沉浸模式"
+      ],
+      "card": {
+        "coachName": "Alex · 技术负责人",
+        "scenario": "每日站会",
+        "locale": "en-US",
+        "coachLine": "Morning! Ready for standup? How's your work going?",
+        "userLine": "The feature is on track. I am finishing the main flow.",
+        "feedbackLabel": "更自然的说法",
+        "feedback": "I'm wrapping up the main flow.",
+        "takeawayLabel": "可以带走",
+        "takeaway": "on track · wrap up"
+      }
+    },
+    "podcast": {
+      "label": "课程播客",
+      "title": "听一遍，停一句，跟读一遍。",
+      "body": "课程对话被拆成短集，带逐句字幕、中文翻译、语速控制、单句循环和跟读。全屏播放器把舞台和文本放在一起。",
+      "points": [
+        "逐句字幕",
+        "单句循环",
+        "逐句跟读"
+      ],
+      "card": {
+        "episode": "对话 2",
+        "title": "聊聊工作经历",
+        "activeLine": "I've been working on the checkout flow for about a year.",
+        "zh": "我做结账流程大约一年了。",
+        "nextLine": "That's a solid foundation for backend work.",
+        "mode": "逐句跟读",
+        "speed": "0.85×",
+        "loop": "循环本句"
+      }
+    }
+  },
+  "demo": {
+    "title": "先试三轮，再决定要不要开始。",
+    "desc": "这是一个脚本化的产品演示，不是实时模型。选一句回答，看看反馈如何变化。",
+    "badge": "脚本演示",
+    "turnLabel": "第 {current} / {total} 轮",
+    "coachName": "Alex · 技术负责人",
+    "coachRole": "每日站会",
+    "choose": "选一句回答",
+    "sideNote": "选一句回答，看看这一次清晰的升级。",
+    "completeNote": "本轮完成，把这几句带走。",
+    "next": "下一轮",
+    "finish": "查看复盘",
+    "restart": "重新开始",
+    "yourLine": "你",
+    "feedbackLabel": "更自然的说法",
+    "noteLabel": "为什么更自然",
+    "steps": [
+      {
+        "coach": "Morning! Ready for standup? How's your work going?",
+        "options": [
+          {
+            "text": "The feature is on track. I am finishing the main flow.",
+            "natural": "I'm wrapping up the main flow.",
+            "note": "站会里用缩写更自然，而“wrap up”是同事日常会说的“收尾”。"
+          },
+          {
+            "text": "I finish the feature yesterday and now testing.",
+            "natural": "I've finished the feature and I'm testing it now.",
+            "note": "已经完成、并影响现在的结果用现在完成时；第二个分句也要保留助动词。"
+          }
+        ]
+      },
+      {
+        "coach": "Nice, good to hear it's on track. What's your plan for today?",
+        "options": [
+          {
+            "text": "I'll wrap up the main flow and start on the tests.",
+            "natural": "I'll wrap up the main flow and start on the tests.",
+            "note": "这句已经很顺：一个结果，一个下一步。两个动词也保持并列。"
+          },
+          {
+            "text": "I will do tests after finish main flow.",
+            "natural": "I'll start on the tests after I wrap up the main flow.",
+            "note": "“after”后面接完整分句；“start on the tests”比“do tests”更自然。"
+          }
+        ]
+      },
+      {
+        "coach": "Any blockers?",
+        "options": [
+          {
+            "text": "I'm blocked on the API spec, though. I need a quick decision on the response shape.",
+            "natural": "I'm blocked on the API spec, though. I need a quick decision on the response shape.",
+            "note": "一句话说清卡点和需要的决定，正好是站会想听到的内容。"
+          },
+          {
+            "text": "The API spec is not clear, I cannot continue.",
+            "natural": "I'm blocked on the API spec. Could we decide the response shape today?",
+            "note": "“blocked on”是自然搭配；把请求说成直接的问题，对方更容易接住。"
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "title": "三轮对话，三个能带走的表达。",
+      "desc": "这就是一次短 InkSpeak 练习的形状：说一句真实的话，拿到一个清晰的升级，再在下一轮用出来。",
+      "takeawaysTitle": "把这几句带走",
+      "takeaways": [
+        {
+          "phrase": "on track",
+          "meaning": "进展顺利，按计划进行"
+        },
+        {
+          "phrase": "wrap up",
+          "meaning": "收尾，完成"
+        },
+        {
+          "phrase": "blocked on",
+          "meaning": "卡在……上"
+        }
+      ],
+      "nextTitle": "在 App 里接着练",
+      "nextDesc": "选一个场景，用说的或打字都可以，把想复用的表达留下来。"
+    }
+  },
+  "interview": {
+    "label": "AI 面试官",
+    "title": "面试时先别打断，结束后再复盘。",
+    "desc": "上传简历和职位。InkSpeak 会生成一份面试档案，让你在开始前删掉不想被问到的敏感信息，再根据这个岗位安排面试官。面试中不逐轮纠错，结束后统一给复盘。",
+    "steps": [
+      {
+        "title": "放入面试材料",
+        "desc": "直接粘贴文本，上传 PDF、DOCX，或拍几张照片。"
+      },
+      {
+        "title": "确认面试档案",
+        "desc": "编辑面试官会看到的内容，删掉不想被问到的经历。"
+      },
+      {
+        "title": "结束后统一复盘",
+        "desc": "先保持面试的连续，再看做得好的地方、待改进点和可以补上的表达。"
+      }
+    ],
+    "sheet": {
+      "title": "面试档案",
+      "roleLabel": "目标职位",
+      "role": "高级后端工程师",
+      "focusLabel": "面试重点",
+      "focus": [
+        "系统设计",
+        "故障经历",
+        "API 取舍"
+      ],
+      "modeLabel": "模式",
+      "mode": "面试 · 中途不逐轮纠错",
+      "note": "演示档案 · 本页面不会上传任何文件。"
+    }
+  },
+  "principles": {
+    "title": "为学习中最安静的那一段而做。",
+    "desc": "不制造连胜焦虑，不催促开口。只留一条容易回来的小路。",
+    "items": [
+      {
+        "title": "是路线，不是连胜",
+        "desc": "一条短短的每日路线，告诉你今天该复习什么，也告诉你什么时候可以停。"
+      },
+      {
+        "title": "语音是选项，不是门槛",
+        "desc": "键盘和语音是完全等价的回答方式，不想开口也能练。"
+      },
+      {
+        "title": "反馈为了下一轮",
+        "desc": "纠错会配上一句更自然的说法，以及可以接着复用的表达。"
+      },
+      {
+        "title": "一张随光线变化的书桌",
+        "desc": "白天用暖纸，夜里换暮色；语速、音色和自动播放都能按自己的节奏调。"
+      }
+    ],
+    "ctaTitle": "先走一小段。",
+    "ctaDesc": "InkSpeak 正在为 iOS 与 Android 开发中。上面的三轮演示现在就可以试。",
+    "ctaDemo": "再试一次演示",
+    "ctaTop": "回到顶部"
+  },
+  "shareFab": {
+    "label": "分享",
+    "title": "分享此页面",
+    "copy": "复制链接",
+    "copied": "已复制",
+    "native": "系统分享",
+    "x": "X",
+    "telegram": "Telegram",
+    "weibo": "微博",
+    "close": "关闭分享菜单"
+  },
+  "footer": {
+    "tagline": "每天走一小段，英语就慢慢成了日常。",
+    "parent": "ai.0x81",
+    "columns": [
+      {
+        "title": "练习",
+        "links": [
+          {
+            "label": "词汇",
+            "href": "#practice"
+          },
+          {
+            "label": "AI 陪练演示",
+            "href": "#coach-demo"
+          },
+          {
+            "label": "课程播客",
+            "href": "#podcast"
+          },
+          {
+            "label": "AI 面试官",
+            "href": "#interview"
+          }
+        ]
+      },
+      {
+        "title": "产品",
+        "links": [
+          {
+            "label": "原则",
+            "href": "#principles"
+          },
+          {
+            "label": "试一轮",
+            "href": "#coach-demo"
+          },
+          {
+            "label": "ai.0x81",
+            "href": "https://0x81.uk/"
+          }
+        ]
+      },
+      {
+        "title": "更多",
+        "links": [
+          {
+            "label": "0x81.uk",
+            "href": "https://0x81.uk/"
+          },
+          {
+            "label": "回到顶部",
+            "href": "#top"
+          }
+        ]
+      }
+    ],
+    "built": "Flutter · iOS / Android · 由 Rg0x80 构建",
+    "copyright": "© 2026 0x81"
+  }
+}

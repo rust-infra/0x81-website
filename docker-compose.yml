@@ -42,6 +42,14 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  inkspeak-web:
+    # InkSpeak 产品站（inkspeak.0x81.uk）。Astro 静态站 + Caddy，端口 4328。
+    build: ./inkspeak-web
+    ports:
+      - "4328:4328"
+    restart: unless-stopped
+    logging: *default-logging
+
   moyan-backend:
     # 本地开发直接用 Dockerfile 的 full stage（多阶段构建，二进制 COPY 进镜像）。
     # 容器里自带 yt-dlp、libsqlite3 与匹配的 glibc 运行时，不依赖宿主机安装
@@ -380,6 +388,8 @@ services:
       - PROXY_UPSTREAM_HOST_MICRO=micro-web
       # auto-memory-rs 产品站：memory.0x81.uk → memory-web:4327（Astro 静态站）
       - PROXY_UPSTREAM_HOST_MEMORY=memory-web
+      # InkSpeak 产品站：inkspeak.0x81.uk → inkspeak-web:4328（Astro 静态站）
+      - PROXY_UPSTREAM_HOST_INKSPEAK=inkspeak-web
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
@@ -394,6 +404,7 @@ services:
       - crab-web
       - micro-web
       - memory-web
+      - inkspeak-web
       - moyan-web
       - moyan-admin
       - rehearse-web

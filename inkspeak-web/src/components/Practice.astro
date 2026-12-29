@@ -1,0 +1,647 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const vocab = t.practice.vocab;
+const coach = t.practice.coach;
+const podcast = t.practice.podcast;
+const wave = [9, 16, 24, 13, 20, 28, 11, 18, 22, 15, 26, 10, 19, 23, 12, 17, 25, 14];
+---
+
+<section class="section practice" id="practice">
+  <div class="container">
+    <header class="section-head section-head--split">
+      <h2>{t.practice.title}</h2>
+      <p>{t.practice.desc}</p>
+    </header>
+
+    <div class="practice-stack">
+      <article class="practice-row practice-row--vocab">
+        <div class="practice-visual">
+          <div class="notebook">
+            <div class="notebook-top">
+              <span>{vocab.card.progressLabel}</span>
+              <strong>{vocab.card.progress}</strong>
+            </div>
+            <div class="word-row">
+              <h3>{vocab.card.word}</h3>
+              <span class="phonetic">{vocab.card.phonetic}</span>
+            </div>
+            <p class="meaning">{vocab.card.meaning}</p>
+            <p class="example">{vocab.card.example}</p>
+            <div class="route-dots" aria-hidden="true">
+              <i class="is-on"></i>
+              <i class="is-on"></i>
+              <i class="is-on"></i>
+              <i class="is-on"></i>
+              <i></i>
+              <i></i>
+            </div>
+            <p class="notebook-note">{vocab.card.note}</p>
+          </div>
+        </div>
+
+        <div class="practice-copy">
+          <span class="feature-label feature-label--coral">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5Z"></path>
+              <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5Z"></path>
+            </svg>
+            {vocab.label}
+          </span>
+          <h3>{vocab.title}</h3>
+          <p>{vocab.body}</p>
+          <ul class="point-list">
+            {vocab.points.map((point: string) => <li>{point}</li>)}
+          </ul>
+        </div>
+      </article>
+
+      <article class="practice-row practice-row--coach">
+        <div class="practice-copy">
+          <span class="feature-label feature-label--sky">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="9" y="3.5" width="6" height="11" rx="3"></rect>
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M8.5 20.5h7"></path>
+            </svg>
+            {coach.label}
+          </span>
+          <h3>{coach.title}</h3>
+          <p>{coach.body}</p>
+          <ul class="point-list">
+            {coach.points.map((point: string) => <li>{point}</li>)}
+          </ul>
+        </div>
+
+        <div class="practice-visual">
+          <div class="chat-card">
+            <div class="chat-card-head">
+              <div class="chat-person">
+                <img
+                  src="/images/fox-head.png"
+                  alt=""
+                  width="360"
+                  height="380"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span>
+                  <strong>{coach.card.coachName}</strong>
+                  <small>{coach.card.scenario}</small>
+                </span>
+              </div>
+              <span class="chat-tag">{coach.card.locale}</span>
+            </div>
+
+            <div class="chat-bubble chat-bubble--coach">
+              <p>{coach.card.coachLine}</p>
+            </div>
+
+            <div class="chat-bubble chat-bubble--user">
+              <p>{coach.card.userLine}</p>
+            </div>
+
+            <div class="chat-feedback">
+              <span>{coach.card.feedbackLabel}</span>
+              <strong>{coach.card.feedback}</strong>
+              <div class="chat-takeaway">
+                <small>{coach.card.takeawayLabel}</small>
+                <p>{coach.card.takeaway}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="practice-row practice-row--podcast" id="podcast">
+        <div class="practice-visual">
+          <div class="studio-card">
+            <div class="studio-head">
+              <div>
+                <span class="studio-episode">{podcast.card.episode}</span>
+                <strong>{podcast.card.title}</strong>
+              </div>
+              <span class="studio-mode">{podcast.card.mode}</span>
+            </div>
+
+            <div class="studio-body">
+              <img
+                class="studio-cover"
+                src="/images/inkspeak-cover.png"
+                alt=""
+                width="1024"
+                height="1024"
+                loading="lazy"
+                decoding="async"
+              />
+
+              <div class="studio-transcript">
+                <div class="studio-wave" aria-hidden="true">
+                  {wave.map((height) => <i style={`height:${height}px`}></i>)}
+                </div>
+                <p class="studio-line">{podcast.card.activeLine}</p>
+                <p class="studio-zh">{podcast.card.zh}</p>
+                <p class="studio-next">{podcast.card.nextLine}</p>
+                <div class="studio-pills">
+                  <span>{podcast.card.loop}</span>
+                  <span>{podcast.card.speed}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="practice-copy">
+          <span class="feature-label feature-label--sage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 14v-2a8 8 0 0 1 16 0v2"></path>
+              <rect x="3" y="13" width="4" height="7" rx="2"></rect>
+              <rect x="17" y="13" width="4" height="7" rx="2"></rect>
+            </svg>
+            {podcast.label}
+          </span>
+          <h3>{podcast.title}</h3>
+          <p>{podcast.body}</p>
+          <ul class="point-list">
+            {podcast.points.map((point: string) => <li>{point}</li>)}
+          </ul>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+  .practice {
+    padding-top: 86px;
+  }
+
+  .practice-stack {
+    border-top: 1px solid var(--line);
+  }
+
+  .practice-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 68px;
+    align-items: center;
+    padding: 68px 0;
+  }
+
+  .practice-row + .practice-row {
+    border-top: 1px solid var(--line);
+  }
+
+  .practice-row--coach {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  }
+
+  .practice-copy h3 {
+    max-width: 16ch;
+    margin: 16px 0 14px;
+  }
+
+  .practice-copy > p {
+    max-width: 49ch;
+    color: var(--ink-2);
+    font-size: 1rem;
+    line-height: 1.76;
+  }
+
+  .feature-label--coral {
+    --chip-bg: var(--coral-soft);
+    --chip-fg: var(--coral-deep);
+  }
+
+  .feature-label--sky {
+    --chip-bg: var(--sky-soft);
+    --chip-fg: var(--sky-deep);
+  }
+
+  .feature-label--sage {
+    --chip-bg: var(--sage-soft);
+    --chip-fg: var(--sage-deep);
+  }
+
+  .practice-visual {
+    min-width: 0;
+  }
+
+  /* Vocabulary notebook */
+
+  .notebook {
+    position: relative;
+    padding: 26px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background:
+      linear-gradient(180deg, var(--card) 0%, var(--card) 76%, var(--amber-soft) 100%);
+    box-shadow: 0 26px 68px var(--shadow);
+    transform: rotate(-1.2deg);
+  }
+
+  .notebook::after {
+    position: absolute;
+    right: 26px;
+    bottom: 18px;
+    left: 26px;
+    border-top: 1px dashed var(--line-strong);
+    content: "";
+    pointer-events: none;
+  }
+
+  .notebook-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .notebook-top span {
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .notebook-top strong {
+    color: var(--coral-deep);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 500;
+  }
+
+  .word-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  .word-row h3 {
+    font-size: clamp(2.1rem, 3.6vw, 3rem);
+    letter-spacing: -0.04em;
+  }
+
+  .phonetic {
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+  }
+
+  .meaning {
+    margin-top: 4px;
+    color: var(--coral-deep);
+    font-size: 0.94rem;
+    font-weight: 700;
+  }
+
+  .example {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card-2);
+    color: var(--ink-2);
+    font-size: 0.92rem;
+    line-height: 1.55;
+  }
+
+  .route-dots {
+    display: flex;
+    gap: 6px;
+    margin-top: 20px;
+  }
+
+  .route-dots i {
+    width: 32px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--line);
+  }
+
+  .route-dots i.is-on {
+    background: var(--coral);
+  }
+
+  .notebook-note {
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.5;
+  }
+
+  /* Coach chat */
+
+  .chat-card {
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: var(--card);
+    box-shadow: 0 26px 68px var(--shadow);
+    transform: rotate(1deg);
+  }
+
+  .chat-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .chat-person {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .chat-person img {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .chat-person span {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .chat-person strong {
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 0.86rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-person small {
+    color: var(--muted);
+    font-size: 0.72rem;
+  }
+
+  .chat-tag {
+    flex: none;
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: var(--sky-soft);
+    color: var(--sky-deep);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+  }
+
+  .chat-bubble {
+    max-width: 88%;
+    padding: 12px 14px;
+    border-radius: 16px;
+    font-size: 0.9rem;
+    line-height: 1.55;
+  }
+
+  .chat-bubble--coach {
+    border: 1px solid var(--line);
+    border-bottom-left-radius: 5px;
+    background: var(--card-2);
+    color: var(--ink-2);
+  }
+
+  .chat-bubble--user {
+    margin: 10px 0 0 auto;
+    border-bottom-right-radius: 5px;
+    background: var(--coral-soft);
+    color: var(--ink);
+  }
+
+  .chat-feedback {
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--amber-soft);
+  }
+
+  .chat-feedback > span {
+    display: block;
+    color: var(--amber-deep);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .chat-feedback > strong {
+    display: block;
+    margin-top: 4px;
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .chat-takeaway {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 11px;
+    border-top: 1px solid var(--line);
+  }
+
+  .chat-takeaway small {
+    color: var(--muted);
+    font-size: 0.68rem;
+  }
+
+  .chat-takeaway p {
+    color: var(--ink);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  /* Podcast studio */
+
+  .studio-card {
+    overflow: hidden;
+    padding: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 24px;
+    background:
+      radial-gradient(420px 220px at 18% 0%, rgba(238, 122, 97, 0.2), transparent 68%),
+      linear-gradient(150deg, var(--dark-2), var(--dark));
+    color: var(--on-dark);
+    box-shadow: 0 30px 76px var(--shadow-strong);
+  }
+
+  .studio-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .studio-head > div {
+    display: grid;
+    gap: 3px;
+  }
+
+  .studio-episode {
+    color: var(--coral);
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .studio-head strong {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+
+  .studio-mode {
+    flex: none;
+    padding: 5px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    color: var(--on-dark-muted);
+    font-size: 0.64rem;
+  }
+
+  .studio-body {
+    display: grid;
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 18px;
+    align-items: center;
+  }
+
+  .studio-cover {
+    width: 100%;
+    aspect-ratio: 1;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    object-fit: cover;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+  }
+
+  .studio-transcript {
+    min-width: 0;
+  }
+
+  .studio-wave {
+    display: flex;
+    height: 30px;
+    align-items: center;
+    gap: 3px;
+    margin-bottom: 10px;
+  }
+
+  .studio-wave i {
+    width: 3px;
+    border-radius: 999px;
+    background: var(--coral);
+    opacity: 0.8;
+  }
+
+  .studio-line {
+    color: var(--on-dark);
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.48;
+  }
+
+  .studio-zh {
+    margin-top: 5px;
+    color: var(--on-dark-muted);
+    font-size: 0.78rem;
+    line-height: 1.5;
+  }
+
+  .studio-next {
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.11);
+    color: rgba(255, 249, 239, 0.72);
+    font-size: 0.76rem;
+    line-height: 1.45;
+  }
+
+  .studio-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 11px;
+  }
+
+  .studio-pills span {
+    padding: 5px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    color: var(--on-dark-muted);
+    font-size: 0.64rem;
+  }
+
+  @media (max-width: 960px) {
+    .practice-row,
+    .practice-row--coach {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+      padding: 52px 0;
+    }
+
+    .practice-copy h3 {
+      max-width: 20ch;
+    }
+
+    .notebook,
+    .chat-card {
+      transform: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .practice {
+      padding-top: 62px;
+    }
+
+    .practice-row,
+    .practice-row--coach {
+      gap: 26px;
+      padding: 42px 0;
+    }
+
+    .notebook,
+    .chat-card,
+    .studio-card {
+      padding: 18px;
+      border-radius: 20px;
+    }
+
+    .studio-body {
+      grid-template-columns: 104px minmax(0, 1fr);
+      gap: 13px;
+    }
+
+    .studio-head strong {
+      font-size: 1rem;
+    }
+  }
+
+  @media (max-width: 430px) {
+    .studio-body {
+      grid-template-columns: 1fr;
+    }
+
+    .studio-cover {
+      width: 128px;
+    }
+  }
+</style>

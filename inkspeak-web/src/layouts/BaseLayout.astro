@@ -1,0 +1,129 @@
+---
+import "../styles/global.css";
+
+export interface Props {
+  title: string;
+  description: string;
+  lang?: string;
+}
+
+const { title, description, lang = "en" } = Astro.props;
+const isZh = lang.startsWith("zh");
+const canonical = isZh
+  ? "https://inkspeak.0x81.uk/zh"
+  : "https://inkspeak.0x81.uk/";
+const ogImage = "https://inkspeak.0x81.uk/images/inkspeak-cover.png";
+---
+
+<!doctype html>
+<html lang={lang} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="en" href="https://inkspeak.0x81.uk/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://inkspeak.0x81.uk/zh" />
+    <meta name="theme-color" content="#F7F3EA" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="InkSpeak" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:alt" content="InkSpeak cover: a fox wearing headphones above a voice waveform." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/icon-512.png" />
+    <link
+      rel="preload"
+      href="/fonts/atkinson-hyperlegible-next-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/bricolage-grotesque-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem("inkspeak-theme");
+          if (saved === "light" || saved === "dusk") {
+            document.documentElement.dataset.theme = saved;
+          }
+        } catch {
+          // Storage can be unavailable in strict privacy modes.
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content / 跳到正文</a>
+    <slot />
+
+    <script>
+      function fallbackCopy(text: string) {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        try {
+          document.execCommand("copy");
+        } catch {
+          // Leave the selection for manual copy.
+        }
+        document.body.removeChild(area);
+      }
+
+      document.addEventListener("click", async (event) => {
+        const target = event.target as Element | null;
+        const button = target?.closest<HTMLButtonElement>("[data-copy]");
+        if (!button) return;
+
+        const source = document.getElementById(button.dataset.copy ?? "");
+        if (!source) return;
+
+        const text = (button.dataset.copyText ?? source.textContent ?? "").trim();
+        if (!text) return;
+
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          fallbackCopy(text);
+        }
+
+        const label = button.querySelector<HTMLElement>(".copy-label");
+        if (label) {
+          if (!button.dataset.original) {
+            button.dataset.original = label.textContent ?? "";
+          }
+          label.textContent = button.dataset.copied ?? "Copied";
+        }
+        button.classList.add("is-copied");
+
+        window.clearTimeout(Number(button.dataset.timer ?? 0));
+        const timer = window.setTimeout(() => {
+          if (label && button.dataset.original) {
+            label.textContent = button.dataset.original;
+          }
+          button.classList.remove("is-copied");
+        }, 1800);
+        button.dataset.timer = String(timer);
+      });
+    </script>
+  </body>
+</html>

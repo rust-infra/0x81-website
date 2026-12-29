@@ -1,0 +1,307 @@
+---
+export interface Props {
+  t: Record<string, any>;
+}
+
+const { t } = Astro.props;
+const interview = t.interview;
+const sheet = interview.sheet;
+---
+
+<section class="section interview" id="interview">
+  <div class="container interview-layout">
+    <div class="interview-copy">
+      <span class="feature-label feature-label--violet">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="8" r="3.5"></circle>
+          <path d="M5 20a7 7 0 0 1 14 0"></path>
+        </svg>
+        {interview.label}
+      </span>
+      <h2>{interview.title}</h2>
+      <p>{interview.desc}</p>
+
+      <ol class="interview-steps">
+        {
+          interview.steps.map((step: { title: string; desc: string }, index: number) => (
+            <li>
+              <span class="step-number" aria-hidden="true">{index + 1}</span>
+              <div>
+                <strong>{step.title}</strong>
+                <p>{step.desc}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+
+    <div class="interview-visual">
+      <div class="dossier">
+        <div class="dossier-head">
+          <span class="dossier-mark">InkSpeak</span>
+          <span class="dossier-tag">{sheet.modeLabel}</span>
+        </div>
+
+        <h3>{sheet.title}</h3>
+
+        <div class="dossier-field">
+          <small>{sheet.roleLabel}</small>
+          <strong>{sheet.role}</strong>
+        </div>
+
+        <div class="dossier-field">
+          <small>{sheet.focusLabel}</small>
+          <ul>
+            {sheet.focus.map((item: string) => <li>{item}</li>)}
+          </ul>
+        </div>
+
+        <div class="dossier-mode">
+          <small>{sheet.modeLabel}</small>
+          <p>{sheet.mode}</p>
+        </div>
+
+        <p class="dossier-note">{sheet.note}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .interview {
+    padding-top: 108px;
+  }
+
+  .interview-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+    gap: 72px;
+    align-items: center;
+  }
+
+  .interview-copy h2 {
+    max-width: 15ch;
+    margin: 18px 0 18px;
+  }
+
+  .interview-copy > p {
+    max-width: 53ch;
+    color: var(--ink-2);
+    font-size: 1rem;
+    line-height: 1.76;
+  }
+
+  .feature-label--violet {
+    --chip-bg: var(--violet-soft);
+    --chip-fg: var(--violet-deep);
+  }
+
+  .interview-steps {
+    display: grid;
+    gap: 15px;
+    margin-top: 30px;
+    list-style: none;
+  }
+
+  .interview-steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .step-number {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--coral-deep);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    line-height: 1;
+  }
+
+  .interview-steps strong {
+    display: block;
+    color: var(--ink);
+    font-size: 0.93rem;
+    line-height: 1.35;
+  }
+
+  .interview-steps p {
+    max-width: 46ch;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 0.83rem;
+    line-height: 1.55;
+  }
+
+  .interview-visual {
+    position: relative;
+    padding: 28px 18px 22px 22px;
+  }
+
+  .interview-visual::before {
+    position: absolute;
+    top: 18px;
+    right: 4px;
+    bottom: 8px;
+    left: 6px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: var(--violet-soft);
+    content: "";
+    transform: rotate(-2.2deg);
+  }
+
+  .dossier {
+    position: relative;
+    z-index: 1;
+    padding: 28px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: var(--card);
+    box-shadow: 0 30px 76px var(--shadow);
+    transform: rotate(1.4deg);
+  }
+
+  .dossier-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+
+  .dossier-mark {
+    color: var(--coral-deep);
+    font-family: var(--font-display);
+    font-size: 0.86rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .dossier-tag {
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: var(--violet-soft);
+    color: var(--violet-deep);
+    font-size: 0.64rem;
+    font-weight: 700;
+  }
+
+  .dossier h3 {
+    margin-bottom: 18px;
+    font-size: clamp(1.7rem, 2.7vw, 2.15rem);
+  }
+
+  .dossier-field {
+    display: grid;
+    gap: 5px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .dossier-field small,
+  .dossier-mode small {
+    color: var(--muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+
+  .dossier-field strong {
+    color: var(--ink);
+    font-size: 0.96rem;
+    line-height: 1.35;
+  }
+
+  .dossier-field ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 3px;
+    list-style: none;
+  }
+
+  .dossier-field li {
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card-2);
+    color: var(--ink-2);
+    font-size: 0.76rem;
+    line-height: 1.35;
+  }
+
+  .dossier-mode {
+    margin-top: 8px;
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--violet-soft);
+  }
+
+  .dossier-mode small {
+    color: var(--violet-deep);
+  }
+
+  .dossier-mode p {
+    margin-top: 4px;
+    color: var(--ink);
+    font-size: 0.86rem;
+    font-weight: 700;
+    line-height: 1.45;
+  }
+
+  .dossier-note {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 0.72rem;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 960px) {
+    .interview {
+      padding-top: 84px;
+    }
+
+    .interview-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 42px;
+    }
+
+    .interview-copy h2 {
+      max-width: 20ch;
+    }
+
+    .interview-visual {
+      max-width: 640px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .interview {
+      padding-top: 68px;
+    }
+
+    .interview-visual {
+      padding: 14px 8px 12px 10px;
+    }
+
+    .interview-visual::before {
+      top: 8px;
+      right: 0;
+      bottom: 4px;
+      left: 2px;
+    }
+
+    .dossier {
+      padding: 20px;
+      transform: none;
+    }
+  }
+</style>
