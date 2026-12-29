@@ -148,6 +148,37 @@
       }
     }
   },
+  "screenshots": {
+    "title": "The real desk, in daylight.",
+    "desc": "Captured straight from the app: one daily route, turn-by-turn coaching, course podcasts, and a quiet place to watch your week.",
+    "note": "Screenshots from the InkSpeak iOS simulator (light theme). App is still in development.",
+    "items": [
+      {
+        "id": "home",
+        "label": "Today's focus",
+        "caption": "Due words, new cards, and a single clear place to begin.",
+        "alt": "InkSpeak home screen showing today's focus card, due words, and ways to practice"
+      },
+      {
+        "id": "coach",
+        "label": "AI Coach",
+        "caption": "Two natural replies to choose from, with replay and bilingual hints.",
+        "alt": "InkSpeak Daily Standup coach session showing the coach line and two suggested replies"
+      },
+      {
+        "id": "podcast",
+        "label": "Course Podcast",
+        "caption": "Continue listening, lesson dialogues, and per-line shadowing.",
+        "alt": "InkSpeak podcast screen with continue listening card and lesson dialogue list"
+      },
+      {
+        "id": "stats",
+        "label": "Stats",
+        "caption": "Streak, deck totals, and a seven-day review trend.",
+        "alt": "InkSpeak stats screen with streak card, vocabulary totals, and weekly trend bars"
+      }
+    ]
+  },
   "demo": {
     "title": "Try three turns before you download anything.",
     "desc": "This is a scripted product demo, not a live model. Pick a reply and see how the feedback changes.",

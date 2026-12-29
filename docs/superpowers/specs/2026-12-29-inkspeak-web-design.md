@@ -27,6 +27,7 @@
 | — | `Nav` | 粘性导航：`ai.0x81 / InkSpeak`、Practice / Coach demo / Podcast / Interviewer、暖纸 / 暮色切换、语言切换；移动端折叠菜单 |
 | — | `Hero` | 主张「A quieter way to learn English. / 把英语，练成日常。」+ 两个 CTA；右侧 Focus Walk 三站（Vocabulary / AI Coach / Podcast）与手机样机联动，切换展示词汇首页、陪练反馈、播客跟读；漂浮真实播客封面 |
 | 01 | `Practice` | 一张书桌三种练习：词汇（间隔重复 + 7 天趋势 + 词库）、AI 陪练（场景 + 逐轮反馈 + 沉浸模式）、课程播客（逐句字幕 + 单句循环 + 跟读）；三段交错图文 |
+| 01a | `Screenshots` | 真实 App 截图画廊：首页、AI 陪练（Daily Standup）、课程播客、统计四张模拟器实拍，桌面四列错落 / 移动端横向吸附滚动 |
 | 02 | `CoachDemo` | 可交互三轮口语样本：Daily Standup，两个选项 / 轮；选择后展示「更自然的说法」与原因，三轮后给出可带走表达和 App 内下一步 |
 | 03 | `Interview` | AI 面试官：材料 → 面试档案 → 面试后统一复盘；强调面试中不逐轮纠错 |
 | 04 | `Principles` | 四条产品原则：路线不是连胜、语音是选项、反馈为了下一轮、随光线变化的书桌；深色 Closing CTA |
@@ -61,8 +62,8 @@
 
 - Astro 5 静态输出，`trailingSlash: "never"`，`astro.config.mjs` 的 `site` 为 `https://inkspeak.0x81.uk`
 - 容器内 Caddy 直接托管 `dist/`（端口 `4328`），Dockerfile 多阶段 = `npm ci` → `astro build` → `caddy:2-alpine`；`server.ts` 仅为本地 `bun run start` 保留
-- 组件拆分：`Nav` · `Hero` · `Practice` · `CoachDemo` · `Interview` · `Principles` · `Footer` · `ShareFab`；页面只负责组合与传 `t`
-- 资源：复用 `inkspeak-app` 的 `podcast-cover.png`、`fox-head.png`、`fox-stage.png` 与 App 图标，放在 `inkspeak-web/public/images/` 与 `public/`
+- 组件拆分：`Nav` · `Hero` · `Practice` · `Screenshots` · `CoachDemo` · `Interview` · `Principles` · `Footer` · `ShareFab`；页面只负责组合与传 `t`
+- 资源：复用 `inkspeak-app` 的 `podcast-cover.png`、`fox-head.png`、`fox-stage.png` 与 App 图标，放在 `inkspeak-web/public/images/` 与 `public/`；真实 App 截图取自 iOS 模拟器（暖纸主题），放在 `inkspeak-web/public/images/screens/`
 - 无障碍：跳转链接、可见焦点环、tab 语义与键盘操作、`aria-live` 反馈、装饰元素 `aria-hidden`、`prefers-reduced-motion` 降级
 - 颜色对比：正文、次要文字、标签与深色面板均按 4.5:1 检查
 - 页面宽度验证：320 / 390 / 1440 无页面横向溢出

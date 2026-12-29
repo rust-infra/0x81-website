@@ -1,8 +1,13 @@
 # 钉住工具链版本，避免 rust:latest 漂移导致同一 commit 构建失败。
 # 与 Cargo.toml 的 rust-version = "1.85" 对齐；CI 的 x402-checks.yml 也用同一个值。
 ARG RUST_IMAGE=rust:1.85
+# cargo-chef 0.1.79 pulls guppy 0.19 (requires Rust 1.91); keep the last
+# Rust-1.85-compatible version here.
+ARG CARGO_CHEF_VERSION=0.1.71
 
-FROM ${RUST_IMAGE} AS build
+FROM ${RUST_IMAGE} AS chef
+
+ARG CARGO_CHEF_VERSION
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends musl-tools ca-certificates \
@@ -11,14 +16,18 @@ RUN apt-get update \
 
 WORKDIR /src
 
-COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src \
-    && printf 'fn main() {}\n' > src/main.rs \
-    && cargo build --release --target x86_64-unknown-linux-musl \
-    && rm -rf src
+RUN cargo install cargo-chef --version ${CARGO_CHEF_VERSION} --locked
+
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS build
+COPY --from=planner /src/recipe.json recipe.json
+RUN cargo chef cook --release --locked --target x86_64-unknown-linux-musl --recipe-path recipe.json
 
 COPY . .
-RUN cargo build --release --target x86_64-unknown-linux-musl \
+RUN cargo build --release --locked --target x86_64-unknown-linux-musl \
       --bin x402-gateway --bin migrate \
     && mkdir -p /src/data
 

@@ -83,6 +83,7 @@ jobs:
             debian_image: debian:trixie-slim
           - name: website-rs
             context: ./website-rs
+            rust_image: rust:1.99-bookworm
             debian_image: debian:bookworm-slim
           - name: agent-api
             context: ./agent-api

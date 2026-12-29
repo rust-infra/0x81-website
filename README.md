@@ -146,7 +146,7 @@ panic 重启，而不是退回 HTTP。`scripts/check-tls.sh` 把这三件事分�
 
 构建模式相同：**Docker 多阶段 = `npm install` → `astro build` → Caddy 直接托管 `dist/`**。
 
-Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpine`，Rust 服务 `rust:latest` + 对应的 Debian：`website-rs` 是 `debian:bookworm-slim`、`moyan-backend` 是 `debian:trixie-slim`）。如果本机 Docker 已配置阿里云等镜像加速器，会自动生效；如需指定自定义镜像源，也可通过 build args 覆盖。
+Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpine`；Rust 服务：`website-rs` / `agent-api` / `micro-gateway` 固定 `rust:1.99-bookworm`，`x402-gateway` 固定 `rust:1.85`，`moyan-backend` 仍使用 `rust:latest` + `debian:trixie-slim`；`website-rs` runtime 是 `debian:bookworm-slim`）。如果本机 Docker 已配置阿里云等镜像加速器，会自动生效；如需指定自定义镜像源，也可通过 build args 覆盖。
 
 ⚠️ `DEBIAN_IMAGE` 不要跨服务统一覆盖：`moyan-backend` 用 `rust:latest` 编出的二进制要求 **GLIBC ≥ 2.39**，而 `bookworm` 只有 2.36 —— 镜像能构建成功，一启动就 `version 'GLIBC_2.39' not found`。`.github/workflows/docker-build.yml` 因此是按服务分别传这个参数的。
 
@@ -306,6 +306,8 @@ Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建�
 只传部分服务适合补推同一 tag 下遗漏/失败的镜像；部署前该 tag 的 14 个镜像必须齐全
 （`docker-compose.prod.yml` 统一用同一个 `IMAGE_TAG`，缺任何一个都会在 `pull` 阶段失败）。
 首次推送后在 GitHub → Packages 确认各 package 的 Visibility 为 Private。
+
+Rust 镜像（`website-rs` / `agent-api` / `micro-gateway` / `moyan-backend` / `x402-gateway`）的 Dockerfile 都使用 `cargo-chef`：依赖编译在稳定的 recipe/cook 层，源码变更只重编各自 crate，不再每次冷编译整棵依赖图。`website-rs` / `agent-api` / `micro-gateway` 固定 `rust:1.99-bookworm`，`x402-gateway` 固定 `rust:1.85`（因此使用兼容 1.85 的 `cargo-chef 0.1.71`）；`moyan-backend` 因现有 GLIBC 约束保留 `rust:latest`。
 
 ### VPS 准备（一次性）
 

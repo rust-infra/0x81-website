@@ -75,5 +75,6 @@ jobs:
           # 与 x402-gateway/Dockerfile 的默认值保持一致；改版本时两处一起改。
           build-args: |
             RUST_IMAGE=rust:1.85
+            CARGO_CHEF_VERSION=0.1.71
           cache-from: type=gha
           cache-to: type=gha,mode=max

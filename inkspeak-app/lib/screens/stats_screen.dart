@@ -138,8 +138,12 @@ class _StatsScreenState extends State<StatsScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(20),
                                   decoration: BoxDecoration(
-                                    color: c.ctaBg,
+                                    color: Color.alphaBlend(
+                                      c.amberSoft,
+                                      c.card,
+                                    ),
                                     borderRadius: BorderRadius.circular(22),
+                                    border: Border.all(color: c.noticeBorder),
                                     boxShadow: [
                                       BoxShadow(
                                         color: c.shadow.withOpacity(
@@ -157,11 +161,11 @@ class _StatsScreenState extends State<StatsScreen> {
                                         height: 56,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
-                                          color: c.ctaText.withOpacity(0.14),
+                                          color: c.amber.withOpacity(0.18),
                                         ),
                                         child: Icon(
                                           Icons.auto_awesome,
-                                          color: c.ctaText,
+                                          color: c.amberDeep,
                                           size: 25,
                                         ),
                                       ),
@@ -175,7 +179,7 @@ class _StatsScreenState extends State<StatsScreen> {
                                             style: serifText(
                                               fontSize: 28,
                                               fontWeight: FontWeight.w800,
-                                              color: c.ctaText,
+                                              color: c.amberDeep,
                                             ),
                                           ),
                                           const SizedBox(height: 2),
@@ -183,7 +187,7 @@ class _StatsScreenState extends State<StatsScreen> {
                                             tr('streakDays', {'days': streak}),
                                             style: TextStyle(
                                               fontSize: 12,
-                                              color: c.ctaText.withOpacity(0.7),
+                                              color: c.amberDeep,
                                             ),
                                           ),
                                         ],

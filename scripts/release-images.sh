@@ -26,8 +26,8 @@
 # org.opencontainers.image.created=<UTC 构建时间>、org.opencontainers.image.source=<仓库地址>、
 # org.opencontainers.image.version=<tag>（CI 由 docker/metadata-action 写入同一组标准字段）。
 # 可用环境变量覆盖：IMAGE_PREFIX / IMAGE_TAG / PLATFORM / NODE_IMAGE / CADDY_IMAGE /
-# RUST_IMAGE / AGENT_RUST_IMAGE / DEBIAN_IMAGE / MOYAN_DEBIAN_IMAGE / GOPROXY / API_URL /
-# AUTH_URL / SOURCE_URL。
+# RUST_IMAGE / WEBSITE_RUST_IMAGE / AGENT_RUST_IMAGE / DEBIAN_IMAGE / MOYAN_DEBIAN_IMAGE /
+# GOPROXY / API_URL / AUTH_URL / SOURCE_URL。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -135,6 +135,7 @@ fi
 NODE_IMAGE=${NODE_IMAGE:-node:20-alpine}
 CADDY_IMAGE=${CADDY_IMAGE:-caddy:2-alpine}
 RUST_IMAGE=${RUST_IMAGE:-rust:latest}
+WEBSITE_RUST_IMAGE=${WEBSITE_RUST_IMAGE:-rust:1.99-bookworm}
 AGENT_RUST_IMAGE=${AGENT_RUST_IMAGE:-rust:1.99-bookworm}
 DEBIAN_IMAGE=${DEBIAN_IMAGE:-debian:bookworm-slim}
 MOYAN_DEBIAN_IMAGE=${MOYAN_DEBIAN_IMAGE:-debian:trixie-slim}
@@ -189,7 +190,7 @@ build_one() {
             context=./website-rs
             dockerfile=Dockerfile
             args+=(
-                --build-arg "RUST_IMAGE=$RUST_IMAGE"
+                --build-arg "RUST_IMAGE=$WEBSITE_RUST_IMAGE"
                 --build-arg "DEBIAN_IMAGE=$DEBIAN_IMAGE"
             )
             ;;

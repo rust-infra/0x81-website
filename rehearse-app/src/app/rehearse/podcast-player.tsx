@@ -87,6 +87,10 @@ function indexTranslations(
 
 const QUICK_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 const PODCAST_COVER = require('../../../assets/podcast/podcast-cover.png');
+const CHAT_TRANSLATION_COLOR = {
+  light: '#77756F',
+  dark: '#8C8A85',
+} as const;
 let podcastCoverUriPromise: Promise<string | undefined> | null = null;
 
 async function resolvePodcastCoverUri(): Promise<string | undefined> {
@@ -108,6 +112,55 @@ function formatPlaybackSpeed(rate: number): string {
   return `${Number.isInteger(rate) ? rate.toFixed(1) : String(rate)}×`;
 }
 
+function splitSentences(text: string): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  const protectedText = trimmed
+    .replace(/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc)\./gi, (match) => `${match.slice(0, -1)}∯`)
+    .replace(/\b(?:e\.g|i\.e)\./gi, (match) => match.replace(/\./g, '∯'))
+    .replace(/\b(?:[A-Z]\.){2,}/g, (match) => match.replace(/\./g, '∯'));
+  const isChinese = /[\u4e00-\u9fff]/.test(trimmed);
+  const parts = isChinese
+    ? protectedText
+        .replace(/([。！？!?]+["'”’)\]]*)/g, '$1\u0001')
+        .split('\u0001')
+    : protectedText
+        .replace(/([.!?]+["'”’)\]]*)(?=\s|$)/g, '$1\u0001')
+        .split('\u0001');
+  return parts
+    .map((part) => part.replace(/∯/g, '.').trim())
+    .filter(Boolean);
+}
+
+function pairBilingualSentences(
+  source: string,
+  translation?: string
+): Array<{ source: string; translation: string; start: number }> | null {
+  if (!translation) return null;
+  const sourceParts = splitSentences(source);
+  const translationParts = splitSentences(translation);
+  if (
+    sourceParts.length < 2 ||
+    sourceParts.length !== translationParts.length
+  ) {
+    return null;
+  }
+  let cursor = 0;
+  const pairs: Array<{ source: string; translation: string; start: number }> = [];
+  for (let index = 0; index < sourceParts.length; index += 1) {
+    const part = sourceParts[index]!;
+    const start = source.indexOf(part, cursor);
+    if (start < 0) return null;
+    cursor = start + part.length;
+    pairs.push({
+      source: part,
+      translation: translationParts[index]!,
+      start,
+    });
+  }
+  return pairs;
+}
+
 export default function PodcastPlayerScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -117,11 +170,13 @@ export default function PodcastPlayerScreen() {
   }>();
   const { t } = useI18n();
   const { theme } = useTheme();
+  const chatTranslationColor =
+    CHAT_TRANSLATION_COLOR[theme.name === 'dark' ? 'dark' : 'light'];
   const toast = useToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const { token } = useAuth();
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   const c = theme.colors;
   const cozy = getHomeColors(theme.name);
   const tRef = useRef(t);
@@ -636,6 +691,10 @@ export default function PodcastPlayerScreen() {
     translationEnabled && episode
       ? translations[`${episode.id}:${playback.turnIndex}`]
       : undefined;
+  const activeSentencePairs = pairBilingualSentences(
+    activeTurn?.content ?? '',
+    activeTranslation
+  );
 
   useEffect(() => {
     if (!episode) return;
@@ -864,7 +923,8 @@ export default function PodcastPlayerScreen() {
   );
 
   const maxStageHeight = Math.round(height * 0.32);
-  const preferredAvatar = height >= 780 ? 180 : height >= 680 ? 160 : 140;
+  const preferredAvatar =
+    fontScale > 1.25 ? 112 : height >= 780 ? 180 : height >= 680 ? 160 : 140;
   const stageAvatarSize = Math.max(
     112,
     Math.min(preferredAvatar, Math.floor((maxStageHeight - 64) * 0.75))
@@ -904,12 +964,12 @@ export default function PodcastPlayerScreen() {
             </Text>
           </View>
           <Text
-            numberOfLines={2}
+            numberOfLines={stageOpen ? 1 : 2}
             style={[styles.episodeTitle, { color: c.ink }]}
           >
             {titleParts.title}
           </Text>
-          {titleParts.subtitle ? (
+          {titleParts.subtitle && !stageOpen ? (
             <Text style={[styles.episodeSubtitle, { color: c.inkMuted }]}>
               {titleParts.subtitle}
             </Text>
@@ -1176,37 +1236,69 @@ export default function PodcastPlayerScreen() {
 
         {stageOpen ? (
           <View style={styles.studioCaptionShell}>
-            <ScrollView
-              key={`${episode?.id ?? 'episode'}-${playback.turnIndex}`}
-              contentContainerStyle={styles.studioCaptionContent}
-              showsVerticalScrollIndicator={false}
+            <View
+              style={[
+                styles.studioCaption,
+                { backgroundColor: c.card, borderColor: c.accent },
+              ]}
             >
-              <MotionPressable
-                accessibilityRole="button"
-                accessibilityLabel={`${t('podcastPlay')}: ${activeTurn?.content ?? ''}`}
-                onPress={() => seekToTurn(playback.turnIndex)}
-                style={[
-                  styles.studioCaption,
-                  { backgroundColor: c.card, borderColor: c.accent },
-                ]}
+              <ScrollView
+                key={`${episode?.id ?? 'episode'}-${playback.turnIndex}`}
+                style={styles.studioCaptionScroll}
+                contentContainerStyle={styles.studioCaptionContent}
+                showsVerticalScrollIndicator
               >
-                <Text style={[styles.studioCaptionSpeaker, { color: c.accent }]}>
-                  {activeTurn?.role === 'user'
-                    ? t('podcastYou')
-                    : episode?.coachName || t('podcastCoach')}
-                </Text>
-                <Text style={[styles.studioCaptionText, { color: c.ink }]}>
-                  {activeTurn?.content ?? ''}
-                </Text>
-                {activeTranslation ? (
-                  <Text
-                    style={[styles.studioCaptionTranslation, { color: c.inkMuted }]}
-                  >
-                    {activeTranslation}
+                <MotionPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('podcastPlay')}: ${activeTurn?.content ?? ''}`}
+                  onPress={() => seekToTurn(playback.turnIndex)}
+                  style={styles.studioCaptionPress}
+                >
+                  <Text style={[styles.studioCaptionSpeaker, { color: c.accent }]}>
+                    {activeTurn?.role === 'user'
+                      ? t('podcastYou')
+                      : episode?.coachName || t('podcastCoach')}
                   </Text>
-                ) : null}
-              </MotionPressable>
-            </ScrollView>
+                  {activeSentencePairs ? (
+                    <View style={styles.studioCaptionPairs}>
+                      {activeSentencePairs.map((pair, index) => (
+                        <View key={index} style={styles.studioCaptionPair}>
+                          <Text
+                            style={[styles.studioCaptionText, { color: c.ink }]}
+                          >
+                            {pair.source}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.studioCaptionTranslation,
+                              { color: c.inkMuted },
+                            ]}
+                          >
+                            {pair.translation}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <>
+                      <Text style={[styles.studioCaptionText, { color: c.ink }]}>
+                        {activeTurn?.content ?? ''}
+                      </Text>
+                      {activeTranslation ? (
+                        <Text
+                          style={[
+                            styles.studioCaptionTranslation,
+                            { color: c.inkMuted },
+                          ]}
+                        >
+                          {activeTranslation}
+                        </Text>
+                      ) : null}
+                    </>
+                  )}
+                </MotionPressable>
+              </ScrollView>
+            </View>
             <View style={styles.studioActions}>
               <MotionPressable
                 accessibilityRole="button"
@@ -1258,6 +1350,7 @@ export default function PodcastPlayerScreen() {
                     playing={playback.playing}
                     highlight={wordRange?.turnIndex === index ? wordRange : null}
                     translation={translation}
+                    translationColor={chatTranslationColor}
                     colors={c}
                     youLabel={t('podcastYou')}
                     onLayout={handleTurnLayout}
@@ -1561,6 +1654,7 @@ const ChatTurn = memo(function ChatTurn({
   playing,
   highlight,
   translation,
+  translationColor,
   colors,
   youLabel,
   onLayout,
@@ -1574,6 +1668,7 @@ const ChatTurn = memo(function ChatTurn({
   playing: boolean;
   highlight: WordRange | null;
   translation?: string;
+  translationColor: string;
   colors: ChatColors;
   youLabel: string;
   onLayout: (index: number, y: number, height: number) => void;
@@ -1585,6 +1680,26 @@ const ChatTurn = memo(function ChatTurn({
     highlight.length > 0 &&
     highlight.start >= 0 &&
     highlight.start < content.length;
+  const activeHighlight = valid ? highlight : null;
+  const sentencePairs = pairBilingualSentences(content, translation);
+  const renderSource = (text: string, start: number) => {
+    if (!activeHighlight) return text;
+    const from = Math.max(0, activeHighlight.start - start);
+    const to = Math.min(
+      text.length,
+      activeHighlight.start + activeHighlight.length - start
+    );
+    if (to <= from) return text;
+    return (
+      <>
+        {text.slice(0, from)}
+        <Text style={{ color: colors.accent, fontWeight: '800' }}>
+          {text.slice(from, to)}
+        </Text>
+        {text.slice(to)}
+      </>
+    );
+  };
   return (
     <Pressable
       accessibilityRole="button"
@@ -1624,24 +1739,35 @@ const ChatTurn = memo(function ChatTurn({
         >
           {mine ? youLabel : speaker}
         </Text>
-        <Text style={[styles.bubbleText, { color: colors.ink }]}>
-          {valid ? (
-            <>
-              {content.slice(0, highlight.start)}
-              <Text style={{ color: colors.accent, fontWeight: '800' }}>
-                {content.slice(highlight.start, highlight.start + highlight.length)}
+        {sentencePairs ? (
+          <View style={styles.bubblePairs}>
+            {sentencePairs.map((pair, pairIndex) => (
+              <View key={pairIndex} style={styles.bubblePair}>
+                <Text style={[styles.bubbleText, { color: colors.ink }]}>
+                  {renderSource(pair.source, pair.start)}
+                </Text>
+                <Text
+                  style={[styles.bubbleTranslation, { color: translationColor }]}
+                >
+                  {pair.translation}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <>
+            <Text style={[styles.bubbleText, { color: colors.ink }]}>
+              {renderSource(content, 0)}
+            </Text>
+            {translation ? (
+              <Text
+                style={[styles.bubbleTranslation, { color: translationColor }]}
+              >
+                {translation}
               </Text>
-              {content.slice(highlight.start + highlight.length)}
-            </>
-          ) : (
-            content
-          )}
-        </Text>
-        {translation ? (
-          <Text style={[styles.bubbleTranslation, { color: colors.inkMuted }]}>
-            {translation}
-          </Text>
-        ) : null}
+            ) : null}
+          </>
+        )}
       </View>
       {mine ? <PodcastLearnerAvatar size={30} /> : null}
     </Pressable>
@@ -1855,21 +1981,39 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     gap: 6,
   },
+  studioCaption: {
+    flex: 1,
+    minHeight: 0,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderRadius: 18,
+  },
+  studioCaptionScroll: {
+    flex: 1,
+    minHeight: 0,
+  },
   studioCaptionContent: {
     flexGrow: 1,
     justifyContent: 'center',
-  },
-  studioCaption: {
-    borderWidth: 1,
-    borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 12,
+  },
+  studioCaptionPress: {
+    flexGrow: 1,
+    justifyContent: 'center',
     gap: 6,
+  },
+  studioCaptionPairs: {
+    gap: 10,
+  },
+  studioCaptionPair: {
+    gap: 2,
   },
   studioCaptionSpeaker: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
   studioCaptionText: { fontSize: 15, lineHeight: 21 },
   studioCaptionTranslation: { fontSize: 12.5, lineHeight: 18 },
   studioActions: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -2007,6 +2151,8 @@ const styles = StyleSheet.create({
   bubbleMine: { borderBottomRightRadius: 6, maxWidth: '78%' },
   bubbleOther: { borderBottomLeftRadius: 6 },
   bubbleSpeaker: { fontSize: 9.5, fontWeight: '900' },
+  bubblePairs: { gap: 6 },
+  bubblePair: { gap: 1 },
   bubbleText: { fontSize: 13, lineHeight: 19, fontWeight: '600' },
   bubbleTranslation: { fontSize: 11, lineHeight: 16, marginTop: 1 },
   stageSettings: {

@@ -5,11 +5,17 @@ ARG RUST_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/rust:l
 # ships glibc 2.36, which caused "GLIBC_2.39 not found" crash loops at startup.
 # Debian trixie ships glibc 2.41 and keeps the same package layout.
 ARG DEBIAN_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/debian:trixie-slim
-FROM ${RUST_IMAGE} AS builder
+ARG CARGO_CHEF_VERSION=0.1.79
+
+# cargo-chef keeps dependency compilation in its own cacheable layer. Source
+# edits then only recompile the moyan-backend crate instead of the whole graph.
+FROM ${RUST_IMAGE} AS chef
+
+ARG CARGO_CHEF_VERSION
 
 WORKDIR /app
 
-# Install build dependencies
+# Install build dependencies and cargo-chef.
 RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g; s/security.debian.org/mirrors.aliyun.com/g' \
         /etc/apt/sources.list.d/debian.sources \
     && apt-get update && apt-get install -y \
@@ -17,16 +23,18 @@ RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g; s/security.debian.org/mirrors
     libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy manifests. Cargo.lock 必须一起拷：否则 cargo 会重新解析依赖，
-# zip 会选到 2.6.1，而 calamine 0.26.1 的 ZipFile API 不兼容（E0107）。
-COPY Cargo.toml Cargo.lock ./
 COPY .cargo ./.cargo
+RUN cargo install cargo-chef --version ${CARGO_CHEF_VERSION} --locked
 
-# Copy source code and compile-time assets
-COPY src ./src
-COPY migrations ./migrations
-COPY data ./data
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
 
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+RUN cargo chef cook --release --locked --recipe-path recipe.json
+
+COPY . .
 # Build release binary. --locked 让构建严格使用提交的 Cargo.lock。
 RUN cargo build --release --locked
 

@@ -1,22 +1,38 @@
-# Defaults use Huawei SWR Docker Hub mirror (avoids docker.io / daocloud timeouts).
-ARG RUST_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/rust:latest
+# Pin the Rust toolchain so the builder image digest (and therefore the Cargo
+# dependency cache) stays stable across CI runs.
+ARG RUST_IMAGE=rust:1.99-bookworm
 ARG DEBIAN_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/debian:bookworm-slim
+ARG CARGO_CHEF_VERSION=0.1.79
 
-# Build stage (statically linked musl binary — avoids GLIBC version mismatch)
-FROM ${RUST_IMAGE} AS builder
+# cargo-chef keeps dependency compilation in its own cacheable layer. Source
+# edits then only recompile the website-rs crate instead of the whole graph.
+FROM ${RUST_IMAGE} AS chef
+
+ARG CARGO_CHEF_VERSION
 
 WORKDIR /app
 
-# Install musl target for static linking
 RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources \
     && apt-get update && apt-get install -y musl-tools \
     && rm -rf /var/lib/apt/lists/* \
     && rustup target add x86_64-unknown-linux-musl
 
-COPY Cargo.toml Cargo.lock ./
 COPY .cargo ./.cargo
-COPY src ./src
+RUN cargo install cargo-chef --version ${CARGO_CHEF_VERSION} --locked
 
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+RUN CARGO_HTTP_TIMEOUT=600 \
+    CARGO_HTTP_LOW_SPEED_LIMIT=1 \
+    CARGO_HTTP_MULTIPLEXING=false \
+    CARGO_NET_RETRY=10 \
+    cargo chef cook --release --locked --target x86_64-unknown-linux-musl --recipe-path recipe.json
+
+COPY . .
 RUN CARGO_HTTP_TIMEOUT=600 \
     CARGO_HTTP_LOW_SPEED_LIMIT=1 \
     CARGO_HTTP_MULTIPLEXING=false \
