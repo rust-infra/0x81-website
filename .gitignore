@@ -24,7 +24,7 @@ rehearse-backend/data/
 x402-gateway/data/
 x402-gateway/target/
 .env
-bin/
+/bin/
 
 # Python
 __pycache__/
