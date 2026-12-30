@@ -34,13 +34,27 @@ class SpeechService {
   final Map<String, Future<Uint8List?>> _prefetchInFlight = {};
   static const int _prefetchCacheLimit = 12;
 
-  InkApi _serverApi() => _serverApiInstance ??= InkApi(
-        InkApiClient(
-          baseUrl: AppConfig.apiBase,
-          authBase: AppConfig.authBase,
-          getToken: () async => AppStorage.getString('inkspeak_token'),
-        ),
-      );
+  InkApi _serverApi() {
+    final base = AppConfig.apiBase;
+    final authBase = AppConfig.authBase;
+    final existing = _serverApiInstance;
+    if (existing != null &&
+        existing.client.baseUrl == base &&
+        existing.client.authBase == authBase) {
+      return existing;
+    }
+    final api = InkApi(
+      InkApiClient(
+        baseUrl: base,
+        authBase: authBase,
+        getToken: () async => AppStorage.getString('inkspeak_token'),
+      ),
+    );
+    _serverApiInstance = api;
+    _podcastVoiceCacheKey = null;
+    _coachVoiceCacheKey = null;
+    return api;
+  }
 
   String _aliyunKey(String voice, String text) => 'aliyun-$voice-$text';
   String _edgeKey(String voice, String text) => 'edge-$voice-$text';
@@ -78,8 +92,9 @@ class SpeechService {
         segment.lang == 'zh',
         override: voice,
       );
-      final key =
-          isEdge ? _edgeKey(voiceName, segment.text) : _aliyunKey(voiceName, segment.text);
+      final key = isEdge
+          ? _edgeKey(voiceName, segment.text)
+          : _aliyunKey(voiceName, segment.text);
       if (_prefetchCache.containsKey(key) ||
           _prefetchInFlight.containsKey(key)) {
         continue;

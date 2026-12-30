@@ -48,6 +48,16 @@ coach and course-podcast experience.
   - `GET /api/rehearse/podcast/poster`
   - `POST /api/rehearse/podcast/clips/translations` (via `InkApi`)
 
+In non-release builds, the login page's `Environment (dev build only)` switcher offers:
+
+- **Dev**: local `moyan-backend` (`:4323`) and `rehearse-backend` (`:4324`)
+- **Production**: `https://moyan.0x81.uk` for API, `https://auth.0x81.uk` for auth,
+  and `https://rehearse.0x81.uk` for podcast/rehearse endpoints
+
+The choice persists in `SharedPreferences` under `inkspeak_environment` and takes effect by
+rebuilding the app's providers and restarting the root widget. Release builds always use the
+`--dart-define` URLs and do not show this switcher.
+
 ### Running the dev backends
 
 ```bash

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
+import '../core/config.dart';
 import '../core/context_ext.dart';
 import '../core/controllers.dart';
 import '../core/i18n.dart';
@@ -15,6 +16,7 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/cozy_ui.dart';
 import '../widgets/home_diorama.dart';
+import '../main.dart' as app_main;
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -149,6 +151,24 @@ class _LoginScreenState extends State<LoginScreen> {
             provider: 'local',
           ),
         );
+  }
+
+  Future<void> _changeEnvironment(String value) async {
+    if (!AppConfig.canSwitchEnvironment) return;
+    final next =
+        value == 'production' ? InkEnvironment.production : InkEnvironment.dev;
+    if (next == AppConfig.environment) return;
+    await AppConfig.setEnvironment(next);
+    if (!mounted) return;
+    setState(() {
+      _mode = 'choose';
+      _deviceInfo = null;
+      _pollStatus = '';
+      _error = '';
+    });
+    showToast(context, tr('environmentRestartHint'));
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    await app_main.restartInkSpeakApp();
   }
 
   @override
@@ -310,6 +330,61 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                       ),
                     ),
+                    if (AppConfig.canSwitchEnvironment) ...[
+                      const SizedBox(height: 28),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        decoration: BoxDecoration(
+                          color: c.card.withOpacity(c.isDark ? 0.55 : 0.75),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: c.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr('environmentSection'),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: c.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            SegmentedControl(
+                              options: [
+                                (
+                                  key: 'dev',
+                                  label: tr('devEnvironment'),
+                                ),
+                                (
+                                  key: 'production',
+                                  label: tr('productionEnvironment'),
+                                ),
+                              ],
+                              value: AppConfig.environment.name,
+                              onChanged: _changeEnvironment,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${AppConfig.apiBase} · ${AppConfig.authBase}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: c.inkMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tr('environmentRestartHint'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: c.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

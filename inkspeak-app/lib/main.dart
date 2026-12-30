@@ -31,6 +31,45 @@ Future<void> main() async {
     localeController.load(),
     authController.load(),
     speechController.load(),
+    AppConfig.loadEnvironment(),
+  ]);
+
+  final api = InkApi(
+    InkApiClient(
+      baseUrl: AppConfig.apiBase,
+      authBase: AppConfig.authBase,
+      getToken: () async => authController.token,
+    ),
+  );
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: themeController),
+        ChangeNotifierProvider.value(value: localeController),
+        ChangeNotifierProvider.value(value: authController),
+        ChangeNotifierProvider.value(value: speechController),
+        Provider<InkApi>.value(value: api),
+        ChangeNotifierProvider<PodcastPlayerController>.value(
+          value: PodcastPlayerController.instance,
+        ),
+      ],
+      child: const InkSpeakApp(),
+    ),
+  );
+}
+
+Future<void> restartInkSpeakApp() async {
+  final themeController = ThemeController();
+  final localeController = LocaleController();
+  final authController = AuthController();
+  final speechController = SpeechController();
+  await Future.wait([
+    themeController.load(),
+    localeController.load(),
+    authController.load(),
+    speechController.load(),
+    AppConfig.loadEnvironment(),
   ]);
 
   final api = InkApi(
