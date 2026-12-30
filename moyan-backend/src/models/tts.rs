@@ -13,13 +13,19 @@ pub const TTS_ALIYUN_DEFAULT_MODEL: &str = "qwen3-tts-flash";
 pub const TTS_ALIYUN_DEFAULT_VOICE: &str = "Cherry";
 pub const TTS_EDGE_DEFAULT_VOICE: &str = "en-US-AriaNeural";
 
+/// 旧版设置没有 `enabled` 字段；升级后沿用「已配置即可用」的行为，
+/// 避免既有部署因为字段缺失被静默关停。
+fn legacy_enabled_default() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsSettingsStored {
     /// 语音合成提供方；支持 `aliyun` 与 `edge`。
     #[serde(default)]
     pub provider: String,
     /// 管理端总开关；配置完整但未启用时同样不生效。
-    #[serde(default)]
+    #[serde(default = "legacy_enabled_default")]
     pub enabled: bool,
     #[serde(default)]
     pub api_key: String,
@@ -96,6 +102,16 @@ impl TtsSettingsStored {
         self.enabled
     }
 
+    /// 管理端关闭总开关时，显式选择 Edge 的请求仍然放行：Edge 不依赖任何
+    /// 管理端 Key / 配置，由用户在 App 内主动选择。
+    pub fn is_enabled_for(&self, requested_provider: Option<&str>) -> bool {
+        self.is_enabled()
+            || matches!(
+                requested_provider,
+                Some(provider) if provider.eq_ignore_ascii_case(TTS_PROVIDER_EDGE)
+            )
+    }
+
     /// 真正可对外提供服务：既配置完整，又已启用。
     pub fn is_available(&self) -> bool {
         self.is_enabled() && self.is_configured()
@@ -166,6 +182,30 @@ mod tests {
         stored.enabled = true;
         assert!(stored.is_available());
         assert_eq!(stored.effective_voice(), TTS_EDGE_DEFAULT_VOICE);
+    }
+
+    #[test]
+    fn legacy_settings_without_enabled_stay_enabled() {
+        let stored: TtsSettingsStored = serde_json::from_str(
+            r#"{"provider":"aliyun","api_key":"sk-test","voice":"Cherry"}"#,
+        )
+        .unwrap();
+        assert!(stored.is_enabled());
+        assert!(stored.is_configured());
+        assert!(stored.is_available());
+    }
+
+    #[test]
+    fn explicit_disable_is_respected_except_explicit_edge() {
+        let stored: TtsSettingsStored = serde_json::from_str(
+            r#"{"provider":"edge","enabled":false}"#,
+        )
+        .unwrap();
+        assert!(!stored.is_enabled());
+        assert!(!stored.is_available());
+        assert!(!stored.is_enabled_for(None));
+        assert!(!stored.is_enabled_for(Some("aliyun")));
+        assert!(stored.is_enabled_for(Some("EDGE")));
     }
 
     #[test]

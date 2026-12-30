@@ -154,15 +154,15 @@ impl TtsService {
             )));
         }
         let stored = self.load_stored().await?;
-        if !stored.is_enabled() {
-            return Err(AppError::ServiceUnavailable(
-                "Speech synthesis is disabled".into(),
-            ));
-        }
         let requested_provider = provider
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(str::to_ascii_lowercase);
+        if !stored.is_enabled_for(requested_provider.as_deref()) {
+            return Err(AppError::ServiceUnavailable(
+                "Speech synthesis is disabled".into(),
+            ));
+        }
         let provider = requested_provider
             .as_deref()
             .unwrap_or_else(|| stored.effective_provider());

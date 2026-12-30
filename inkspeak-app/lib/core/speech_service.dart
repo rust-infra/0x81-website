@@ -321,6 +321,7 @@ class SpeechService {
     Map<String, dynamic>? nowPlaying,
     String? scenarioGender,
     void Function()? onStart,
+    void Function()? onFallback,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
@@ -340,6 +341,7 @@ class SpeechService {
         gender == null ? null : await pickCoachVoice(gender, zh: true);
     if (token != _speakToken) return;
     var started = false;
+    var fallbackNotified = false;
     void handleStart() {
       if (started) return;
       started = true;
@@ -366,6 +368,10 @@ class SpeechService {
       }
       if (token != _speakToken) return;
       if (!played) {
+        if (!fallbackNotified && !VoiceCatalog.isSystem(settings.provider)) {
+          fallbackNotified = true;
+          onFallback?.call();
+        }
         final segmentLanguage =
             segment.lang == 'zh' ? 'zh-CN' : (language ?? 'en-US');
         final segmentVoiceId = segment.lang == 'zh'

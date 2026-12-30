@@ -12,13 +12,19 @@ pub const STT_ALIYUN_DEFAULT_BASE_URL: &str =
     "https://dashscope.aliyuncs.com/compatible-mode/v1";
 pub const STT_ALIYUN_DEFAULT_MODEL: &str = "qwen3-asr-flash";
 
+/// 旧版设置没有 `enabled` 字段；升级后沿用「已配置即可用」的行为，
+/// 避免既有部署因为字段缺失被静默关停。
+fn legacy_enabled_default() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SttSettingsStored {
     /// 语音识别提供方；目前只支持 `aliyun`。
     #[serde(default)]
     pub provider: String,
     /// 管理端总开关；配置完整但未启用时同样不生效。
-    #[serde(default)]
+    #[serde(default = "legacy_enabled_default")]
     pub enabled: bool,
     #[serde(default)]
     pub api_key: String,
@@ -137,6 +143,28 @@ mod tests {
         assert!(stored.is_available());
         stored.provider = "google".to_string();
         assert!(!stored.is_configured());
+        assert!(!stored.is_available());
+    }
+
+    #[test]
+    fn legacy_settings_without_enabled_stay_enabled() {
+        let stored: SttSettingsStored = serde_json::from_str(
+            r#"{"provider":"aliyun","api_key":"sk-test"}"#,
+        )
+        .unwrap();
+        assert!(stored.is_enabled());
+        assert!(stored.is_configured());
+        assert!(stored.is_available());
+    }
+
+    #[test]
+    fn explicit_disable_is_respected() {
+        let stored: SttSettingsStored = serde_json::from_str(
+            r#"{"provider":"aliyun","enabled":false,"api_key":"sk-test"}"#,
+        )
+        .unwrap();
+        assert!(!stored.is_enabled());
+        assert!(stored.is_configured());
         assert!(!stored.is_available());
     }
 

@@ -175,6 +175,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showToast(context, tr('cacheCleared', {'count': count}));
   }
 
+  void _testVoice(String text) {
+    SpeechService.instance.speak(
+      text,
+      onFallback: () {
+        if (!mounted) return;
+        showToast(context, tr('voiceFallbackHint'));
+      },
+    );
+  }
+
   Future<void> _resetSpeech() async {
     final controller = context.read<SpeechController>();
     await controller.reset();
@@ -599,7 +609,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     child: _outlinedButton(
                                       context,
                                       tr('voiceTestEn'),
-                                      () => SpeechService.instance.speak(
+                                      () => _testVoice(
                                           'Hello, this is a voice test.'),
                                     ),
                                   ),
@@ -608,8 +618,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     child: _outlinedButton(
                                       context,
                                       tr('voiceTestZh'),
-                                      () => SpeechService.instance
-                                          .speak('你好，这是语音测试。'),
+                                      () => _testVoice('你好，这是语音测试。'),
                                     ),
                                   ),
                                 ],

@@ -848,7 +848,7 @@ export default function SettingsPage() {
                         </>
                       ) : (
                         <div>
-                          未配置时 /api/coach/tts 返回 503，App 回退到系统朗读。请在下方填入阿里云百炼（DashScope）API Key（可与 STT 使用同一个 Key），并开启右上角启用开关。
+                         阿里云百炼未配置或未启用时，默认 /api/coach/tts 返回 503，App 回退到系统朗读；App 内显式选择 Edge 音色无需这里的 Key。请在下方填入阿里云百炼（DashScope）API Key（可与 STT 使用同一个 Key），并开启右上角启用开关。
                         </div>
                       )}
                     </ConfigStatus>
@@ -950,7 +950,7 @@ export default function SettingsPage() {
                       <code>
                         /api/v1/services/aigc/multimodal-generation/generation
                       </code>
-                      ；<code>qwen3-tts-flash-realtime</code> 走 WebSocket，与当前后端不兼容。
+                      ；<code>qwen3-tts-flash-realtime</code> 走 WebSocket，与当前后端不兼容。App 的 Voice 设置里选择 Edge 时直接走 Edge 在线合成，不需要配置此处的 Key。
                     </Typography.Paragraph>
                     <Space className="settings-actions" wrap>
                       <Button
