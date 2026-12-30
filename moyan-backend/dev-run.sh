@@ -19,6 +19,11 @@ fi
 # 线上/容器里一律默认关闭，见 middleware/auth.rs 的 legacy_token_auth_allowed。
 export ALLOW_LEGACY_TOKEN_AUTH="${ALLOW_LEGACY_TOKEN_AUTH:-1}"
 
+# 本地宿主机开发默认连 compose 的 moyan-postgres（127.0.0.1:55432）。
+# 如果 .env 显式设置了 DATABASE_BACKEND / DATABASE_URL，则以 .env 为准。
+export DATABASE_BACKEND="${DATABASE_BACKEND:-postgres}"
+export DATABASE_URL="${DATABASE_URL:-postgres://moyan:moyan@127.0.0.1:55432/moyan?sslmode=disable}"
+
 # 不在进程级导出 http(s)_proxy：reqwest 默认读取 env 代理，代理没开时会
 # 把所有出站请求（DashScope STT、LLM 等）直接搞挂。采集/LLM 需要代理时走
 # 显式配置：MOYAN_YTDLP_PROXY / MOYAN_LLM_PROXY / 管理端 job.proxy。
@@ -27,7 +32,7 @@ _DEV_NO_PROXY="auth.kimi.com,${no_proxy:-localhost,127.0.0.1,::1}"
 export no_proxy="$_DEV_NO_PROXY"
 export NO_PROXY="$_DEV_NO_PROXY"
 
-echo ">>> moyan-backend dev: PORT=${PORT:-4323} DATABASE_URL=${DATABASE_URL:-sqlite:data/local-dev.db}"
+echo ">>> moyan-backend dev: PORT=${PORT:-4323} DATABASE_BACKEND=${DATABASE_BACKEND} DATABASE_URL=${DATABASE_URL}"
 echo ">>> proxy: ${MOYAN_YTDLP_PROXY:-（直连，未设 MOYAN_YTDLP_PROXY）}"
 
 exec cargo run --release "$@"

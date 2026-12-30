@@ -18,7 +18,7 @@
 ### 前置要求
 
 - Rust 1.85+ (2024 Edition)
-- SQLite（默认）、Postgres（InkSpeak 路径）或 MongoDB
+- Postgres（本地 compose 默认）或 SQLite / MongoDB
 
 ### 安装 & 运行
 
@@ -26,14 +26,17 @@
 # 1. 克隆或复制项目
 cd moyan-backend
 
-# 2. 复制环境变量文件
+# 2. 启动本地 Postgres（仓库根目录；映射到 127.0.0.1:55432）
+docker compose up -d moyan-postgres
+
+# 3. 复制环境变量文件
 cp .env.example .env
 # 编辑 .env 填入你的 Google OAuth 凭据
 
-# 3. 编译并运行（SQLite 会自动迁移）
+# 4. 编译并运行（Postgres 会自动迁移）
 cargo run
 
-# 4. 或编译发布版本
+# 5. 或编译发布版本
 cargo build --release
 ./target/release/moyan-backend
 ```

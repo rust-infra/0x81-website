@@ -825,7 +825,9 @@ docker compose up -d --build
   安装 yt-dlp，也不需要先编译 `bin/moyan-backend`。
 - 墨言本地前后端一键启停用 `scripts/moyan-dev.sh start`：后端走
   `docker compose up -d --build moyan-backend`，前端（5000）与管理后台（5001）仍是本机
-  `vite dev`。详见脚本头部注释。
+  `vite dev`；`moyan-backend` 会通过 compose 依赖自动拉起 `moyan-postgres`。详见脚本头部注释。
+- 宿主机直接跑 `moyan-backend/dev-run.sh` 时默认连 `postgres://moyan:moyan@127.0.0.1:55432/moyan`；
+  可先用 `docker compose up -d moyan-postgres` 启动本地库，或通过 `moyan-backend/.env` 覆盖。
 - 本地 Docker 是 arm64（Apple Silicon 上的 Colima）时，`moyan-dev.sh` 会优先使用本机原生
   镜像 `rust:1.99-bookworm` / `debian:trixie-slim` 构建，避免把 Rust 编译放进 QEMU；可用
   `MOYAN_RUST_IMAGE` / `MOYAN_DEBIAN_IMAGE` 覆盖，未设时回退 Dockerfile 默认镜像。
