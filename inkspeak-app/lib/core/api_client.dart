@@ -29,6 +29,7 @@ class InkApiClient {
   final String baseUrl;
   final String authBase;
   final Future<String?> Function() getToken;
+  final http.Client _httpClient = http.Client();
 
   Future<dynamic> request(
     String path, {
@@ -59,11 +60,10 @@ class InkApiClient {
     }
 
     final uri = Uri.parse('${overrideBase ?? baseUrl}$path');
-    final client = http.Client();
     try {
       final request = http.Request(method, uri)..headers.addAll(requestHeaders);
       if (encodedBody != null) request.body = encodedBody;
-      final streamed = await client.send(request).timeout(timeout);
+      final streamed = await _httpClient.send(request).timeout(timeout);
       final response = await http.Response.fromStream(streamed);
       return _decode(response);
     } on ApiException {
@@ -74,8 +74,6 @@ class InkApiClient {
       throw ApiException(0, error.message);
     } on http.ClientException catch (error) {
       throw ApiException(0, error.message);
-    } finally {
-      client.close();
     }
   }
 
@@ -88,17 +86,14 @@ class InkApiClient {
       throw ApiException(401, tr('notLoggedIn'));
     }
     request.headers['Authorization'] = 'Bearer $token';
-    final client = http.Client();
     try {
-      final streamed = await client.send(request).timeout(timeout);
+      final streamed = await _httpClient.send(request).timeout(timeout);
       final response = await http.Response.fromStream(streamed);
       return _decode(response);
     } on TimeoutException {
       throw ApiException(0, tr('requestFailed', {'status': 'timeout'}));
     } on SocketException catch (error) {
       throw ApiException(0, error.message);
-    } finally {
-      client.close();
     }
   }
 
@@ -127,14 +122,13 @@ class InkApiClient {
         requestHeaders.putIfAbsent('Content-Type', () => 'application/json');
       }
     }
-    final client = http.Client();
     try {
       final request = http.Request(
         method,
         Uri.parse('${overrideBase ?? baseUrl}$path'),
       )..headers.addAll(requestHeaders);
       if (encodedBody != null) request.body = encodedBody;
-      final streamed = await client.send(request).timeout(timeout);
+      final streamed = await _httpClient.send(request).timeout(timeout);
       final response = await http.Response.fromStream(streamed);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         Map<String, dynamic>? error;
@@ -158,10 +152,10 @@ class InkApiClient {
       throw ApiException(0, tr('requestFailed', {'status': 'timeout'}));
     } on SocketException catch (error) {
       throw ApiException(0, error.message);
-    } finally {
-      client.close();
     }
   }
+
+  void close() => _httpClient.close();
 
   dynamic _decode(http.Response response) {
     dynamic decoded;

@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/config.dart';
 import '../core/context_ext.dart';
+import '../core/controllers.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/page_transitions.dart';
+import '../core/study_queue_cache.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/cozy_ui.dart';
@@ -71,7 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadWithCache();
     _wordTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (mounted) {
         setState(() => _wordIndex = (_wordIndex + 1) % _dailyWords.length);
@@ -85,6 +88,23 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  Future<void> _loadWithCache() async {
+    final userId = context.read<AuthController>().user?.id;
+    if (userId != null && userId.isNotEmpty) {
+      final cached = await StudyQueueCache.load(
+        environment: AppConfig.environment.name,
+        userId: userId,
+      );
+      if (cached != null && mounted) {
+        setState(() {
+          _queue = cached;
+          _error = null;
+        });
+      }
+    }
+    await _load();
+  }
+
   Future<void> _load() async {
     try {
       final queue = await context.read<InkApi>().getStudyQueue();
@@ -93,9 +113,20 @@ class _HomeScreenState extends State<HomeScreen> {
         _queue = queue;
         _error = null;
       });
+      final userId = context.read<AuthController>().user?.id;
+      if (userId != null && userId.isNotEmpty) {
+        await StudyQueueCache.save(
+          environment: AppConfig.environment.name,
+          userId: userId,
+          queue: queue,
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
+      if (_queue != null) {
+        showToast(context, '${tr('syncFailed')}: $error');
+      }
     }
   }
 

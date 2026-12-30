@@ -44,9 +44,11 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final theme = ThemeController();
     final locale = LocaleController();
+    final auth = AuthController();
     final speech = SpeechController();
     await theme.load();
     await locale.load();
+    await auth.load();
     await speech.load();
     final api = _PendingConfigApi();
 
@@ -55,6 +57,7 @@ void main() {
         providers: [
           ChangeNotifierProvider<ThemeController>.value(value: theme),
           ChangeNotifierProvider<LocaleController>.value(value: locale),
+          ChangeNotifierProvider<AuthController>.value(value: auth),
           ChangeNotifierProvider<SpeechController>.value(value: speech),
           Provider<InkApi>.value(value: api),
           ChangeNotifierProvider<PodcastPlayerController>.value(

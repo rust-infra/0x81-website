@@ -152,6 +152,18 @@ class VocabCard {
         createdAt: _str(json['created_at']),
         updatedAt: _str(json['updated_at']),
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'deck_id': deckId,
+        'front': front,
+        'back': back,
+        'pronunciation': pronunciation,
+        'tags': tags,
+        'examples': examples.map((e) => e.toJson()).toList(),
+        'created_at': createdAt,
+        'updated_at': updatedAt,
+      };
 }
 
 class CardProgress {
@@ -194,6 +206,20 @@ class CardProgress {
         createdAt: _str(json['created_at']),
         updatedAt: _str(json['updated_at']),
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'owner_user_id': ownerUserId,
+        'card_id': cardId,
+        'srs_status': srsStatus,
+        'interval': interval,
+        'repetitions': repetitions,
+        'ease_factor': easeFactor,
+        'due_date': dueDate,
+        'last_reviewed_at': lastReviewedAt,
+        'created_at': createdAt,
+        'updated_at': updatedAt,
+      };
 }
 
 class StudyCard {
@@ -208,6 +234,11 @@ class StudyCard {
             ? null
             : CardProgress.fromJson(_map(json['progress'])),
       );
+
+  Map<String, dynamic> toJson() => {
+        'card': card.toJson(),
+        'progress': progress?.toJson(),
+      };
 }
 
 class StudyQueue {
@@ -242,6 +273,14 @@ class StudyQueue {
         totalCards: _int(json['total_cards']),
         todayReviewed: _int(json['today_reviewed']),
       );
+
+  Map<String, dynamic> toJson() => {
+        'cards': cards.map((e) => e.toJson()).toList(),
+        'due_count': dueCount,
+        'new_count': newCount,
+        'total_cards': totalCards,
+        'today_reviewed': todayReviewed,
+      };
 }
 
 class User {
