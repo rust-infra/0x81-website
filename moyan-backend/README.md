@@ -8,7 +8,7 @@
 
 - **Axum** - Rust Web 框架
 - **MVC + Repository** - 简洁的控制器、模型与可替换存储实现
-- **SQLx / MongoDB** - SQLite 与 MongoDB 存储适配器
+- **SQLx / MongoDB** - SQLite、Postgres 与 MongoDB 存储适配器
 - **JWT** - JSON Web Token 认证
 - **Google OAuth 2.0** - Google 登录
 - **Kimi OAuth (Device Flow)** - Kimi 设备授权登录
@@ -18,7 +18,7 @@
 ### 前置要求
 
 - Rust 1.85+ (2024 Edition)
-- SQLite（默认）或 MongoDB
+- SQLite（默认）、Postgres（InkSpeak 路径）或 MongoDB
 
 ### 安装 & 运行
 
@@ -147,13 +147,60 @@ Kimi 自己**复核这份 token（我们本地不验签——Kimi 不暴露 JWKS
 | 变量 | 必填 | 说明 |
 |------|------|------|
 | `PORT` | 否 | 服务端口，默认 8080 |
-| `DATABASE_BACKEND` | 否 | `sqlite` (默认) 或 `mongodb` |
-| `DATABASE_URL` | 否 | SQLite 路径或 MongoDB URI |
+| `DATABASE_BACKEND` | 否 | `sqlite` (默认)、`postgres` 或 `mongodb` |
+| `DATABASE_URL` | 否 | SQLite 路径、Postgres DSN 或 MongoDB URI |
+| `MOYAN_SQLITE_PATH` | 否 | 切 Postgres 时用于启动迁移的旧 SQLite 文件路径 |
 | `MONGODB_DATABASE` | 否 | MongoDB 库名，默认 `moyan` |
 | `JWT_SECRET` | 是 | JWT 签名密钥 |
 | `GOOGLE_CLIENT_ID` | 是 | Google OAuth Client ID |
 | `GOOGLE_CLIENT_SECRET` | 是 | Google OAuth Client Secret |
 | `GOOGLE_REDIRECT_URL` | 否 | OAuth 回调地址 |
+
+### 使用 Postgres
+
+`postgres://` / `postgresql://` 形式的 `DATABASE_URL` 会自动选择 Postgres；也可显式设置
+`DATABASE_BACKEND=postgres`。启动时会自动执行 `migrations/postgres/` 中的迁移。
+
+```bash
+DATABASE_BACKEND=postgres \
+DATABASE_URL='postgres://user:password@host:6543/postgres?sslmode=require' \
+cargo run
+```
+
+Postgres 适配器已覆盖完整仓库契约：登录与系统词库初始化、词库 / 卡片、学习队列、卡片进度、
+复习记录、每日趋势、用户设置、教练额度、通用配置、admin 用户 / 系统词库 / 卡片管理、
+词库导入、视频采集任务、旧 `/api/sync`、打字练习与健康检查。
+
+compose 已内置 `moyan-postgres` 容器，`moyan-backend` 默认连接它：
+
+```bash
+# 生产 .env 必须设置 MOYAN_POSTGRES_PASSWORD
+docker compose -f docker-compose.prod.yml up -d moyan-postgres moyan-backend
+```
+
+- 默认连接串由 compose 拼为 `postgres://moyan:<PASSWORD>@moyan-postgres:5432/moyan?sslmode=disable`。
+- 本地 compose 把 Postgres 映射到 `127.0.0.1:${MOYAN_POSTGRES_PORT:-55432}:5432`；生产 compose 不发布端口。
+- 生产 compose 把 Postgres 数据目录绑定到宿主机 `/data/postgres_db`（`MOYAN_POSTGRES_DATA_DIR` 可覆盖），首次启动前先 `mkdir -p /data/postgres_db`。
+- 使用外部 Postgres（如 Supabase）时设置 `MOYAN_DATABASE_URL` 覆盖默认值；`MOYAN_POSTGRES_PASSWORD` 仍用于启动内置容器。
+
+迁移现有 SQLite 数据在同一个进程启动时自动完成：设置 `MOYAN_SQLITE_PATH` 指向旧库，
+先跑 Postgres 迁移，再检查目标表是否为空；为空则在一个事务里复制数据，非空则跳过。
+目标库为空但源库打不开时启动失败，避免静默用空库上线。
+
+```bash
+DATABASE_BACKEND=postgres \
+DATABASE_URL='postgres://user:password@host:6543/postgres?sslmode=require' \
+MOYAN_SQLITE_PATH=/data/moyan.db \
+cargo run
+```
+
+容器里 `MOYAN_SQLITE_PATH` 用容器内路径；旧 SQLite 目录仍通过 `MOYAN_DATA_DIR` 挂到 `/data`。
+迁移完成后可以移除 `MOYAN_SQLITE_PATH`，保留也无害（目标库非空会自动跳过）。
+
+迁移表：`users`、`user_settings`、`decks`、`cards`、`card_progress`、`review_logs_v2`、
+`admin_settings`、`app_configs`、`coach_usage`、`sync_history`、`collect_jobs`、`user_decks`、
+`user_cards`、`review_logs`、`type_sessions`、`type_entries`、`type_resume`、`type_mistakes`、
+`type_mistake_entries`。
 
 ### 使用 MongoDB
 

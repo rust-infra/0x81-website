@@ -1,7 +1,9 @@
 //! Repository interfaces and storage implementations.
 
 mod mongodb;
+mod postgres;
 mod sqlite;
+mod sqlite_migration;
 
 #[cfg(test)]
 pub use sqlite::SqliteRepositories;
@@ -28,6 +30,10 @@ pub async fn repository_from_env() -> Result<Arc<dyn Repository>, RepositoryErro
     let backend = std::env::var("DATABASE_BACKEND").unwrap_or_else(|_| {
         if database_url.starts_with("mongodb://") || database_url.starts_with("mongodb+srv://") {
             "mongodb".to_string()
+        } else if database_url.starts_with("postgres://")
+            || database_url.starts_with("postgresql://")
+        {
+            "postgres".to_string()
         } else {
             "sqlite".to_string()
         }
@@ -37,6 +43,9 @@ pub async fn repository_from_env() -> Result<Arc<dyn Repository>, RepositoryErro
         "sqlite" => Ok(Arc::new(
             sqlite::SqliteRepositories::connect(&database_url).await?,
         )),
+        "postgres" | "postgresql" | "pg" => Ok(Arc::new(
+            postgres::PostgresRepositories::connect(&database_url).await?,
+        )),
         "mongodb" | "mongo" => {
             let database =
                 std::env::var("MONGODB_DATABASE").unwrap_or_else(|_| "moyan".to_string());
@@ -45,7 +54,7 @@ pub async fn repository_from_env() -> Result<Arc<dyn Repository>, RepositoryErro
             ))
         }
         value => Err(RepositoryError::Configuration(format!(
-            "unsupported DATABASE_BACKEND '{value}'; expected sqlite or mongodb"
+            "unsupported DATABASE_BACKEND '{value}'; expected sqlite, postgres or mongodb"
         ))),
     }
 }

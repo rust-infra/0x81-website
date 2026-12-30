@@ -13,14 +13,15 @@ flowchart LR
     API -->|"Device Flow"| Kimi["Kimi OAuth"]
     API --> Repositories["仓库契约"]
     Repositories --> SQLite["SQLite + SQLx"]
+    Repositories --> Postgres["Postgres + SQLx"]
     Repositories --> MongoDB["MongoDB"]
 ```
 
-SQLite 是默认存储。启动时通过 `DATABASE_BACKEND` 选择 SQLite 或 MongoDB，一个进程只使用一种存储实现。
+SQLite 是默认存储。启动时通过 `DATABASE_BACKEND` 选择 SQLite、Postgres 或 MongoDB，一个进程只使用一种存储实现。
 
 ## 2. 架构原则
 
-当前采用面向 REST API 的 MVC + Service + Repository 结构。服务层承载具体业务编排，仓库层支持 SQLite 与 MongoDB 的切换。
+当前采用面向 REST API 的 MVC + Service + Repository 结构。服务层承载具体业务编排，仓库层支持 SQLite、Postgres 与 MongoDB 的切换。
 
 - Controller 不能直接执行 SQL、BSON 查询或持有数据库连接。
 - Service 负责业务流程、同步时间戳和业务标识生成，不包含 HTTP 协议细节。
@@ -38,7 +39,7 @@ src/
 ├── services/               业务服务：认证用户、学习同步和健康检查
 ├── middleware/             JWT 鉴权、共享状态和 HTTP 错误映射
 ├── models/                 用户、学习数据和 HTTP DTO
-└── repositories/           仓库接口、SQLite/MongoDB 实现和后端选择
+└── repositories/           仓库接口、SQLite/Postgres/MongoDB 实现和后端选择
 ```
 
 请求路径固定为 `route -> controller -> service -> repository -> database`。控制器处理请求校验、认证上下文和响应转换；服务处理业务编排；仓库处理持久化细节。
@@ -52,7 +53,7 @@ src/
 | `ConfigRepository` | 通用 JSON 配置 | 按 key 列出、读取、覆盖保存和删除配置 |
 | `HealthRepository` | 运行状态 | 数据库连通检查、返回当前后端名称 |
 
-启动时创建 `Arc<dyn Repository>` 并注入 `AppState`。`SqliteRepositories` 与 `MongoRepositories` 实现同一接口；运行时后端选择只发生在 `repositories::repository_from_env`。
+启动时创建 `Arc<dyn Repository>` 并注入 `AppState`。`SqliteRepositories`、`PostgresRepositories` 与 `MongoRepositories` 实现同一接口；运行时后端选择只发生在 `repositories::repository_from_env`。
 
 ## 5. 关键请求链路
 
@@ -101,12 +102,21 @@ sequenceDiagram
 - 用户登录使用 `findOneAndUpdate + upsert`，保证并发请求只得到一个用户记录。
 - 当前 MongoDB Compose 使用单节点。学习数据上传是多集合 upsert，不具备 SQLite 的整体事务原子性。如需强一致性，应将 MongoDB 部署为 replica set，再在仓库内加入 session transaction。
 
+### 6.3 Postgres
+
+- 连接时自动执行 `migrations/postgres/` 中的迁移。
+- 实现完整仓库契约：用户登录、系统词库、词库 / 卡片、学习队列、进度、复习日志、每日趋势、设置、教练额度、配置、admin 用户 / 词库 / 卡片管理、词库导入、视频采集任务、旧版学习数据同步、打字练习和健康检查。
+- 设置 `MOYAN_SQLITE_PATH` 时，启动阶段先执行 Postgres 迁移，再在目标表为空时把旧 SQLite 数据复制到 Postgres；目标库非空时跳过，复制失败则拒绝启动。
+- 连接池禁用 prepared statement 缓存，兼容 Supabase / PgBouncer transaction pooler。
+- 用户登录、系统词库、卡片进度和复习记录使用与 SQLite 相同的唯一约束与 `ON CONFLICT` 语义。
+
 ## 7. 配置与部署
 
 | 变量 | 默认值 | 用途 |
 |---|---|---|
-| `DATABASE_BACKEND` | `sqlite` | 选择 `sqlite` 或 `mongodb` |
-| `DATABASE_URL` | `sqlite:data/moyan.db` | SQLite 路径或 MongoDB URI |
+| `DATABASE_BACKEND` | `sqlite` | 选择 `sqlite`、`postgres` 或 `mongodb` |
+| `DATABASE_URL` | `sqlite:data/moyan.db` | SQLite 路径、Postgres DSN 或 MongoDB URI |
+| `MOYAN_SQLITE_PATH` | 空 | 切 Postgres 时用于启动迁移的旧 SQLite 文件路径 |
 | `MONGODB_DATABASE` | `moyan` | MongoDB 数据库名 |
 | `JWT_SECRET` | 仅开发默认值 | JWT 签名密钥，生产环境必须显式配置 |
 | `ALLOWED_ORIGINS` | localhost 地址 | 允许的 CORS origins，逗号分隔 |
@@ -114,6 +124,14 @@ sequenceDiagram
 SQLite 模式：
 
 ```bash
+docker compose up -d --build
+```
+
+Postgres 模式：
+
+```bash
+DATABASE_BACKEND=postgres \
+DATABASE_URL='postgres://user:password@host:6543/postgres?sslmode=require' \
 docker compose up -d --build
 ```
 
@@ -128,6 +146,7 @@ docker compose --profile mongodb up -d --build
 ## 8. 测试与可观测性
 
 - `cargo test` 覆盖 SQLite 仓库的用户 upsert、学习数据上传、下载、状态和统计。
+- 设置 `MOYAN_TEST_DATABASE_URL` 后，`cargo test` 还会运行 Postgres 的 InkSpeak 路径往返测试。
 - MongoDB 适配器会通过编译检查；需要真实 MongoDB 的集成测试尚未加入自动化测试套件。
 - `TraceLayer` 记录 HTTP 请求跟踪，仓库错误在 HTTP 错误边界统一记录。
 - `/api/health` 检查当前数据库连通性，并返回 `database_backend`。

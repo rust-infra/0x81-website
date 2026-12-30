@@ -50,6 +50,25 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  moyan-postgres:
+    image: ${MOYAN_POSTGRES_IMAGE:-postgres:17-alpine}
+    environment:
+      - POSTGRES_DB=${MOYAN_POSTGRES_DB:-moyan}
+      - POSTGRES_USER=${MOYAN_POSTGRES_USER:-moyan}
+      - POSTGRES_PASSWORD=${MOYAN_POSTGRES_PASSWORD:-moyan}
+    ports:
+      - "127.0.0.1:${MOYAN_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - moyan-postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MOYAN_POSTGRES_USER:-moyan} -d ${MOYAN_POSTGRES_DB:-moyan}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
   moyan-backend:
     # 本地开发直接用 Dockerfile 的 full stage（多阶段构建，二进制 COPY 进镜像）。
     # 容器里自带 yt-dlp、libsqlite3 与匹配的 glibc 运行时，不依赖宿主机安装
@@ -71,8 +90,9 @@ services:
       - "4323:4323"
     environment:
       - PORT=4323
-      - DATABASE_BACKEND=${MOYAN_DATABASE_BACKEND:-sqlite}
-      - DATABASE_URL=${MOYAN_DATABASE_URL:-sqlite:/data/moyan.db}
+      - DATABASE_BACKEND=${MOYAN_DATABASE_BACKEND:-postgres}
+      - DATABASE_URL=${MOYAN_DATABASE_URL:-postgres://moyan:${MOYAN_POSTGRES_PASSWORD:-moyan}@moyan-postgres:5432/moyan?sslmode=disable}
+      - MOYAN_SQLITE_PATH=${MOYAN_SQLITE_PATH:-}
       - MONGODB_DATABASE=${MOYAN_MONGODB_DATABASE:-moyan}
       # ⚠️ 键名与默认值都改过（§7.7）：`MOYAN_JWT_SECRET` → `AUTH_JWT_SECRET`，
       # 并把 `:-change-me-in-production` 换成 `:?`。理由见 rehearse-backend 那段
@@ -112,6 +132,9 @@ services:
     extra_hosts:
       # Maps host.docker.internal to the docker bridge gateway (172.17.0.1).
       - "host.docker.internal:host-gateway"
+    depends_on:
+      moyan-postgres:
+        condition: service_healthy
     volumes:
       # SQLite 数据目录。dev 默认用仓库内的 ./moyan-backend/data（不改 .env 就是它）；
       # 生产在仓库根 .env 里设 MOYAN_DATA_DIR=/data/moyan-data，把库放到独立数据盘上
@@ -422,6 +445,7 @@ services:
 
 # 命名卷。用 SQLite 后端（§7.3.5）时它存库文件；用 Postgres 时是空的。
 volumes:
+  moyan-postgres-data:
   rehearse-data:
   portainer-data:
   prometheus-data:
