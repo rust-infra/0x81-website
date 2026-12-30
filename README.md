@@ -229,6 +229,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - 后端：Axum API `:4323`；Caddy 将 `/api/*` 反代到 `moyan-backend`（保留 `/api` 前缀）
 - 存储：compose 默认起内置 `moyan-postgres`（`postgres:17-alpine`），`moyan-backend` 默认连它并自动跑 `migrations/postgres/`。生产数据目录绑定宿主机 `/data/postgres_db`（`MOYAN_POSTGRES_DATA_DIR` 可覆盖）；本地 compose 用命名卷 `moyan-postgres-data`。生产必须设置 `MOYAN_POSTGRES_PASSWORD`；外部 Postgres 用 `MOYAN_DATABASE_URL` 覆盖。Postgres 适配器覆盖完整仓库契约：登录、词库/卡片、学习队列、进度、复习、设置、教练额度、通用配置、admin 用户/词库/卡片管理、词库导入、采集任务、旧 `/api/sync` 与打字练习
 - 数据迁移：首次切 Postgres 时设置 `MOYAN_SQLITE_PATH=/data/moyan.db`，进程启动时先跑 Postgres 迁移，再在目标库为空时自动复制旧 SQLite 数据；目标库非空则跳过，迁移失败不会启动服务
+- 本地开发 compose 把 `MOYAN_SQLITE_PATH` 置空，不执行 SQLite→Postgres 启动迁移；迁移逻辑只供生产首次切换时按需启用
 - 后端鉴权：Bearer **JWT（HS256，密钥 `AUTH_JWT_SECRET`，与职演共用）**。⚠️ 这个键**必须**在根 `.env` 里设（`openssl rand -hex 32`）：compose 用 `:?`，漏配会直接报错退出；早先的 `:-change-me-in-production` 回落已删除（2026-11-02，§7.7）。另有非 JWT 的 legacy 兜底认证（`ALLOW_LEGACY_TOKEN_AUTH`）：**默认关闭**；本地 Docker 开发可在根 `.env` 设 `MOYAN_ALLOW_LEGACY_TOKEN_AUTH=1`（compose 映射到容器），手动宿主机 `moyan-backend/dev-run.sh` 也会自动打开——它会把任意 Bearer 值按哈希自动建号放行，线上开着就是无鉴权入口
 - JWT claims 是 `{sub,email,name,status,exp,iat}`。`status` 不是 `active` 的 token 一律 401（2026-11-02 起两个后端都校验）；**升级后没有 `status` 的旧 token 全部失效，已登录用户需要重新登录一次**
 - Google OAuth 生产回调建议设为 `https://moyan.0x81.uk/api/auth/google/callback`（`MOYAN_GOOGLE_REDIRECT_URL`）

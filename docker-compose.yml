@@ -92,7 +92,8 @@ services:
       - PORT=4323
       - DATABASE_BACKEND=${MOYAN_DATABASE_BACKEND:-postgres}
       - DATABASE_URL=${MOYAN_DATABASE_URL:-postgres://moyan:${MOYAN_POSTGRES_PASSWORD:-moyan}@moyan-postgres:5432/moyan?sslmode=disable}
-      - MOYAN_SQLITE_PATH=${MOYAN_SQLITE_PATH:-}
+      # 本地开发不走 SQLite→Postgres 启动迁移：始终置空，覆盖宿主 .env 的值。
+      - MOYAN_SQLITE_PATH=
       - MONGODB_DATABASE=${MOYAN_MONGODB_DATABASE:-moyan}
       # ⚠️ 键名与默认值都改过（§7.7）：`MOYAN_JWT_SECRET` → `AUTH_JWT_SECRET`，
       # 并把 `:-change-me-in-production` 换成 `:?`。理由见 rehearse-backend 那段
