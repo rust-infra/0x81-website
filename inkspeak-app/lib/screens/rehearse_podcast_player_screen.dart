@@ -809,180 +809,182 @@ class _RehearsePodcastPlayerScreenState
         children: [
           const Positioned.fill(child: HomeBackdrop()),
           SafeArea(
-            child: Column(
-              children: [
-                ScreenHeader(
-                  title: tr('podcastTitle'),
-                  showBack: true,
-                  onBack: () => Navigator.of(context).maybePop(),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.amberSoft,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              'Lesson ${episode.lessonNumber}',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.2,
-                                color: c.amberDeep,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Column(
+                children: [
+                  ScreenHeader(
+                    title: tr('podcastTitle'),
+                    showBack: true,
+                    onBack: () => Navigator.of(context).maybePop(),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.amberSoft,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'Lesson ${episode.lessonNumber}',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.2,
+                                  color: c.amberDeep,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                episode.lessonTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.inkMuted,
+                                ),
+                              ),
+                            ),
+                            if (modeBadge != null)
+                              Container(
+                                margin: const EdgeInsets.only(left: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.accentSoft,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  modeBadge,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.accentDeep,
+                                  ),
+                                ),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: Text(
+                                '~${episode.minutes} min',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.inkMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          titleParts.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 17,
+                            height: 1.25,
+                            fontWeight: FontWeight.w800,
+                            color: c.ink,
                           ),
-                          const SizedBox(width: 7),
-                          Expanded(
+                        ),
+                        if (titleParts.subtitle != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
                             child: Text(
-                              episode.lessonTitle,
+                              titleParts.subtitle!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                                 color: c.inkMuted,
                               ),
                             ),
                           ),
-                          if (modeBadge != null)
-                            Container(
-                              margin: const EdgeInsets.only(left: 6),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.accentSoft,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                modeBadge,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: c.accentDeep,
-                                ),
-                              ),
-                            ),
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: Text(
-                              '~${episode.minutes} min',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.inkMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        titleParts.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 17,
-                          height: 1.25,
-                          fontWeight: FontWeight.w800,
-                          color: c.ink,
-                        ),
-                      ),
-                      if (titleParts.subtitle != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 3),
-                          child: Text(
-                            titleParts.subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: c.inkMuted,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                  child: _buildStage(episode),
-                ),
-                if (_translationEnabled && _translationMissing)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
-                      decoration: BoxDecoration(
-                        color: c.accentSoft,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: c.cardBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              tr('podcastTranscriptMissing'),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                height: 1.35,
-                                color: c.inkLight,
-                              ),
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: _translatingEpisode
-                                ? null
-                                : _generateTranslations,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: c.border),
-                              ),
-                              child: Text(
-                                _translatingEpisode
-                                    ? tr('podcastTranslating')
-                                    : tr('podcastTranscriptGenerate'),
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: c.accentDeep,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
-                  child: _buildProgressRow(episode),
-                ),
-                _stageOpen
-                    ? Expanded(
-                        child: _buildStudio(episode, turn, activeTranslation),
-                      )
-                    : _buildTranscript(episode),
-                _buildTransport(episode, titleParts.title),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                    child: _buildStage(episode, constraints.maxHeight),
+                  ),
+                  if (_translationEnabled && _translationMissing)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                        decoration: BoxDecoration(
+                          color: c.accentSoft,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                tr('podcastTranscriptMissing'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  height: 1.35,
+                                  color: c.inkLight,
+                                ),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: _translatingEpisode
+                                  ? null
+                                  : _generateTranslations,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: c.border),
+                                ),
+                                child: Text(
+                                  _translatingEpisode
+                                      ? tr('podcastTranslating')
+                                      : tr('podcastTranscriptGenerate'),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.accentDeep,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+                    child: _buildProgressRow(episode),
+                  ),
+                  _stageOpen
+                      ? Expanded(
+                          child: _buildStudio(episode, turn, activeTranslation),
+                        )
+                      : _buildTranscript(episode),
+                  _buildTransport(episode, titleParts.title),
+                ],
+              ),
             ),
           ),
         ],
@@ -990,10 +992,15 @@ class _RehearsePodcastPlayerScreenState
     );
   }
 
-  Widget _buildStage(RehearsePodcastEpisode episode) {
+  Widget _buildStage(RehearsePodcastEpisode episode, double availableHeight) {
     final c = context.ink;
-    final avatarWidth =
+    final baseAvatarWidth =
         math.min(190.0, MediaQuery.of(context).size.width * 0.46);
+    final stageBudget = (availableHeight * 0.34).clamp(184.0, 292.0);
+    final avatarWidth = math.min(
+      baseAvatarWidth,
+      math.max(96.0, (stageBudget - 62) * 0.75),
+    );
     final stageHeight = avatarWidth * 4 / 3;
     final haloSize = avatarWidth * 0.9;
     final videoActive =
@@ -1346,57 +1353,71 @@ class _RehearsePodcastPlayerScreenState
       child: Column(
         children: [
           Expanded(
-            child: Center(
-              child: GestureDetector(
-                onTap: () => _seekToTurn(_player.turnIndex),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Color.alphaBlend(c.accentSoft, c.card),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: c.accent, width: 1.2),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        turn == null ? '' : _speakerLabel(episode, turn),
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.4,
-                          color: c.accentDeep,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        turn?.content ?? '',
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.4,
-                          color: c.ink,
-                        ),
-                      ),
-                      if (translation.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          translation,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.45,
-                            color: c.inkMuted,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(0, constraints.maxHeight - 4),
+                    ),
+                    child: Center(
+                      child: GestureDetector(
+                        onTap: () => _seekToTurn(_player.turnIndex),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Color.alphaBlend(c.accentSoft, c.card),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: c.accent, width: 1.2),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                turn == null
+                                    ? ''
+                                    : _speakerLabel(episode, turn),
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.4,
+                                  color: c.accentDeep,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                turn?.content ?? '',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  height: 1.4,
+                                  color: c.ink,
+                                ),
+                              ),
+                              if (translation.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  translation,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.45,
+                                    color: c.inkMuted,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                      ],
-                    ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
           const SizedBox(height: 6),
