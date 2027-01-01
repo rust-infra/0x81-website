@@ -4,11 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/config.dart';
 import '../core/context_ext.dart';
+import '../core/controllers.dart';
+import '../core/daily_trend_cache.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/page_transitions.dart';
+import '../core/study_queue_cache.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/home_diorama.dart';
@@ -28,23 +32,67 @@ class _StatsScreenState extends State<StatsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadWithCache();
+  }
+
+  Future<void> _loadWithCache() async {
+    final userId = context.read<AuthController>().user?.id;
+    if (userId != null && userId.isNotEmpty) {
+      final environment = AppConfig.environment.name;
+      final cached = await Future.wait<Object?>([
+        StudyQueueCache.load(environment: environment, userId: userId),
+        DailyTrendCache.load(environment: environment, userId: userId),
+      ]);
+      final queue = cached[0] as StudyQueue?;
+      final trend = cached[1] as List<DailyTrendPoint>?;
+      if (mounted && (queue != null || trend != null)) {
+        setState(() {
+          _queue = queue ?? _queue;
+          _trend = trend ?? _trend;
+          _error = null;
+        });
+      }
+    }
+    await _load();
   }
 
   Future<void> _load() async {
     try {
       final api = context.read<InkApi>();
-      final queue = await api.getStudyQueue();
-      final trend = await api.getDailyTrend(days: 30);
+      final results = await Future.wait<Object?>([
+        api.getStudyQueue(),
+        api.getDailyTrend(days: 30),
+      ]);
+      final queue = results[0] as StudyQueue;
+      final trend = results[1] as List<DailyTrendPoint>;
       if (!mounted) return;
       setState(() {
         _queue = queue;
         _trend = trend;
         _error = null;
       });
+      final userId = context.read<AuthController>().user?.id;
+      if (userId != null && userId.isNotEmpty) {
+        final environment = AppConfig.environment.name;
+        await Future.wait([
+          StudyQueueCache.save(
+            environment: environment,
+            userId: userId,
+            queue: queue,
+          ),
+          DailyTrendCache.save(
+            environment: environment,
+            userId: userId,
+            trend: trend,
+          ),
+        ]);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
+      if (_queue != null) {
+        showToast(context, '${tr('syncFailed')}: $error');
+      }
     }
   }
 
@@ -307,7 +355,7 @@ class _StatsScreenState extends State<StatsScreen> {
                                       ),
                                       const SizedBox(height: 16),
                                       SizedBox(
-                                        height: 110,
+                                        height: 124,
                                         child: Row(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.end,

@@ -1,0 +1,8 @@
+node_modules/
+out/
+.DS_Store
+
+# 生成数据：录屏、界面截图、合成音频、渲染产物
+public/recordings/
+public/screens/
+public/audio/

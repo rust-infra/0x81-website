@@ -68,6 +68,7 @@ website-rs :80/:443     Axum 网关
 ├── agent-api/        # Agent API（rust-micro gRPC transport + Tact agent；内部 :4325）
 ├── micro-gateway/    # HTTP /api/v1 → gRPC 协议网关（内部 :8080）
 ├── monitoring/       # Prometheus 抓取配置
+├── promo-video/      # 竖版演示视频模板（Remotion + 模拟器录屏）
 ├── archive/          # 已退役项目归档（含旧 Expo 版 moyan-app）
 ├── docs/             # 设计稿与实现计划
 └── docker-compose.yml

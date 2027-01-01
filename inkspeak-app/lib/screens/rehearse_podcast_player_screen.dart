@@ -75,6 +75,7 @@ class _RehearsePodcastPlayerScreenState
   String? _lastEpisodeId;
   int _lastTurnIndex = -1;
   int _scrollSeq = 0;
+  static const int _podcastPrefetchWindow = 6;
 
   @override
   void initState() {
@@ -109,12 +110,7 @@ class _RehearsePodcastPlayerScreenState
     if (episode != null) unawaited(_ensureTranslations(episode));
     final firstTurn = _player.currentTurn;
     if (firstTurn != null) {
-      unawaited(
-        SpeechService.instance.prefetchSpeech(
-          firstTurn.content,
-          language: 'en-US',
-        ),
-      );
+      unawaited(_prefetchUpcoming(replace: true));
     }
   }
 
@@ -533,7 +529,7 @@ class _RehearsePodcastPlayerScreenState
     final episode = _player.currentEpisode;
     final turnIndex = _player.turnIndex;
     if (episode == null) return;
-    _prefetchNextTurn();
+    unawaited(_prefetchUpcoming());
     if (mounted) {
       setState(() {
         _activeTurnIndex = turnIndex;
@@ -606,32 +602,22 @@ class _RehearsePodcastPlayerScreenState
     }
   }
 
-  /// 当前句播放期间预取下一句（或下一集首句），避免句间等待 TTS 合成。
-  void _prefetchNextTurn() {
-    final episode = _player.currentEpisode;
-    if (episode == null) return;
-    final nextIndex = _player.turnIndex + 1;
-    if (nextIndex < episode.turns.length) {
-      unawaited(
-        SpeechService.instance.prefetchSpeech(
-          episode.turns[nextIndex].content,
-          language: 'en-US',
-        ),
-      );
-      return;
-    }
-    if (_player.autoplay &&
-        _player.episodeIndex + 1 < _player.episodes.length) {
-      final next = _player.episodes[_player.episodeIndex + 1];
-      if (next.turns.isNotEmpty) {
-        unawaited(
-          SpeechService.instance.prefetchSpeech(
-            next.turns.first.content,
-            language: 'en-US',
-          ),
-        );
-      }
-    }
+  /// 当前句播放期间预取后续若干句（含下一集开头），避免句间等待 TTS 合成。
+  /// 每次调用会丢弃尚未开始的旧预取任务，让队列始终跟随当前位置。
+  Future<void> _prefetchUpcoming({bool replace = true}) {
+    final texts = upcomingPodcastPrefetchTexts(
+      _player.episodes,
+      episodeIndex: _player.episodeIndex,
+      turnIndex: _player.turnIndex,
+      window: _podcastPrefetchWindow,
+      autoplay: _player.autoplay,
+    );
+    if (texts.isEmpty) return Future<void>.value();
+    return SpeechService.instance.prefetchSpeechBatch(
+      texts,
+      language: 'en-US',
+      replace: replace,
+    );
   }
 
   void _seekToTurn(int index) {
@@ -990,11 +976,11 @@ class _RehearsePodcastPlayerScreenState
                   padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
                   child: _buildProgressRow(episode),
                 ),
-                Expanded(
-                  child: _stageOpen
-                      ? _buildStudio(episode, turn, activeTranslation)
-                      : _buildTranscript(episode),
-                ),
+                _stageOpen
+                    ? Expanded(
+                        child: _buildStudio(episode, turn, activeTranslation),
+                      )
+                    : _buildTranscript(episode),
                 _buildTransport(episode, titleParts.title),
               ],
             ),

@@ -328,4 +328,88 @@ void main() {
       expect(minimumSpeechMs('Hello', 2), closeTo(65, 0.01));
     });
   });
+
+  group('upcomingPodcastPrefetchTexts', () {
+    RehearsePodcastEpisode ep(String id, List<String> lines) =>
+        RehearsePodcastEpisode(
+          id: id,
+          title: id,
+          lessonTitle: id,
+          lessonNumber: 1,
+          deck: '第一册',
+          track: 't',
+          coachName: 'Coach',
+          turns: [for (final line in lines) RehearsePodcastTurn(role: 'coach', content: line)],
+        );
+
+    test('takes the next lines in the current episode first', () {
+      final episodes = [ep('e1', ['a', 'b', 'c', 'd'])];
+      expect(
+        upcomingPodcastPrefetchTexts(
+          episodes,
+          episodeIndex: 0,
+          turnIndex: 1,
+          window: 2,
+        ),
+        ['b', 'c'],
+      );
+    });
+
+    test('rolls over into following episodes while autoplay is on', () {
+      final episodes = [
+        ep('e1', ['a', 'b']),
+        ep('e2', ['c', 'd']),
+      ];
+      expect(
+        upcomingPodcastPrefetchTexts(
+          episodes,
+          episodeIndex: 0,
+          turnIndex: 1,
+          window: 4,
+        ),
+        ['b', 'c', 'd'],
+      );
+      expect(
+        upcomingPodcastPrefetchTexts(
+          episodes,
+          episodeIndex: 0,
+          turnIndex: 1,
+          window: 4,
+          autoplay: false,
+        ),
+        ['b'],
+      );
+    });
+
+    test('trims blank text and returns empty for out-of-range input', () {
+      final episodes = [ep('e1', ['a', '  ', 'b'])];
+      expect(
+        upcomingPodcastPrefetchTexts(
+          episodes,
+          episodeIndex: 0,
+          turnIndex: 0,
+          window: 5,
+        ),
+        ['a', 'b'],
+      );
+      expect(
+        upcomingPodcastPrefetchTexts(
+          episodes,
+          episodeIndex: 3,
+          turnIndex: 0,
+          window: 5,
+        ),
+        isEmpty,
+      );
+      expect(
+        upcomingPodcastPrefetchTexts(
+          episodes,
+          episodeIndex: 0,
+          turnIndex: 0,
+          window: 0,
+        ),
+        isEmpty,
+      );
+    });
+  });
 }

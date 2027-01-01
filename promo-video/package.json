@@ -1,0 +1,24 @@
+{
+  "name": "promo-video",
+  "version": "0.1.0",
+  "private": true,
+  "description": "竖版演示视频模板：模拟器录屏 + Remotion 合成（手机模型 / 字幕 / 触控涟漪）",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render PortraitPromo out/PortraitPromo.mp4",
+    "still": "remotion still PortraitPromo out/still.png",
+    "typecheck": "tsc --noEmit",
+    "record": "bash scripts/record-simulator.sh"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.553",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.553"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.6.0"
+  }
+}

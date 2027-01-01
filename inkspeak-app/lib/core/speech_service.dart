@@ -32,7 +32,10 @@ class SpeechService {
   InkApi? _serverApiInstance;
   final Map<String, Uint8List> _prefetchCache = {};
   final Map<String, Future<Uint8List?>> _prefetchInFlight = {};
-  static const int _prefetchCacheLimit = 12;
+  static const int _prefetchCacheLimit = 64;
+  static const int _prefetchConcurrency = 2;
+  final List<_PrefetchTask> _prefetchQueue = [];
+  int _prefetchActive = 0;
 
   InkApi _serverApi() {
     final base = AppConfig.apiBase;
@@ -66,56 +69,201 @@ class SpeechService {
   }
 
   void _rememberPrefetch(String key, Uint8List bytes) {
+    if (_prefetchCache.containsKey(key)) return;
     if (_prefetchCache.length >= _prefetchCacheLimit) {
       _prefetchCache.remove(_prefetchCache.keys.first);
     }
     _prefetchCache[key] = bytes;
   }
 
-  /// 预热下一句语音（Aliyun / Edge）。播客在上一句播放期间调用，下一句播放时
-  /// 直接命中内存/磁盘缓存，避免句间等待合成的空档。
+  /// 预热一句话的语音（Aliyun / Edge），等价于只含一句的批量预取。
   Future<void> prefetchSpeech(
     String text, {
     String? language,
     String? voice,
+  }) =>
+      prefetchSpeechBatch(
+        [text],
+        language: language,
+        voice: voice,
+      );
+
+  /// 预热一组语音（Aliyun / Edge）。播客打开时/播放当前句时一次把后续若干句
+  /// （以及下一集首句）排进预取队列，播放时命中内存/磁盘缓存，避免句间等待。
+  /// [replace] 为 true 时先丢弃尚未开始的旧预取任务（例如跳转/切换集数后）。
+  Future<void> prefetchSpeechBatch(
+    Iterable<String> texts, {
+    String? language,
+    String? voice,
+    bool replace = false,
   }) async {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
+    if (replace) _clearPendingPrefetch();
     final settings = await SpeechSettingsStore.load();
     if (!VoiceCatalog.supportsPrefetch(settings.provider)) return;
     final lang = language ?? 'en-US';
     final isEdge = settings.provider == 'edge';
-    for (final segment in _splitByLanguage(trimmed)) {
-      final languageCode = segment.lang == 'zh' ? 'zh-CN' : lang;
-      final voiceName = VoiceCatalog.synthVoice(
-        settings,
-        segment.lang == 'zh',
-        override: voice,
-      );
-      final key = isEdge
-          ? _edgeKey(voiceName, segment.text)
-          : _aliyunKey(voiceName, segment.text);
-      if (_prefetchCache.containsKey(key) ||
-          _prefetchInFlight.containsKey(key)) {
+    for (final text in texts) {
+      final trimmed = text.trim();
+      if (trimmed.isEmpty) continue;
+      for (final segment in _splitByLanguage(trimmed)) {
+        final languageCode = segment.lang == 'zh' ? 'zh-CN' : lang;
+        final voiceName = VoiceCatalog.synthVoice(
+          settings,
+          segment.lang == 'zh',
+          override: voice,
+        );
+        final key = isEdge
+            ? _edgeKey(voiceName, segment.text)
+            : _aliyunKey(voiceName, segment.text);
+        if (_prefetchCache.containsKey(key) ||
+            _prefetchInFlight.containsKey(key) ||
+            _prefetchQueue.any((task) => task.key == key)) {
+          continue;
+        }
+        _prefetchQueue.add(
+          _PrefetchTask(
+            key: key,
+            text: segment.text,
+            languageCode: languageCode,
+            voice: voiceName,
+            settings: settings,
+            isEdge: isEdge,
+          ),
+        );
+      }
+    }
+    _pumpPrefetchQueue();
+  }
+
+  void _clearPendingPrefetch() {
+    _prefetchQueue.clear();
+  }
+
+  void _pumpPrefetchQueue() {
+    while (_prefetchActive < _prefetchConcurrency &&
+        _prefetchQueue.isNotEmpty) {
+      final task = _prefetchQueue.removeAt(0);
+      if (_prefetchCache.containsKey(task.key) ||
+          _prefetchInFlight.containsKey(task.key)) {
         continue;
       }
-      final future = isEdge
-          ? _fetchEdgeAudio(segment.text, languageCode, voiceName, settings)
-          : _fetchAliyunAudio(segment.text, languageCode, voiceName, settings);
-      _prefetchInFlight[key] = future;
+      _prefetchActive += 1;
+      final future = task.isEdge
+          ? _fetchEdgeAudio(
+              task.text,
+              task.languageCode,
+              task.voice,
+              task.settings,
+            )
+          : _fetchAliyunAudio(
+              task.text,
+              task.languageCode,
+              task.voice,
+              task.settings,
+            );
+      _prefetchInFlight[task.key] = future;
       unawaited(() async {
         try {
           final bytes = await future;
           if (bytes != null && bytes.isNotEmpty) {
-            _rememberPrefetch(key, bytes);
+            _rememberPrefetch(task.key, bytes);
+            await _persistPrefetch(
+              task.key,
+              bytes,
+              task.isEdge ? 'mp3' : 'wav',
+              task.settings.cacheEnabled,
+            );
           }
         } catch (_) {
           // 预取失败不影响正常播放路径。
         } finally {
-          _prefetchInFlight.remove(key);
+          _prefetchInFlight.remove(task.key);
+          _prefetchActive -= 1;
+          _pumpPrefetchQueue();
         }
       }());
     }
+  }
+
+  Future<void> _persistPrefetch(
+    String cacheKey,
+    Uint8List bytes,
+    String extension,
+    bool cacheEnabled,
+  ) async {
+    if (!cacheEnabled) return;
+    try {
+      final file = await _ttsCacheFile(cacheKey, extension);
+      if (await file.exists()) return;
+      await file.writeAsBytes(bytes, flush: true);
+    } catch (_) {
+      // 磁盘缓存失败不影响内存预取。
+    }
+  }
+
+  /// 取出预取结果：优先内存缓存，其次进行中的请求，最后把还在队列里的同一句
+  /// 提升为立即执行，避免重复合成。
+  Future<Uint8List?> _takePrefetch(String cacheKey) async {
+    final cached = _prefetchCache.remove(cacheKey);
+    if (cached != null) return cached;
+    var inFlight = _prefetchInFlight[cacheKey];
+    inFlight ??= _promoteQueuedPrefetch(cacheKey);
+    if (inFlight != null) {
+      Uint8List? bytes;
+      try {
+        bytes = await inFlight;
+      } catch (_) {}
+      _prefetchCache.remove(cacheKey);
+      return bytes;
+    }
+    return null;
+  }
+
+  /// 如果 [cacheKey] 还在预取队列中，立即提升为进行中并返回它的 future，
+  /// 这样用户点播到尚未预取到的句子时可以直接等待同一个请求。
+  Future<Uint8List?>? _promoteQueuedPrefetch(String cacheKey) {
+    final index = _prefetchQueue.indexWhere((task) => task.key == cacheKey);
+    if (index < 0) return null;
+    final task = _prefetchQueue.removeAt(index);
+    if (_prefetchInFlight.containsKey(cacheKey)) {
+      return _prefetchInFlight[cacheKey];
+    }
+    _prefetchActive += 1;
+    final future = task.isEdge
+        ? _fetchEdgeAudio(
+            task.text,
+            task.languageCode,
+            task.voice,
+            task.settings,
+          )
+        : _fetchAliyunAudio(
+            task.text,
+            task.languageCode,
+            task.voice,
+            task.settings,
+          );
+    _prefetchInFlight[cacheKey] = future;
+    unawaited(() async {
+      try {
+        final bytes = await future;
+        if (bytes != null && bytes.isNotEmpty) {
+          _rememberPrefetch(cacheKey, bytes);
+          await _persistPrefetch(
+            cacheKey,
+            bytes,
+            task.isEdge ? 'mp3' : 'wav',
+            task.settings.cacheEnabled,
+          );
+        }
+      } catch (_) {
+        // 预取失败不影响正常播放路径。
+      } finally {
+        _prefetchInFlight.remove(cacheKey);
+        _prefetchActive -= 1;
+        _pumpPrefetchQueue();
+      }
+    }());
+    return future;
   }
 
   Future<Uint8List?> _fetchAliyunAudio(
@@ -545,16 +693,7 @@ class SpeechService {
         );
         final languageCode = lang == 'zh' ? 'zh-CN' : 'en-US';
         final cacheKey = _aliyunKey(voice, text);
-        Uint8List? bytes = _prefetchCache.remove(cacheKey);
-        if (bytes == null) {
-          final inFlight = _prefetchInFlight[cacheKey];
-          if (inFlight != null) {
-            try {
-              bytes = await inFlight;
-            } catch (_) {}
-            _prefetchCache.remove(cacheKey);
-          }
-        }
+        Uint8List? bytes = await _takePrefetch(cacheKey);
         bytes ??= await _fetchAliyunAudio(text, languageCode, voice, settings);
         if (bytes == null || bytes.isEmpty) return false;
         return _playBytes(
@@ -574,16 +713,7 @@ class SpeechService {
         );
         final languageCode = lang == 'zh' ? 'zh-CN' : 'en-US';
         final cacheKey = _edgeKey(voice, text);
-        Uint8List? bytes = _prefetchCache.remove(cacheKey);
-        if (bytes == null) {
-          final inFlight = _prefetchInFlight[cacheKey];
-          if (inFlight != null) {
-            try {
-              bytes = await inFlight;
-            } catch (_) {}
-            _prefetchCache.remove(cacheKey);
-          }
-        }
+        Uint8List? bytes = await _takePrefetch(cacheKey);
         bytes ??= await _fetchEdgeAudio(text, languageCode, voice, settings);
         if (bytes == null || bytes.isEmpty) return false;
         return _playBytes(
@@ -639,6 +769,7 @@ class SpeechService {
 
   Future<int> clearAudioCache() async {
     _prefetchCache.clear();
+    _clearPendingPrefetch();
     try {
       final dir = await getTemporaryDirectory();
       var cleared = 0;
@@ -666,6 +797,24 @@ class _LangSegment {
   const _LangSegment(this.text, this.lang);
   final String text;
   final String lang;
+}
+
+class _PrefetchTask {
+  const _PrefetchTask({
+    required this.key,
+    required this.text,
+    required this.languageCode,
+    required this.voice,
+    required this.settings,
+    required this.isEdge,
+  });
+
+  final String key;
+  final String text;
+  final String languageCode;
+  final String voice;
+  final SpeechSettings settings;
+  final bool isEdge;
 }
 
 bool _isCjk(String char) {

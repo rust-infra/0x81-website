@@ -34,11 +34,27 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       bundle: nil
     )
     TtsBridge.register(messenger: controller.binaryMessenger)
+    PromoBridge.register(messenger: controller.binaryMessenger)
     let window = UIWindow(windowScene: windowScene)
     self.window = window
     window.rootViewController = controller
     (UIApplication.shared.delegate as? AppDelegate)?.window = window
     window.makeKeyAndVisible()
+  }
+}
+
+/// 把进程启动参数（如 `-promo study`）暴露给 Dart，用于演示录屏。
+final class PromoBridge {
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "inkspeak/promo", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "arguments":
+        result(ProcessInfo.processInfo.arguments)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }
 

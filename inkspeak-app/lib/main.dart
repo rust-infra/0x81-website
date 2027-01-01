@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +11,7 @@ import 'core/controllers.dart';
 import 'core/i18n.dart';
 import 'core/page_transitions.dart';
 import 'core/podcast_service.dart';
+import 'core/promo.dart';
 import 'core/theme.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_shell.dart';
@@ -22,6 +25,9 @@ Future<void> main() async {
     // Audio session configuration is best-effort.
   }
 
+  // 演示模式（-promo <scene>）：先装种子，再读控制器，保证登录态就绪。
+  await PromoSession.instance.boot();
+
   final themeController = ThemeController();
   final localeController = LocaleController();
   final authController = AuthController();
@@ -34,13 +40,15 @@ Future<void> main() async {
     AppConfig.loadEnvironment(),
   ]);
 
-  final api = InkApi(
-    InkApiClient(
-      baseUrl: AppConfig.apiBase,
-      authBase: AppConfig.authBase,
-      getToken: () async => authController.token,
-    ),
-  );
+  final api = PromoSession.instance.active
+      ? PromoApi()
+      : InkApi(
+          InkApiClient(
+            baseUrl: AppConfig.apiBase,
+            authBase: AppConfig.authBase,
+            getToken: () async => authController.token,
+          ),
+        );
 
   runApp(
     MultiProvider(
@@ -57,9 +65,16 @@ Future<void> main() async {
       child: const InkSpeakApp(),
     ),
   );
+
+  if (PromoSession.instance.active) {
+    unawaited(PromoDirector.instance.run());
+  }
 }
 
 Future<void> restartInkSpeakApp() async {
+  // 演示模式（-promo <scene>）：先装种子，再读控制器，保证登录态就绪。
+  await PromoSession.instance.boot();
+
   final themeController = ThemeController();
   final localeController = LocaleController();
   final authController = AuthController();
@@ -72,13 +87,15 @@ Future<void> restartInkSpeakApp() async {
     AppConfig.loadEnvironment(),
   ]);
 
-  final api = InkApi(
-    InkApiClient(
-      baseUrl: AppConfig.apiBase,
-      authBase: AppConfig.authBase,
-      getToken: () async => authController.token,
-    ),
-  );
+  final api = PromoSession.instance.active
+      ? PromoApi()
+      : InkApi(
+          InkApiClient(
+            baseUrl: AppConfig.apiBase,
+            authBase: AppConfig.authBase,
+            getToken: () async => authController.token,
+          ),
+        );
 
   runApp(
     MultiProvider(
@@ -95,6 +112,10 @@ Future<void> restartInkSpeakApp() async {
       child: const InkSpeakApp(),
     ),
   );
+
+  if (PromoSession.instance.active) {
+    unawaited(PromoDirector.instance.run());
+  }
 }
 
 class InkSpeakApp extends StatelessWidget {
@@ -107,6 +128,7 @@ class InkSpeakApp extends StatelessWidget {
       title: 'InkSpeak',
       debugShowCheckedModeBanner: false,
       theme: buildInkTheme(themeController.colors),
+      builder: (context, child) => PromoFlash.wrap(child ?? const SizedBox.shrink()),
       home: const _RootGate(),
     );
   }

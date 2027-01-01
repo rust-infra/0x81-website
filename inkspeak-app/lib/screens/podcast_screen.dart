@@ -98,13 +98,23 @@ class _PodcastScreenState extends State<PodcastScreen> {
   }
 
   Future<void> _open(RehearsePodcastEpisode episode, {int turn = 0}) async {
-    if (turn >= 0 && turn < episode.turns.length) {
-      unawaited(
-        SpeechService.instance.prefetchSpeech(
-          episode.turns[turn].content,
-          language: 'en-US',
-        ),
+    final episodeIndex = _episodes.indexWhere((e) => e.id == episode.id);
+    if (episodeIndex >= 0) {
+      final texts = upcomingPodcastPrefetchTexts(
+        _episodes,
+        episodeIndex: episodeIndex,
+        turnIndex: turn,
+        window: 6,
       );
+      if (texts.isNotEmpty) {
+        unawaited(
+          SpeechService.instance.prefetchSpeechBatch(
+            texts,
+            language: 'en-US',
+            replace: true,
+          ),
+        );
+      }
     }
     await Navigator.of(context).push(
       CozyPageRoute(
@@ -574,6 +584,7 @@ class _LessonGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ink;
+    final isZh = context.watch<LocaleController>().code == 'zh-CN';
     final trackPrefix = group.track == 'tech' ? '${tr('englishTech')} · ' : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -613,7 +624,7 @@ class _LessonGroupCard extends StatelessWidget {
                         color: c.ink,
                       ),
                     ),
-                    if (group.chinese.isNotEmpty)
+                    if (isZh && group.chinese.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 1),
                         child: Text(
@@ -686,13 +697,15 @@ class _EpisodeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ink;
+    final isZh = context.watch<LocaleController>().code == 'zh-CN';
     final parts = splitPodcastEpisodeTitle(episode.title);
+    final subtitle = isZh ? parts.subtitle : null;
     return CozyPressable(
       onTap: onTap,
       scaleTo: 0.995,
-      semanticLabel: parts.subtitle == null
+      semanticLabel: subtitle == null
           ? parts.title
-          : '${parts.title}, ${parts.subtitle}',
+          : '${parts.title}, $subtitle',
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 11),
         child: Row(
@@ -736,11 +749,11 @@ class _EpisodeRow extends StatelessWidget {
                       color: c.ink,
                     ),
                   ),
-                  if (parts.subtitle != null)
+                  if (subtitle != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        parts.subtitle!,
+                        subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/coach_cache.dart';
 import '../core/coach_logic.dart';
 import '../core/coach_storage.dart';
+import '../core/config.dart';
 import '../core/context_ext.dart';
+import '../core/controllers.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/page_transitions.dart';
@@ -87,27 +90,75 @@ class _CoachScreenState extends State<CoachScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadWithCache();
+  }
+
+  Future<void> _loadWithCache() async {
+    final userId = context.read<AuthController>().user?.id;
+    final locale = context.localeController.code;
+    if (userId != null && userId.isNotEmpty) {
+      final cached = await CoachCache.load(
+        environment: AppConfig.environment.name,
+        userId: userId,
+        locale: locale,
+      );
+      if (cached != null && mounted) {
+        setState(() {
+          _quota = cached.quota;
+          _presets = cached.scenarios;
+          _loadError = false;
+          _loading = false;
+        });
+      }
+    }
+    await _load();
   }
 
   Future<void> _load() async {
     final api = context.read<InkApi>();
     final lang = context.localeController.code;
-    final results = await Future.wait<Object?>([
-      _quiet(api.getCoachQuota()),
-      _quiet(api.listCoachScenarios(lang)),
+    final userId = context.read<AuthController>().user?.id;
+    final environment = AppConfig.environment.name;
+
+    // Local scenarios/history come from SharedPreferences and should not wait
+    // on the network round-trips.
+    final localResults = await Future.wait<Object?>([
       _quiet(CoachStorage.loadCustomScenarios()),
       _quiet(CoachStorage.loadHistory()),
     ]);
     if (!mounted) return;
     setState(() {
-      _quota = results[0] as CoachQuotaStatus?;
-      _presets = results[1] as List<CoachScenario>? ?? const [];
-      _custom = results[2] as List<CoachScenario>? ?? const [];
-      _history = results[3] as List<CoachHistoryRecord>? ?? const [];
-      _loadError = results[0] == null && results[1] == null;
+      _custom = localResults[0] as List<CoachScenario>? ?? _custom;
+      _history = localResults[1] as List<CoachHistoryRecord>? ?? _history;
+    });
+
+    final results = await Future.wait<Object?>([
+      _quiet(api.getCoachQuota()),
+      _quiet(api.listCoachScenarios(lang)),
+    ]);
+    if (!mounted) return;
+    final quota = results[0] as CoachQuotaStatus?;
+    final presets = results[1] as List<CoachScenario>?;
+    setState(() {
+      if (quota != null) _quota = quota;
+      if (presets != null) _presets = presets;
+      _loadError = quota == null && presets == null && _quota == null;
       _loading = false;
     });
+    final mergedQuota = quota ?? _quota;
+    final mergedPresets = presets ?? _presets;
+    if (userId != null &&
+        userId.isNotEmpty &&
+        mergedQuota != null &&
+        mergedPresets.isNotEmpty) {
+      await CoachCache.save(
+        environment: environment,
+        userId: userId,
+        locale: lang,
+        quota: mergedQuota,
+        scenarios: mergedPresets,
+      );
+    }
   }
 
   Future<void> _open(Widget screen) async {

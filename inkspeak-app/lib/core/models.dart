@@ -376,6 +376,12 @@ class DailyTrendPoint {
         reviews: _int(json['reviews']),
         accuracy: _double(json['accuracy']),
       );
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'reviews': reviews,
+        'accuracy': accuracy,
+      };
 }
 
 class TimedCaption {
@@ -818,6 +824,17 @@ class CoachQuotaStatus {
         sttConfigured: _bool(json['stt_configured'], false),
         ttsConfigured: _bool(json['tts_configured'], false),
       );
+
+  Map<String, dynamic> toJson() => {
+        'limit': limit,
+        'used': used,
+        'remaining': remaining,
+        'resets_at': resetsAt,
+        'enabled': enabled,
+        'llm_configured': llmConfigured,
+        'stt_configured': sttConfigured,
+        'tts_configured': ttsConfigured,
+      };
 }
 
 class CoachTurnResponse {

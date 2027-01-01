@@ -104,6 +104,44 @@ List<String> episodeSourceLines(RehearsePodcastEpisode episode) =>
 List<String> episodeSpeakers(RehearsePodcastEpisode episode) =>
     episode.turns.map((turn) => turn.role).toList();
 
+/// Picks the text of lines to prefetch ahead of the current playback position:
+/// the next [window] turns in the current episode, then (when autoplay is on)
+/// the first turns of the following episodes until [window] entries are
+/// collected. Starting from [turnIndex] means the current line is only
+/// included when the player has not started speaking it yet (turn 0 with an
+/// initial prefetch window).
+List<String> upcomingPodcastPrefetchTexts(
+  List<RehearsePodcastEpisode> episodes, {
+  required int episodeIndex,
+  required int turnIndex,
+  int window = 6,
+  bool autoplay = true,
+}) {
+  if (window <= 0 ||
+      episodeIndex < 0 ||
+      episodeIndex >= episodes.length) {
+    return const [];
+  }
+  final out = <String>[];
+  final current = episodes[episodeIndex];
+  final start = turnIndex < 0 ? 0 : turnIndex;
+  for (var i = start; i < current.turns.length && out.length < window; i++) {
+    final text = current.turns[i].content.trim();
+    if (text.isNotEmpty) out.add(text);
+  }
+  if (!autoplay) return out;
+  for (var e = episodeIndex + 1;
+      e < episodes.length && out.length < window;
+      e++) {
+    for (final turn in episodes[e].turns) {
+      if (out.length >= window) break;
+      final text = turn.content.trim();
+      if (text.isNotEmpty) out.add(text);
+    }
+  }
+  return out;
+}
+
 /// Must stay byte-identical to the backend `coach.SourceHash`:
 /// trimmed lines each followed by a NUL byte, SHA-256 lowercase hex.
 String podcastSourceHash(List<String> lines) {
