@@ -21,32 +21,53 @@ Host 分流网关 + 多个产品站点与服务：
 
 ## 架构
 
+```text
+Internet / 浏览器 / App / Telegram Mini App
+        │ HTTPS
+        ▼
+Cloudflare（Proxied / Full (strict) / Always Use HTTPS）
+        │
+        ▼
+website-rs :80/:443（Axum：Host 路由 / TLS / CORS / 压缩）
+  ├─ 0x81.uk / www.0x81.uk        → 0xindex :4320（Astro/Bun）
+  ├─ tact.0x81.uk                 → website :4321（Astro/Bun）
+  ├─ crab.0x81.uk                 → crab-web :4322（Astro/Bun）
+  ├─ rust-micro.0x81.uk           → micro-web :4326（Caddy）
+  ├─ memory.0x81.uk               → memory-web :4327（Caddy）
+  ├─ inkspeak.0x81.uk             → inkspeak-web :4328（Caddy）
+  ├─ moyan.0x81.uk                → moyan-web :5000（Caddy）
+  ├─ auth.0x81.uk                 → micro-auth-backend :4326（统一登录 / JWT）
+  ├─ api.0x81.uk                  → micro-gateway :8080（通用 /api/v1）
+  ├─ agent.0x81.uk                → micro-gateway :8080（Agent 专用别名）
+  ├─ admin-moyan.0x81.uk          → moyan-admin :5001（Caddy）
+  ├─ rehearse.0x81.uk             → rehearse-web :4324（Caddy）
+  ├─ docker.0x81.uk               → portainer :9000（必须 Cloudflare Access）
+  └─ prometheus.0x81.uk           → prometheus :9090（必须 Cloudflare Access）
+
+API 请求路径：
+  api.0x81.uk / agent.0x81.uk
+  admin-moyan Caddy /api/*
+  rehearse-web Caddy /api/v1
+        └──► micro-gateway :8080（按 Micro-Service / Micro-Method 路由）
+               ├─ 管理端 X-Admin-Token 校验 → micro-admin-backend（RPC + :4325 音频下载）
+               ├─ 用户 JWT：调 micro-auth-backend VerifyToken → 注入 X-User-* → micro-rehearse-backend（RPC + :4324 兼容 HTTP）
+               └─ Agent → agent-api :4325（Tact agent，gRPC transport）
+
+持久层
+  ├─ Postgres moyan-postgres
+  │    ├─ database `moyan`    ← moyan-backend / micro-auth-backend / micro-admin-backend
+  │    └─ database `rehearse` ← micro-rehearse-backend / micro-admin-backend（rehearse_settings）
+  └─ 共享缓存卷 `/data/podcast` ← moyan-backend / micro-admin-backend
 ```
-Browser / CDN
-      │
-      ▼
-website-rs :80/:443     Axum 网关
-      ├─ Host: 0x81.uk / www.0x81.uk  →  0xindex :4320
-      ├─ Host: tact.0x81.uk           →  website :4321
-      ├─ Host: crab.0x81.uk           →  crab-web :4322
-      ├─ Host: rust-micro.0x81.uk     →  micro-web :4326
-      ├─ Host: memory.0x81.uk         →  memory-web :4327
-      ├─ Host: inkspeak.0x81.uk       →  inkspeak-web :4328
-      ├─ Host: moyan.0x81.uk          →  moyan-web :5000（/api → moyan-backend :4323）
-      ├─ Host: admin-moyan.0x81.uk    →  moyan-admin :5001（/api → micro-gateway :8080；/api/admin/files/* → micro-admin-backend :4325）
-      │  （旧名 admin.moyan.0x81.uk 网关也收、同样路由到 5001，但它已无 DNS 记录，
-      │    现状见「管理后台的域名与 TLS」）
-      ├─ Host: auth.0x81.uk           →  micro-auth-backend :4326（统一登录入口，不经前端）
-      ├─ Host: rehearse.0x81.uk       →  rehearse-web :4324（/api/v1 → micro-gateway :8080；/api/rehearse/* → micro-rehearse-backend :4324；/api/auth/* → micro-auth-backend :4326）
-      ├─ Host: docker.0x81.uk         →  portainer :9000（Docker 管理面板；必须 Cloudflare Access）
-      ├─ Host: prometheus.0x81.uk     →  prometheus :9090（监控查询 UI；必须 Cloudflare Access）
-      ├─ Host: api.0x81.uk            →  micro-gateway :8080（通用 /api/v1，按 Micro-Service 路由）
-      ├─ Host: agent.0x81.uk          →  micro-gateway :8080（Agent 专用别名，/api/v1 → gRPC → agent-api :4325）
-      └─ 其它 Host                      →  本地路由（/health 等）
-              │
-              ▼
-         Caddy 静态服务（各站 dist/）
-```
+
+Caddy 内部分流：
+
+- `moyan-admin`：`/api/admin/files/*` → `micro-admin-backend:4325`；其余 `/api/*` → `micro-gateway:8080`。
+- `rehearse-web`：`/api/v1` → `micro-gateway:8080`；`/api/rehearse/*` → `micro-rehearse-backend:4324`；`/api/auth/*` → `micro-auth-backend:4326`。
+- `moyan-web`：`/api/auth/*` → `micro-auth-backend:4326`；其余 `/api/*` → `moyan-backend:4323`。
+
+旧名 `admin.moyan.0x81.uk` 网关仍收、同样路由到 `moyan-admin:5001`，但它已无 DNS 记录
+（现状见「管理后台的域名与 TLS」）。
 
 基础镜像默认走华为云 SWR 转发的 Docker Hub（`swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/...`），避免直连 docker.io / DaoCloud 超时或 401。
 
