@@ -19,8 +19,10 @@
 }
 
 (public_cache) {
-	# 默认 no-store；非 2xx 保持 no-store（上游 Cache-Control 会被覆盖）。
-	header >Cache-Control "no-store"
+	# 非 2xx 固定 no-store（上游 Cache-Control 会被覆盖）；与下面的 2xx 规则互斥。
+	header >Cache-Control "no-store" {
+		match status 1xx 3xx 4xx 5xx
+	}
 	# 2xx 默认短缓存 60 秒。
 	header >Cache-Control "public, max-age=60" {
 		match status 2xx
