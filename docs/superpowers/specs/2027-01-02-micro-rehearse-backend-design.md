@@ -57,6 +57,8 @@ micro-rehearse-backend（生产内部无宿主端口；dev compose 映射 4324�
 
 直连 HTTP 层（旧 REST 兼容、`material/text` multipart、片段视频/海报）不经网关，改由 `AUTH_SERVICE_URL` 调 `micro-auth-backend` 的 `POST /internal/auth/verify` 校验 JWT；`Authorization` 不信任、不解析外部 `X-User-*`。
 
+公网统一 API 入口为 `api.0x81.uk`：Cloudflare → `website-rs` → `micro-gateway:8080`（`agent.0x81.uk` 保留为 Agent API 专用别名）；`rehearse.0x81.uk` 的 Web/Mini App 同源 `/api/v1` 继续经 `rehearse-web` Caddy 转发到同一网关。
+
 ## 3. 协议设计（proto-first）
 
 ### 3.1 目录

@@ -281,6 +281,11 @@ fn resolve_upstream(host: &str) -> Option<(&'static str, u16)> {
         // rust-micro 的 gRPC transport 服务，不能被 website-rs 的普通 HTTP 反代直连；
         // 由 micro-gateway 把 HTTP `/api/v1` 转成 gRPC 后再转发给 agent-api。
         "agent.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_AGENT", 8080)),
+        // 通用 micro-gateway 公网入口：按 `Micro-Service` / `Micro-Method` 把
+        // ANY `/api/v1` 转发给 compose 内的 rust-micro 服务（agent-api、
+        // micro-admin-backend、micro-rehearse-backend 等；鉴权由 micro-gateway
+        // 按服务列表完成）。`agent.0x81.uk` 保留为 Agent API 的专用别名。
+        "api.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_API", 8080)),
         // rust-micro 产品站（`micro-web`，Astro 静态站，监听 4326）。
         // 一层子域，被 Universal SSL 的 *.0x81.uk 覆盖。
         "rust-micro.0x81.uk" => Some(("PROXY_UPSTREAM_HOST_MICRO", 4326)),
@@ -432,7 +437,7 @@ fn cache_control_for(path: &str, status: StatusCode, no_store: bool) -> &'static
 fn is_no_store_host(host: &str) -> bool {
     matches!(
         host,
-        "docker.0x81.uk" | "prometheus.0x81.uk" | "agent.0x81.uk"
+        "docker.0x81.uk" | "prometheus.0x81.uk" | "agent.0x81.uk" | "api.0x81.uk"
     )
 }
 
@@ -617,6 +622,8 @@ mod tests {
             ("prometheus.0x81.uk", "PROXY_UPSTREAM_HOST_PROMETHEUS", 9090),
             // Agent API（micro-gateway 的 HTTP → gRPC 入口，内部监听 8080）
             ("agent.0x81.uk", "PROXY_UPSTREAM_HOST_AGENT", 8080),
+            // 通用 micro-gateway 公网入口（同样反代到网关 :8080）
+            ("api.0x81.uk", "PROXY_UPSTREAM_HOST_API", 8080),
             // rust-micro 产品站（micro-web，内部监听 4326）
             ("rust-micro.0x81.uk", "PROXY_UPSTREAM_HOST_MICRO", 4326),
             // auto-memory-rs 产品站（memory-web，内部监听 4327）
@@ -674,11 +681,15 @@ mod tests {
         );
     }
 
-    /// `agent.0x81.uk` 是 API 入口，任何响应都不能进缓存。
+    /// `agent.0x81.uk` 与 `api.0x81.uk` 都是 API 入口，任何响应都不能进缓存。
     #[test]
     fn agent_api_host_disables_cache() {
         assert_eq!(
             cache_control_for("/api/v1", StatusCode::OK, is_no_store_host("agent.0x81.uk")),
+            "no-store"
+        );
+        assert_eq!(
+            cache_control_for("/api/v1", StatusCode::OK, is_no_store_host("api.0x81.uk")),
             "no-store"
         );
         assert!(is_no_store_host("docker.0x81.uk"));

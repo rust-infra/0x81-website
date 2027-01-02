@@ -281,7 +281,8 @@ services:
   agent-api:
     # Tact agent API（rust-micro gRPC transport + tact_agent_sdk）。
     # 只在 compose 内网提供 go-micro gRPC transport，不 publish 宿主机端口；
-    # 公网经 website-rs（agent.0x81.uk）→ micro-gateway → agent-api 进入。
+    # 公网经 website-rs（api.0x81.uk 通用 / agent.0x81.uk 专用别名）
+    # → micro-gateway → agent-api 进入。
     image: ghcr.io/rust-infra/0x81-website-agent-api:${IMAGE_TAG:?IMAGE_TAG is required}
     environment:
       - AGENT_SERVICE_NAME=${AGENT_SERVICE_NAME:-agent-api}
@@ -309,7 +310,8 @@ services:
   micro-gateway:
     # HTTP → gRPC 协议网关：ANY /api/v1 按 Micro-Service / Micro-Method
     # header 把请求经 rust-micro gRPC transport 转发给注册中心里的服务。
-    # 对外由 website-rs 的 agent.0x81.uk 路由到这里（容器内 :8080）。
+    # 对外由 website-rs 的 api.0x81.uk（通用）与 agent.0x81.uk（Agent 别名）
+    # 路由到这里（容器内 :8080）。
     image: ghcr.io/rust-infra/0x81-website-micro-gateway:${IMAGE_TAG:?IMAGE_TAG is required}
     environment:
       - GATEWAY_SERVICE_NAME=${GATEWAY_SERVICE_NAME:-micro-gateway}
@@ -392,6 +394,7 @@ services:
       - PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus
       - METRICS_PORT=9100
       - PROXY_UPSTREAM_HOST_AGENT=micro-gateway
+      - PROXY_UPSTREAM_HOST_API=micro-gateway
       - PROXY_UPSTREAM_HOST_MICRO=micro-web
       - PROXY_UPSTREAM_HOST_MEMORY=memory-web
       - PROXY_UPSTREAM_HOST_INKSPEAK=inkspeak-web

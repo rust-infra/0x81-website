@@ -16,6 +16,7 @@ Host 分流网关 + 多个产品站点与服务：
 | `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/v1` → `micro-gateway:8080`，`/api/rehearse/*` → `micro-rehearse-backend:4324`，`/api/auth/*` → `micro-auth-backend:4326`，其余路径是 Expo Web 产物（Telegram Mini App）。设计见 `docs/superpowers/specs/2027-01-02-micro-rehearse-backend-design.md` |
 | `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
 | `prometheus.0x81.uk` | `prometheus` | 监控查询 UI（Prometheus 自带页面，容器内 HTTP `:9090`，不对外发布宿主机端口）。抓取 `website-rs:9100`；UI 经 `website-rs` 反代，**必须套 Cloudflare Access** |
+| `api.0x81.uk` | `micro-gateway` | **通用 API 公网入口**。`ANY /api/v1` 按 `Micro-Service` / `Micro-Method` header 路由到 compose 内的 rust-micro 服务（`micro-admin-backend`、`micro-rehearse-backend`、`agent-api` 等），按服务列表完成鉴权。不发布宿主机端口 |
 | `agent.0x81.uk` | `micro-gateway` → `agent-api` | **Agent API**。`micro-gateway` 暴露 HTTP `ANY /api/v1`（`Micro-Service` / `Micro-Method` header 路由），经 rust-micro gRPC transport 转发给 `agent-api`（Tact agent，内部 `:4325`）。两者都不发布宿主机端口 |
 
 ## 架构
@@ -39,7 +40,8 @@ website-rs :80/:443     Axum 网关
       ├─ Host: rehearse.0x81.uk       →  rehearse-web :4324（/api/v1 → micro-gateway :8080；/api/rehearse/* → micro-rehearse-backend :4324；/api/auth/* → micro-auth-backend :4326）
       ├─ Host: docker.0x81.uk         →  portainer :9000（Docker 管理面板；必须 Cloudflare Access）
       ├─ Host: prometheus.0x81.uk     →  prometheus :9090（监控查询 UI；必须 Cloudflare Access）
-      ├─ Host: agent.0x81.uk          →  micro-gateway :8080（/api/v1 → gRPC → agent-api :4325）
+      ├─ Host: api.0x81.uk            →  micro-gateway :8080（通用 /api/v1，按 Micro-Service 路由）
+      ├─ Host: agent.0x81.uk          →  micro-gateway :8080（Agent 专用别名，/api/v1 → gRPC → agent-api :4325）
       └─ 其它 Host                      →  本地路由（/health 等）
               │
               ▼
@@ -97,7 +99,8 @@ Compose 环境变量：
 - `PROXY_UPSTREAM_HOST_DOCKER=portainer`（Docker 管理面板；端口写死 9000，不发布宿主机端口）
 - `PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus`（Prometheus UI/API；端口写死 9090，不发布宿主机端口）
 - `METRICS_PORT=9100`（website-rs 的内网 `/metrics` 端口，仅供 Prometheus 抓取）
-- `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`（Agent API 入口；HTTP `/api/v1` 由 micro-gateway 转成 gRPC 再打给 agent-api）
+- `PROXY_UPSTREAM_HOST_API=micro-gateway`（通用 micro-gateway 公网入口；HTTP `/api/v1` 按服务路由，响应固定 `no-store`）
+- `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`（Agent API 专用别名；HTTP `/api/v1` 由 micro-gateway 转成 gRPC 再打给 agent-api）
 - `PROXY_UPSTREAM_HOST_MICRO=micro-web`（rust-micro 产品站；端口写死 4326）
 - `PROXY_UPSTREAM_HOST_MEMORY=memory-web`（auto-memory-rs 产品站；端口写死 4327）
 - `PROXY_UPSTREAM_HOST_INKSPEAK=inkspeak-web`（InkSpeak 产品站；端口写死 4328）
@@ -106,7 +109,7 @@ Compose 环境变量：
 
 | 能力 | 说明 |
 |------|------|
-| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`inkspeak` → 4328，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4326（micro-auth-backend）**，**`rehearse` → 4324（rehearse-web；内部再分流 gateway / rehearse / auth）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`agent` → 8080（micro-gateway → agent-api）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
+| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`inkspeak` → 4328，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4326（micro-auth-backend）**，**`rehearse` → 4324（rehearse-web；内部再分流 gateway / rehearse / auth）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`api` → 8080（micro-gateway 通用入口）**，**`agent` → 8080（micro-gateway → agent-api 专用别名）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
 | TLS | rustls 监听 443（`TLS_CERT_PATH` / `TLS_KEY_PATH`，Cloudflare Origin Certificate）；未配置则仅 HTTP |
 | 压缩 | `CompressionLayer` |
 | CORS | `CorsLayer::permissive()` |
@@ -453,12 +456,15 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   手工部署时也要把 `monitoring/` 放到部署目录。改 `prometheus.yml` 后重启 Prometheus：
   `docker compose -f docker-compose.prod.yml restart prometheus`。
 
-### Agent API（agent.0x81.uk）
+### micro-gateway / Agent API（api.0x81.uk、agent.0x81.uk）
 
 - `agent-api`（Tact agent，rust-micro gRPC transport）与 `micro-gateway`（HTTP → gRPC 协议网关）
   都在 `docker-compose.yml` / `docker-compose.prod.yml` 里，**不发布宿主机端口**；
-  `website-rs` 用 `PROXY_UPSTREAM_HOST_AGENT=micro-gateway` 反代，端口 8080 写死在
-  `website-rs/src/main.rs`，响应固定 `Cache-Control: no-store`。
+  `website-rs` 用 `PROXY_UPSTREAM_HOST_API` / `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`
+  反代，端口 8080 写死在 `website-rs/src/main.rs`，响应固定 `Cache-Control: no-store`。
+- 公网入口统一为 `api.0x81.uk`（通用：admin / rehearse / agent 等按 `Micro-Service` 路由）；
+  `agent.0x81.uk` 保留为 Agent API 的专用别名。两者都经 `website-rs` 反向代理到同一个
+  `micro-gateway:8080`。
 - 对外只有 `micro-gateway` 的 `ANY /api/v1`（加 `GET /health`）：服务名放 `Micro-Service`
   header，方法名放 `Micro-Method` header；网关只接收 `Content-Type: application/json`，
   body 与 JSON 响应原样转发。`agent-api` 的契约见 `agent-api/proto/agent/v1/agent.proto`
@@ -474,8 +480,12 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   `rust:1.99-bookworm`；`agent-api` healthcheck 检查容器内 `4325` TCP，`micro-gateway`
   healthcheck 检查 `http://localhost:8080/health`。具体 JSON/curl 调用与模型配置见
   `agent-api/README.md` 与 `micro-gateway/README.md`。
-- 上线前需要给 `agent.0x81.uk` 加 Cloudflare DNS 记录（与其它 `*.0x81.uk` 一样指向本机），
-  并在 `.env` 配好 `AGENT_PROVIDER` / `AGENT_MODEL` / `AGENT_API_KEY`（或 `AGENT_BASE_URL`）。
+- 上线前需要给 `api.0x81.uk` 与 `agent.0x81.uk` 各加一条 Cloudflare DNS 记录（与其它
+  `*.0x81.uk` 一样指向本机，**Proxied**），SSL/TLS 使用 **Full (strict)** 并开启
+  **Always Use HTTPS**。API 路径必须绕过缓存（或严格遵循源站 `Cache-Control: no-store`）；
+  不要在 Cloudflare 规则中剥离 `Micro-Service`、`Micro-Method`、`X-Admin-Token`、
+  `Authorization`、`Accept-Language`、`Content-Type`。同时在 `.env` 配好
+  `AGENT_PROVIDER` / `AGENT_MODEL` / `AGENT_API_KEY`（或 `AGENT_BASE_URL`）。
 
 ## Rust 服务的构建与部署（CI 编译，服务器只运行）
 
@@ -855,7 +865,7 @@ docker compose up -d --build
 | `micro-admin-backend` | `4325`（本地；生产仅 Caddy 反代） | 管理端 RPC + 音频下载 HTTP |
 | `prometheus` | 无（经网关） | 监控查询 UI；经 `prometheus.0x81.uk` → `website-rs` → `prometheus:9090`；抓 `website-rs:9100/metrics` |
 
-本地按 Host 访问时，需把 `0x81.uk` / `tact.0x81.uk` / `crab.0x81.uk` / `rust-micro.0x81.uk` / `memory.0x81.uk` / `inkspeak.0x81.uk` / `moyan.0x81.uk` / `admin-moyan.0x81.uk` / `auth.0x81.uk` / `rehearse.0x81.uk` / `prometheus.0x81.uk` 指到本机（`/etc/hosts` 或本地 DNS）。本地若经 HTTP 访问 Prometheus，在 `.env` 设 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
+本地按 Host 访问时，需把 `0x81.uk` / `tact.0x81.uk` / `crab.0x81.uk` / `rust-micro.0x81.uk` / `memory.0x81.uk` / `inkspeak.0x81.uk` / `moyan.0x81.uk` / `admin-moyan.0x81.uk` / `auth.0x81.uk` / `rehearse.0x81.uk` / `prometheus.0x81.uk` / `api.0x81.uk` / `agent.0x81.uk` 指到本机（`/etc/hosts` 或本地 DNS）。本地若经 HTTP 访问 Prometheus，在 `.env` 设 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
 
 单独开发前端：
 

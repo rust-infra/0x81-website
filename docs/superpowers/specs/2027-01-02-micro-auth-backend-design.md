@@ -69,6 +69,8 @@ rust-micro 业务后端（内部服务，不再校验 token，只读身份头）
 - **内部 HTTP `:4326`**：承载浏览器跳转/OAuth 回调/Device Flow 等 REST 接口，以及给非 rust-micro 调用方（`moyan-backend` 的受保护 `/api/*`、`micro-rehearse-backend` 旧 REST/multipart 兼容层）使用的 `/internal/auth/verify`。
 - **rust-micro RPC**：给 `micro-gateway` 调用 `AuthService.VerifyToken`；服务名 `micro-auth-backend`。
 
+网关公网入口为 `api.0x81.uk`（经 `website-rs` 反代到 `micro-gateway:8080`；`agent.0x81.uk` 保留为 Agent API 专用别名）。`auth.0x81.uk` 仍直连 `micro-auth-backend:4326`，不经过网关。
+
 ## 3. 职责边界
 
 ### 3.1 `micro-auth-backend`

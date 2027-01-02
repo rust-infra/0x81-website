@@ -57,6 +57,8 @@ micro-auth-backend ──► moyan-postgres / `moyan`（users；用户 JWT 签�
 
 `moyan-admin` 的 Caddy（以及本地 `vite.config.ts` 代理）把 `/api/admin/files/*` 反代到 `micro-admin-backend:4325`，其余 `/api/*` 反代到 `micro-gateway:8080`；旧 `/api/admin/settings/rehearse*` 按路径分流已删除。`moyan-backend` 已删除 `/api/admin` 路由与采集 worker 启动，仅保留业务接口与 `admin_settings`/`app_configs` 读取方。`micro-rehearse-backend` 的 `REHEARSE_DATABASE_URL` 指向同一个 Postgres 实例的 `rehearse` 库。
 
+公网统一 API 入口为 `api.0x81.uk`：Cloudflare → `website-rs` → `micro-gateway:8080`（`agent.0x81.uk` 保留为 Agent API 专用别名，二者共用同一网关）；`moyan-admin` 自身仍通过 `admin-moyan.0x81.uk` 的同源 `/api/v1` 访问网关。
+
 ## 3. 协议设计（proto-first）
 
 ### 3.1 目录与生成

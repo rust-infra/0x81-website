@@ -2,6 +2,12 @@
 
 基于 rust-micro 的 HTTP (JSON) → gRPC 协议网关：对外只提供 `Content-Type: application/json`，对内通过 rust-micro 的 gRPC transport 把 JSON 原样转发给注册中心里的服务，并把服务的 JSON 响应原样返回。JSON 的编码与解码由内部服务完成。
 
+## 公网入口
+
+- `api.0x81.uk`：通用公网入口，经 `website-rs` 反代到本容器 `:8080`，按 `Micro-Service` 路由到 `micro-admin-backend`、`micro-rehearse-backend`、`agent-api` 等服务。
+- `agent.0x81.uk`：Agent API 专用别名，同样经 `website-rs` 反代到本容器 `:8080`。
+- Cloudflare 侧使用一层子域 DNS（**Proxied**）、SSL/TLS **Full (strict)**、**Always Use HTTPS**；API 响应不能被缓存（源站已返回 `Cache-Control: no-store`，边缘仍应绕过缓存），且不要剥离 `Micro-Service`、`Micro-Method`、`X-Admin-Token`、`Authorization`、`Accept-Language`、`Content-Type` 等请求头。
+
 ## 路由契约
 
 | 方法 | 路径 | 说明 |
