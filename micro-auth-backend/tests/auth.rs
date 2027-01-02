@@ -31,6 +31,7 @@ fn test_config(base_url: &str) -> Config {
         service_name: "micro-auth-backend".to_owned(),
         service_version: "1.0.0".to_owned(),
         http_addr: "127.0.0.1:0".to_owned(),
+        internal_http_addr: "127.0.0.1:0".to_owned(),
         database_url: None,
         jwt_secret: TEST_JWT_SECRET.to_owned(),
         transport: "grpc".to_owned(),
@@ -49,10 +50,13 @@ fn test_config(base_url: &str) -> Config {
     }
 }
 
-fn router_with(config: Config) -> Router {
+fn domain_with(config: Config) -> Arc<AuthDomain> {
     let repository = MemoryAuthRepository::shared();
-    let domain = Arc::new(AuthDomain::new(config, repository));
-    http::router(domain)
+    Arc::new(AuthDomain::new(config, repository))
+}
+
+fn router_with(config: Config) -> Router {
+    http::public_router(domain_with(config))
 }
 
 async fn response_json(response: axum::response::Response) -> serde_json::Value {
@@ -75,7 +79,9 @@ fn build_init_data(bot_token: &str, user_json: &str, auth_date: i64) -> String {
 
 #[tokio::test]
 async fn telegram_login_me_stats_and_internal_verify() {
-    let app = router_with(test_config("http://127.0.0.1:9"));
+    let domain = domain_with(test_config("http://127.0.0.1:9"));
+    let app = http::public_router(Arc::clone(&domain));
+    let internal = http::internal_router(domain);
     let user = r#"{"id":123456789,"first_name":"Test","last_name":"User"}"#;
     let init_data = build_init_data("123456:TESTTOKEN", user, Utc::now().timestamp());
     let response = app
@@ -145,6 +151,21 @@ async fn telegram_login_me_stats_and_internal_verify() {
         )
         .await
         .expect("response");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    let response = internal
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/internal/auth/verify")
+                .header("Content-Type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({ "token": token }).to_string(),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("internal response");
     assert_eq!(response.status(), StatusCode::OK);
     let verified = response_json(response).await;
     assert_eq!(verified["status"], "active");

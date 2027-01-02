@@ -130,7 +130,7 @@
   <text x="895" y="393" text-anchor="middle" class="info">auth.0x81.uk</text>
   <text x="895" y="421" text-anchor="middle" class="muted">↓</text>
   <text x="895" y="445" text-anchor="middle" class="h-sm">micro-auth-backend</text>
-  <text x="895" y="464" text-anchor="middle" class="t-sm">HTTP :4326</text>
+  <text x="895" y="464" text-anchor="middle" class="t-sm">公开 :4326 · 内部 :4331</text>
   <text x="895" y="490" text-anchor="middle" class="t-sm">统一登录 / JWT</text>
   <text x="895" y="509" text-anchor="middle" class="t-sm">Google · Kimi</text>
   <text x="895" y="528" text-anchor="middle" class="t-sm">Telegram</text>
@@ -167,7 +167,7 @@
   <!-- Auth backend -->
   <rect x="790" y="665" width="185" height="110" rx="10" class="card-info"/>
   <text x="882" y="692" text-anchor="middle" class="h-sm">micro-auth-backend</text>
-  <text x="882" y="713" text-anchor="middle" class="t-sm">HTTP :4326 · RPC</text>
+  <text x="882" y="713" text-anchor="middle" class="t-sm">公开 :4326 · 内部 :4331 · RPC</text>
   <text x="882" y="732" text-anchor="middle" class="t-sm">AuthService.VerifyToken</text>
   <text x="882" y="753" text-anchor="middle" class="muted">moyan 库 · 用户身份</text>
 
@@ -243,7 +243,7 @@
   <text x="460" y="1086" class="t-sm">YouTube 音频缓存</text>
   <text x="460" y="1106" class="t-sm">micro-admin-backend</text>
   <text x="460" y="1123" class="t-sm">micro-inkspeak-backend</text>
-  <text x="570" y="1155" text-anchor="middle" class="muted">两服务共享读写</text>
+  <text x="570" y="1155" text-anchor="middle" class="muted">两服务共享读写 · 定时清理超期缓存</text>
 
   <!-- Risk box -->
   <rect x="715" y="1040" width="260" height="130" rx="11" class="card-warn"/>

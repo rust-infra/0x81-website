@@ -1,6 +1,7 @@
 # micro-auth-backend
 
-用户认证与 JWT 独立服务：proto-first `auth.v1.AuthService` RPC + 内部 HTTP `/api/auth/*`。
+用户认证与 JWT 独立服务：proto-first `auth.v1.AuthService` RPC、公开 HTTP `/api/auth/*`，
+以及独立内部 HTTP `/internal/auth/verify`。
 
 ## RPC
 
@@ -9,7 +10,7 @@
 | `AuthService.VerifyToken` | 校验 HS256 JWT，校验 `exp`、`status == "active"`；失败返回 `rust_micro::Error` 401。供 `micro-gateway` 调用。 |
 | `AuthService.Health` | 服务健康检查。 |
 
-## HTTP（`AUTH_HTTP_ADDR`，默认 `0.0.0.0:4326`）
+## 公开 HTTP（`AUTH_HTTP_ADDR`，默认 `0.0.0.0:4326`）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -20,10 +21,18 @@
 | `POST` | `/api/auth/telegram` | Telegram Mini App 登录 |
 | `GET` | `/api/auth/me` | 当前用户（Bearer JWT） |
 | `GET` | `/api/auth/stats` | 当前用户统计（Bearer JWT） |
-| `POST` | `/internal/auth/verify` | 内部 token 校验（供 micro-inkspeak-backend 与职演 HTTP 兼容层调用） |
 | `GET` | `/health` | 存活探针 |
 
 登录接口保持 `{success, data}` / `{success:false, error}` JSON 形状。
+
+## 内部 HTTP（`AUTH_INTERNAL_HTTP_ADDR`，默认 `0.0.0.0:4331`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/internal/auth/verify` | 内部 Bearer token 校验（供 micro-inkspeak-backend / micro-rehearse-backend 的 HTTP 兼容层调用） |
+| `GET` | `/health` | 存活探针 |
+
+`AUTH_INTERNAL_HTTP_ADDR` 只应在 compose 内网监听，不对 `auth.0x81.uk` 或 `website-rs` 暴露。
 
 ## 环境变量
 
@@ -32,6 +41,7 @@
 | `AUTH_DATABASE_URL` | 是 | 指向 `moyan` 库（`users` 表） |
 | `AUTH_JWT_SECRET` | 是 | 沿用现有 HS256 密钥，仅本服务持有 |
 | `AUTH_HTTP_ADDR` | 否 | 默认 `0.0.0.0:4326` |
+| `AUTH_INTERNAL_HTTP_ADDR` | 否 | 默认 `0.0.0.0:4331`；仅内部 `/internal/auth/verify` 使用 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URL` | 否 | Google OAuth |
 | `GOOGLE_MOBILE_CLIENT_ID` / `GOOGLE_MOBILE_CLIENT_SECRET` / `GOOGLE_MOBILE_REDIRECT_URL` | 否 | Google 移动端 OAuth |
 | `AUTH_GOOGLE_TOKEN_URL` / `AUTH_GOOGLE_USERINFO_URL` | 否 | 测试覆盖用；默认 Google 官方地址 |

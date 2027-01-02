@@ -114,14 +114,17 @@ jobs:
           )
 
           # 只同步生产 compose、监控配置与部署脚本；.env / certs/ 始终留在服务器上手工维护。
-          ssh -p "$port" "${ssh_opts[@]}" "$target" "mkdir -p '$PROD_DIR/scripts' '$PROD_DIR/monitoring'"
+          ssh -p "$port" "${ssh_opts[@]}" "$target" "mkdir -p '$PROD_DIR/scripts' '$PROD_DIR/scripts/systemd' '$PROD_DIR/monitoring'"
           scp -P "$port" "${ssh_opts[@]}" \
             docker-compose.prod.yml "$target:$PROD_DIR/docker-compose.prod.yml"
           scp -P "$port" -r "${ssh_opts[@]}" \
             monitoring/. "$target:$PROD_DIR/monitoring/"
+          scp -P "$port" -r "${ssh_opts[@]}" \
+            scripts/systemd/. "$target:$PROD_DIR/scripts/systemd/"
           scp -P "$port" "${ssh_opts[@]}" \
             scripts/deploy-images.sh scripts/rollback-images.sh scripts/prune-images.sh scripts/check-tls.sh \
+            scripts/backup-moyan-db.py \
             "$target:$PROD_DIR/scripts/"
 
           ssh -p "$port" "${ssh_opts[@]}" "$target" \
-            "chmod +x '$PROD_DIR/scripts/deploy-images.sh' '$PROD_DIR/scripts/rollback-images.sh' '$PROD_DIR/scripts/prune-images.sh' '$PROD_DIR/scripts/check-tls.sh' && cd '$PROD_DIR' && ./scripts/deploy-images.sh '$IMAGE_TAG'"
+            "chmod +x '$PROD_DIR/scripts/deploy-images.sh' '$PROD_DIR/scripts/rollback-images.sh' '$PROD_DIR/scripts/prune-images.sh' '$PROD_DIR/scripts/check-tls.sh' '$PROD_DIR/scripts/backup-moyan-db.py' && cd '$PROD_DIR' && ./scripts/deploy-images.sh '$IMAGE_TAG'"

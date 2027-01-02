@@ -24,7 +24,7 @@ RPC authentication (`X-Admin-Token`) is enforced by `micro-gateway`.
 | `ADMIN_MOYAN_DATABASE_URL` | required | Postgres connection to the `moyan` database |
 | `ADMIN_REHEARSE_DATABASE_URL` | required | Postgres connection to the `rehearse` database |
 | `ADMIN_TOKEN` | required | Verifies `X-Admin-Token` on the audio download endpoint |
-| `ADMIN_CACHE_DIR` | `/data/podcast` | Shared audio cache directory |
+| `ADMIN_CACHE_DIR` | `/data/podcast` | Shared audio cache directory (pruned by `micro-inkspeak-backend` on a timer) |
 | `ADMIN_HTTP_ADDR` | `0.0.0.0:4325` | Internal HTTP listen address |
 | `ADMIN_YTDLP_PATH` | `yt-dlp` | yt-dlp executable |
 | `ADMIN_LLM_PROXY` | empty | Optional LLM outbound proxy |

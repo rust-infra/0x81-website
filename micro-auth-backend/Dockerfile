@@ -44,11 +44,12 @@ RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.o
 
 COPY --from=builder /app/target/release/micro-auth-backend /app/micro-auth-backend
 
-EXPOSE 4326
+EXPOSE 4326 4331
 
 ENV AUTH_SERVICE_NAME=micro-auth-backend \
     AUTH_SERVICE_VERSION=1.0.0 \
     AUTH_HTTP_ADDR=0.0.0.0:4326 \
+    AUTH_INTERNAL_HTTP_ADDR=0.0.0.0:4331 \
     MICRO_TRANSPORT=grpc \
     MICRO_REGISTRY=mdns \
     RUST_LOG=info

@@ -43,6 +43,19 @@ async fn main() -> Result<()> {
         })?;
     let app = Arc::new(App::new(config.clone(), services, Arc::new(podcast_store)));
 
+    let cache_cleanup = micro_inkspeak_backend::domain::cache_cleanup::CachePruneConfig::from_env();
+    tracing::info!(
+        cache_dir = %cache_cleanup.cache_dir.display(),
+        max_age_secs = cache_cleanup.max_age.as_secs(),
+        max_bytes = cache_cleanup.max_bytes,
+        interval_secs = cache_cleanup.interval.as_secs(),
+        enabled = cache_cleanup.enabled(),
+        "podcast cache cleanup configured"
+    );
+    tokio::spawn(
+        micro_inkspeak_backend::domain::cache_cleanup::run_podcast_cache_pruner(cache_cleanup),
+    );
+
     let mut micro_config = rust_micro::cmd::Config::from_env_and_args()?;
     if std::env::var_os("MICRO_TRANSPORT").is_none() {
         micro_config.transport.clone_from(&config.transport);

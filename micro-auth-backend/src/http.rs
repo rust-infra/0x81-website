@@ -1,4 +1,5 @@
-//! Internal HTTP listener for `/api/auth/*`, `/internal/auth/verify`, `/health`.
+//! Public HTTP listener for `/api/auth/*` and `/health`, plus a separate
+//! internal listener for `/internal/auth/verify`.
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -21,7 +22,7 @@ struct AppState {
     domain: Arc<AuthDomain>,
 }
 
-pub fn router(domain: Arc<AuthDomain>) -> Router {
+pub fn public_router(domain: Arc<AuthDomain>) -> Router {
     let state = AppState { domain };
     Router::new()
         .route("/health", get(health))
@@ -33,13 +34,25 @@ pub fn router(domain: Arc<AuthDomain>) -> Router {
         .route("/api/auth/telegram", post(telegram))
         .route("/api/auth/me", get(me))
         .route("/api/auth/stats", get(stats))
+        .with_state(state)
+}
+
+pub fn internal_router(domain: Arc<AuthDomain>) -> Router {
+    let state = AppState { domain };
+    Router::new()
+        .route("/health", get(health))
         .route("/internal/auth/verify", post(internal_verify))
         .with_state(state)
 }
 
 pub async fn serve(addr: &str, domain: Arc<AuthDomain>) -> Result<(), std::io::Error> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, router(domain)).await
+    axum::serve(listener, public_router(domain)).await
+}
+
+pub async fn serve_internal(addr: &str, domain: Arc<AuthDomain>) -> Result<(), std::io::Error> {
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    axum::serve(listener, internal_router(domain)).await
 }
 
 pub fn listen_addr(addr: &str) -> Result<SocketAddr, std::io::Error> {

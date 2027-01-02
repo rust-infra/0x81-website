@@ -1,23 +1,23 @@
 [Unit]
-Description=墨言 SQLite 热备（本地，配好凭据后同时上传 Google Drive）
+Description=墨言 / 职演 Postgres 库每日备份（Docker pg_dump）
 Documentation=https://github.com/rust-infra/0x81-website
-After=network-online.target
-Wants=network-online.target
+After=network-online.target docker.service
+Wants=network-online.target docker.service
 
 [Service]
 Type=oneshot
 # 配置（目录 / 保留天数等，**不含**凭据内容；OAuth 凭据是另一个 JSON 文件，路径在配置里）
 EnvironmentFile=-/etc/moyan-db-backup.conf
 ExecStart=/usr/local/bin/moyan-db-backup
-# 库只有几 MB，正常 1~2 秒；给足超时余量
-TimeoutStartSec=600
+# 两个库的 pg_dump + pg_restore 校验；给足超时余量
+TimeoutStartSec=1800
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
 PrivateTmp=true
 ProtectSystem=full
-# 需要读 /data/moyan-data/moyan.db 与 /etc/moyan-backup/google-oauth.json（若已授权）。
-# ProtectSystem=full 只把 /usr /boot /etc 变只读，/data 与 /root 仍可读，够用。
+# 需要访问 Docker socket（找 moyan-postgres 容器）并写 /data/storage-backup。
+# ProtectSystem=full 只把 /usr /boot /etc 变只读，/data 与 /run 仍可写，够用。
 
 [Install]
 WantedBy=multi-user.target

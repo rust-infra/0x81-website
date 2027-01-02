@@ -12,7 +12,7 @@ Host 分流网关 + 多个产品站点与服务：
 | `inkspeak.0x81.uk` | `inkspeak-web` | **InkSpeak 产品落地页 / 媒体 API**。暖纸 / 暮色双主题、中英双语（`inkspeak-web/`，Astro 静态站 + Caddy，端口 `4328`）；`/api/*` → `micro-inkspeak-backend:4330` 二进制/multipart 兼容端点 |
 | `moyan.0x81.uk` | `moyan-web` | **墨言打字训练**（`/type`、`/mistakes`、`/login`）；`/api/v1` → `micro-gateway:8080`，`/api/auth/*` → `micro-auth-backend:4326`，其余业务已迁到 InkSpeak |
 | `admin-moyan.0x81.uk` | `moyan-admin` | 墨言 / 职演管理后台（`:5001`；`/api/admin/files/*` → `micro-admin-backend:4325`，其余 `/api/*` → `micro-gateway:8080`）。旧名 `admin.moyan.0x81.uk` 也路由到 5001 |
-| `auth.0x81.uk` | `micro-auth-backend` | **统一登录 / JWT 入口**。独立 auth 服务直接监听内部 HTTP `:4326`（不经前端）；Google / Kimi / Telegram 登录、`/api/auth/*` 与 `AuthService.VerifyToken` 都在这里。设计见 `docs/superpowers/specs/2027-01-02-micro-auth-backend-design.md` |
+| `auth.0x81.uk` | `micro-auth-backend` | **统一登录 / JWT 入口**。独立 auth 服务公开 HTTP `:4326`、内部校验 `:4331`（均不经前端）；Google / Kimi / Telegram 登录、`/api/auth/*` 与 `AuthService.VerifyToken` 都在这里。设计见 `docs/superpowers/specs/2027-01-02-micro-auth-backend-design.md` |
 | `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/v1` → `micro-gateway:8080`，`/api/rehearse/*` → `micro-rehearse-backend:4324`，`/api/auth/*` → `micro-auth-backend:4326`，其余路径是 Expo Web 产物（Telegram Mini App）。设计见 `docs/superpowers/specs/2027-01-02-micro-rehearse-backend-design.md` |
 | `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
 | `prometheus.0x81.uk` | `prometheus` | 监控查询 UI（Prometheus 自带页面，容器内 HTTP `:9090`，不对外发布宿主机端口）。抓取 `website-rs:9100`；UI 经 `website-rs` 反代，**必须套 Cloudflare Access** |
@@ -38,7 +38,7 @@ website-rs :80/:443（Axum：Host 路由 / TLS / CORS / 压缩）
   ├─ memory.0x81.uk               → memory-web :4327（Caddy）
   ├─ inkspeak.0x81.uk             → inkspeak-web :4328（Caddy；/api/* → micro-inkspeak-backend :4330）
   ├─ moyan.0x81.uk                → moyan-web :5000（Caddy）
-  ├─ auth.0x81.uk                 → micro-auth-backend :4326（统一登录 / JWT）
+  ├─ auth.0x81.uk                 → micro-auth-backend :4326（统一登录 / JWT；内部校验 :4331）
   ├─ api.0x81.uk                  → micro-gateway :8080（通用 /api/v1）
   ├─ agent.0x81.uk                → micro-gateway :8080（Agent 专用别名）
   ├─ admin-moyan.0x81.uk          → moyan-admin :5001（Caddy）
@@ -97,7 +97,7 @@ Caddy 内部分流：
 ├── moyan-web/        # 墨言打字前端（Vite → Caddy :5000；只保留 /type、/mistakes、/login）
 ├── moyan-admin/      # 墨言管理后台（Vite → Caddy :5001）
 ├── inkspeak-app/     # InkSpeak App（Flutter；iOS / Android）
-├── micro-auth-backend/     # 统一登录 / JWT 服务（rust-micro；内部 HTTP :4326）
+├── micro-auth-backend/     # 统一登录 / JWT 服务（rust-micro；公开 HTTP :4326 / 内部 :4331）
 ├── micro-admin-backend/    # 墨言 / 职演管理端 RPC + 音频附件（rust-micro；内部 HTTP :4325）
 ├── micro-rehearse-backend/ # 职演新后端（rust-micro RPC + 内部 HTTP :4324）
 ├── micro-inkspeak-backend/ # InkSpeak + 墨言打字 API（rust-micro RPC + 内部 HTTP :4330）
@@ -127,7 +127,7 @@ Compose 环境变量：
 - `PROXY_UPSTREAM_HOST_CRAB=crab-web`
 - `PROXY_UPSTREAM_HOST_MOYAN=moyan-web`
 - `PROXY_UPSTREAM_HOST_MOYAN_ADMIN=moyan-admin`
-- `PROXY_UPSTREAM_AUTH=micro-auth-backend`（统一登录入口，内部 HTTP 4326）
+- `PROXY_UPSTREAM_AUTH=micro-auth-backend`（统一登录入口，公开 HTTP 4326；内部校验 4331）
 - `PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web`（职演 Web/API 入口；容器内部监听 4324，`/api/v1` 再反代到 gateway）
 - `PROXY_UPSTREAM_HOST_DOCKER=portainer`（Docker 管理面板；端口写死 9000，不发布宿主机端口）
 - `PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus`（Prometheus UI/API；端口写死 9090，不发布宿主机端口）
@@ -269,6 +269,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - 同时承接 `micro-auth-backend` 登录后的 `POST /internal/users/ensure`（`MOYAN_INTERNAL_TOKEN` 保护），负责系统词库初始化
 - 二进制与 multipart 端点由 `inkspeak-web` Caddy 的 `/api/*` 反代到 `micro-inkspeak-backend:4330`：`/api/coach/transcribe`、`/api/coach/tts`、`/api/podcast/audio/{video_id}`、`/api/inkspeak/podcast/clips/{key}/video`、`/api/inkspeak/podcast/poster`；反代前先经 `forward_auth micro-gateway:8081` 限流
 - 限流集中在 `micro-gateway` 的 Redis 限流器（`micro-redis`）：`/api/v1` RPC 用 `GATEWAY_RATE_LIMITS`，直连 HTTP 兼容端点用 `GATEWAY_HTTP_RATE_LIMITS`（合成 method `http.<方法>.<路径>`），由 Caddy `forward_auth` 调用 `GET /internal/rate-limit/{service}`。计数按 `Micro-Service` / 方法或路径 / `userId` 隔离（无有效 JWT 时回退 `CF-Connecting-IP` 或匿名）
+- 共享缓存卷自动清理：`micro-inkspeak-backend` 启动即清理一次，之后每 `PODCAST_CACHE_PRUNE_INTERVAL_SECS`（默认 21600 = 6 小时）扫描 `PODCAST_CACHE_DIR`（容器内 `/data/podcast`，宿主 `$MOYAN_DATA_DIR/podcast`）。删除 mtime 超过 `PODCAST_CACHE_MAX_AGE_DAYS`（默认 7 天，0 = 关闭）的文件；剩余总量超过 `PODCAST_CACHE_MAX_BYTES`（默认 1073741824 = 1 GiB，0 = 关闭）时按最旧优先删到阈值内，最近 10 分钟写入的文件不参与容量淘汰。仅删音频/字幕/译文缓存，下次请求会按需重新生成
 - 设计说明：`docs/superpowers/specs/2027-01-02-micro-inkspeak-backend-design.md`
 
 ### `moyan-web` / `moyan-admin` / `micro-admin-backend`（墨言）
@@ -291,6 +292,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - Telegram 登录：客户端在 `rehearse-app/src/lib/auth.tsx` 检测到 `initData` 后自动调 `POST /api/auth/telegram`，服务端用 `TELEGRAM_BOT_TOKEN` 验 HMAC-SHA256（24h 防重放）。**服务器根 `.env` 必须设 `TELEGRAM_BOT_TOKEN`**（@BotFather → `/newbot`），否则该接口返回 503，Mini App 会退回普通登录页。入口在 @BotFather 的 `/setmenubutton` 或 `/newapp` 填 `https://rehearse.0x81.uk`
 - 用户后端：`micro-rehearse-backend`（Rust + rust-micro，`/api/v1` RPC + 内部 HTTP `:4324` 兼容层）。列表/配额/回合/复盘/翻译/设置/播客字幕/数字人代理都在这里；错误信息按 `Accept-Language` 返回中文或英文，`common.v1.Result.errCode` 与语言无关
 - 认证：`micro-auth-backend` 是 JWT 唯一归属；网关对 `GATEWAY_USER_AUTH_SERVICES` 调 `AuthService.VerifyToken`，成功后剥离客户端伪造的 `X-User-*` 并注入身份头。旧兼容 HTTP 端点（multipart 上传、视频/海报）在过渡期调用 `AUTH_SERVICE_URL` 的 `/internal/auth/verify`，并由 `rehearse-web` Caddy 先经 `forward_auth` 限流
+- `micro-auth-backend` 的公开 `/api/auth/*` 与内部 `/internal/auth/verify` 分端口监听：公开 `:4326` 供 `auth.0x81.uk` / Caddy 登录入口使用，内部 `:4331`（`AUTH_INTERNAL_HTTP_ADDR`）只供 `AUTH_SERVICE_URL` 在 compose 内网调用，`auth.0x81.uk/internal/*` 不可达
 - 数据库：统一 Postgres，库名隔离在 `moyan-postgres` 的 `rehearse` 库；`micro-rehearse-backend` 启动时自动跑 sqlx 迁移（`rehearse_usage` / `rehearse_settings` / `rehearse_user_settings` / `rehearse_podcast_translations`）。首次启动由 `rehearse-db-init` 幂等建库
 - Go `rehearse-backend` 已退役，不再由 compose / CI 构建或部署；管理端职演设置由 `micro-admin-backend` 直接读写 `rehearse_settings`
 - LLM 配置：DB 里的 `rehearse_settings` 是权威，`REHEARSE_LLM_BASE_URL` / `_API_KEY` / `_MODEL` 只在 DB 没配时兜底。管理端在 `moyan-admin` 的「职演」卡片里改（LLM 表单保存时**双写**墨言与职演，一边失败不回滚另一边）
@@ -371,8 +373,9 @@ Rust 镜像（`website-rs` / `agent-api` / `micro-gateway` / `x402-gateway`）�
    凭证按用户保存在 `~/.docker/config.json`；root 登录的凭证不会被普通用户复用。
 2. 仓库根 `.env` 与 `certs/` 仍只手工放在服务器上（不进 git、不进镜像、部署 workflow 也不会上传）。
    `AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN` 缺一不可，否则 compose 在 `:?` 处直接失败。
-3. 部署目录需有 `docker-compose.prod.yml`、`monitoring/` 与 `scripts/{deploy-images.sh,rollback-images.sh,prune-images.sh,check-tls.sh}`；
+3. 部署目录需有 `docker-compose.prod.yml`、`monitoring/`、`scripts/{deploy-images.sh,rollback-images.sh,prune-images.sh,check-tls.sh,backup-moyan-db.py}` 与 `scripts/systemd/{moyan-db-backup.service,moyan-db-backup.timer}`；
    可用下面的 Deploy Production workflow 自动同步，也可手动 `git pull` / scp。
+4. **公网入口只有 `website-rs` 的 80/443**：生产 compose 不为其它前端/后端发布宿主机端口。VPS 防火墙/安全组必须只允许 Cloudflare IPv4/IPv6 访问 80/443（以及你的 SSH 来源），否则可直接绕过 `website-rs`/Cloudflare Access，且匿名限流使用的 `CF-Connecting-IP` 可被伪造。Cloudflare 官方 IP 列表以 <https://www.cloudflare.com/ips/> 为准。
 
 ### 部署与回滚
 
@@ -506,6 +509,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 - 公网入口统一为 `api.0x81.uk`（通用：admin / rehearse / agent 等按 `Micro-Service` 路由）；
   `agent.0x81.uk` 保留为 Agent API 的专用别名。两者都经 `website-rs` 反向代理到同一个
   `micro-gateway:8080`。
+- `website-rs` 对请求和响应都做流式反代，不再把整个上传/下载读入内存；`WEBSITE_RS_MAX_BODY_BYTES` 控制请求体上限（默认 32 MiB），响应流不设缓冲上限。
 - 对外只有 `micro-gateway` 的 `ANY /api/v1`（加 `GET /health`）：服务名放 `Micro-Service`
   header，方法名放 `Micro-Method` header；网关只接收 `Content-Type: application/json`，
   body 与 JSON 响应原样转发。`agent-api` 的契约见 `agent-api/proto/agent/v1/agent.proto`
@@ -560,7 +564,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 
 目前覆盖 `website-rs`、`agent-api`、`micro-gateway`、`micro-auth-backend`、`micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`，改动任一目录都会触发：
 
-- `website-rs`：8 个路由/缓存/请求 Host 测试；它是全部流量的入口，`resolve_upstream`
+- `website-rs`：17 个路由/缓存/请求 Host/流式反代与请求体上限测试；它是全部流量的入口，`resolve_upstream`
   出错**不会报错**，只会静默把请求丢到占位路由。
 - `agent-api`：14 个 JSON/protobuf/`common.v1.Result`/流式/真实 gRPC transport 测试。
 - `micro-gateway`：含默认拒绝、策略优先级、路由、鉴权、身份注入与限流测试。
@@ -598,7 +602,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
  ├── .env                       ← 手工放的密钥文件（不进 git、也不进 release），chmod 600
  │      AUTH_ADMIN_TOKEN=…          → 网关管理令牌 / micro-admin / 内部 users.ensure 共享令牌（留空则 compose 直接报错退出）
  │      AUTH_JWT_SECRET=…           → micro-auth-backend 独占的 JWT 签发/校验密钥（`:?` 强制，必须 ASCII）
- │      REHEARSE_DATABASE_URL=…     → 留空 = 容器内 SQLite；生产建议 Postgres pooler
+ │      REHEARSE_DATABASE_URL=…     → 留空 = compose 自动拼 moyan-postgres:5432/rehearse
  │      REHEARSE_LLM_*              → 职演 LLM 的 env 兜底（权威在 DB 的 rehearse_settings）
  │      GH_TOKEN=（可选）            → 仅 REPO 指向私有仓库时需要（fetch-rust.sh）
  ├── certs/{origin.pem, origin-key.pem}
@@ -613,7 +617,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
                      ├ /certs           ← ./certs
                      └ healthcheck GET /health
 
-   micro-auth-backend :4326   Rust + rust-micro；复用 moyan 库的 users 表，唯一持有 AUTH_JWT_SECRET
+   micro-auth-backend :4326/:4331 Rust + rust-micro；公开登录 :4326 + 内部 verify :4331；复用 moyan 库的 users 表，唯一持有 AUTH_JWT_SECRET
    micro-admin-backend :4325  Rust + rust-micro；管理 RPC + 音频附件；同时连 moyan / rehearse 库
    micro-rehearse-backend :4324 Rust + rust-micro；连 moyan-postgres 的 rehearse 库，启动时 sqlx 迁移
    micro-inkspeak-backend :4330 Rust + rust-micro；InkSpeak + 墨言打字 RPC + 媒体兼容端点；连 moyan 库并共享 /data/podcast
@@ -646,97 +650,69 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 > 不能只 `git pull`。缺失时 compose 会把 `./bin/<service>` 建成的空目录挂进容器，表现为
 > 容器起不来、日志里全是 exec 失败。
 
-### 生产库备份（每日热备，本地；云上传可选但当前未启用）
+### 生产库备份（Postgres 每日备份，本地保留 7 天）
 
-> **当前状态（2026-09-26）**：只做**本地**每日热备（`/data/storage-backup/`，留 7 天），
-> 云上传**未启用**——用户暂时不接云。脚本里的 Google Drive 上传路径（OAuth 设备码 + `drive.file`）
-> 已实现且离线自测通过，想上云时按下面「首次配置」走一遍授权即可，**不需要重新改代码**。
-> 注意：Google Cloud 的 **API 密钥（`?key=…`）无法用于备份**——它标识项目而非身份，
-> Drive/Cloud Storage 的写操作一律要求 OAuth 2.0；上传/列目录/删除带 API 密钥只会得到
-> `401 Invalid Credentials`（实测：`key=` 的错误 domain 是 `usageLimits/keyInvalid`，
-> 而 OAuth 头的错误才是 `authError`）。
+> 当前生产数据库是 `moyan-postgres` 容器里的 `moyan` 与 `rehearse` 两个 Postgres 库。
+> `/data/storage-backup` 默认和数据库一样在 `/data` 数据盘上，整盘故障会一起丢；
+> 需要异地/异盘冗余时，请额外把备份目录同步到外部存储。
 
-墨言的 SQLite 生产库（`/data/moyan-data/moyan.db`，见 `MOYAN_DATA_DIR`）由宿主脚本每天热备一次；
-若配置了 Drive 凭据，还会把 gzip 快照上传到 Google Drive。**不下载服务账号密钥**（Google 明确不推荐：长期、可移植、泄露后可在 GCP 里
-横向使用），也不自建 OIDC 签发者——用你自己的 Google 账号做一次**设备码授权**，本机只保存一枚
-**refresh token**：作用域是 `drive.file`（只能看/管本应用创建的文件）、可在 Google 账号里随时撤销、
-不做任何 GCP 资源级授权。
+宿主脚本 `scripts/backup-moyan-db.py` 每天执行一次：
+
+- 通过 compose service label 自动找 `moyan-postgres` 容器；默认备份容器内 `POSTGRES_DB`
+  （通常是 `moyan`）和固定的 `rehearse` 库；
+- 在容器内执行 `pg_dump -Fc -Z 6`，每份写完立刻用 `pg_restore --list` 校验；
+- 默认写到 `/data/storage-backup/{moyan,rehearse}-YYYYmmdd-HHMMSS.dump`，权限 `0600`，保留 7 天；
+- 旧 SQLite 的 `moyan-*.db.gz` 不再生成，确认不再需要后可手动删除。
 
 | 组件 | 位置 |
 |------|------|
 | 备份脚本 | `scripts/backup-moyan-db.py`（软链到 `/usr/local/bin/moyan-db-backup`） |
-| 配置 | `/etc/moyan-db-backup.conf`（文件夹名 / 保留天数；**不含**密钥） |
-| OAuth 凭据 | `/etc/moyan-backup/google-oauth.json`（`client_id`/`client_secret`/`refresh_token`，0600） |
-| Drive 目录 | 你的网盘里名为 `moyan-backups` 的文件夹（首次上传自动创建） |
+| 配置 | `/etc/moyan-db-backup.conf`（目录 / 保留天数 / 可选容器与库名） |
 | 定时器 | `moyan-db-backup.timer`（本机时区 UTC → 每天 03:30 UTC = 北京 11:30，`Persistent=true`） |
-| 本地暂存 | `/data/storage-backup/moyan-YYYYmmdd-HHMMSS.db.gz`（默认留 7 天，0600） |
-| 说明 | 备份放在**数据盘**（`/data` = `/dev/vdb1`）上，与库同盘：整盘故障会一起丢。要异地/异盘冗余就得上云（见下）或再加一份到系统盘 |
+| 本地备份 | `/data/storage-backup/{moyan,rehearse}-YYYYmmdd-HHMMSS.dump`（默认留 7 天，0600） |
+| 数据库容器 | compose service `moyan-postgres`（Postgres 17） |
 | 日志 | `journalctl -u moyan-db-backup` |
+
+`/etc/moyan-db-backup.conf` 可配置：
+
+```bash
+MOYAN_BACKUP_LOCAL_DIR=/data/storage-backup
+MOYAN_BACKUP_LOCAL_KEEP_DAYS=7
+# 可选；默认自动发现 moyan-postgres 容器与主库名 + rehearse
+# MOYAN_BACKUP_CONTAINER=<容器 ID 或名称>
+# MOYAN_BACKUP_DATABASES=moyan,rehearse
+```
+
+首次安装/更新宿主机备份任务：
+
+```bash
+sudo ln -sf "$PWD/scripts/backup-moyan-db.py" /usr/local/bin/moyan-db-backup
+sudo install -m 644 scripts/systemd/moyan-db-backup.service /etc/systemd/system/
+sudo install -m 644 scripts/systemd/moyan-db-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now moyan-db-backup.timer
+```
 
 常用命令：
 
 ```bash
-moyan-db-backup --authorize      # 仅在要上云时：一次性授权，打印 URL + 用户码
-
-moyan-db-backup --check          # 自检：刷新令牌 + 打印 Drive 账号与配额
-systemctl start moyan-db-backup.service          # 立刻备份一次（含上传与校验）
-journalctl -u moyan-db-backup -n 20 --no-pager
-moyan-db-backup --no-upload      # 只做本地热备（演练）
-moyan-db-backup --force          # 即使数据没变化也生成一份新备份
+systemctl start moyan-db-backup.service
+journalctl -u moyan-db-backup -n 50 --no-pager
+moyan-db-backup --local-keep-days 3       # 手工执行并覆盖保留天数
 ```
 
-首次配置（**可选**，只在要上云时做；Google Cloud 控制台，约 3 分钟）：
+恢复前先停掉写库服务（`micro-auth-backend`、`micro-inkspeak-backend`、
+`micro-rehearse-backend`、`micro-admin-backend`），并先保存当前库：
 
-1. 建项目（如 `moyan-backup`）→ **API 和服务 → 库** → 启用 **Google Drive API**。
-2. **OAuth 同意屏幕**：User type 选 External；填应用名与支持邮箱；**Scopes 只需加
-   `https://www.googleapis.com/auth/drive.file`**；测试用户里加上你自己的 Google 账号。
-3. **凭据 → 创建凭据 → OAuth 客户端 ID**：应用类型必须选
-   **「电视和受限输入设备」（TVs and Limited Input devices）**——只有这种类型支持设备码流程。
-   拿到 **client_id / client_secret**。
-4. 在服务器写凭据骨架并授权（服务端不会把密钥回显到日志）：
+```bash
+cid=$(docker ps -q --filter label=com.docker.compose.service=moyan-postgres)
+docker exec -i "$cid" pg_restore -U moyan -d moyan --clean --if-exists \
+  < /data/storage-backup/moyan-YYYYmmdd-HHMMSS.dump
+docker exec -i "$cid" pg_restore -U moyan -d rehearse --clean --if-exists \
+  < /data/storage-backup/rehearse-YYYYmmdd-HHMMSS.dump
+```
 
-   ```bash
-   install -d -m 700 /etc/moyan-backup
-   install -m 600 /dev/null /etc/moyan-backup/google-oauth.json
-   cat > /etc/moyan-backup/google-oauth.json <<'JSON'
-   { "client_id": "<你的 client_id>", "client_secret": "<你的 client_secret>" }
-   JSON
-   moyan-db-backup --authorize      # 按提示在浏览器里输入用户码
-   moyan-db-backup --check          # 打印出你的邮箱 = 授权生效
-   ```
-
-5. 授权成功后把 `/etc/moyan-db-backup.conf` 里的 `MOYAN_BACKUP_REQUIRE_UPLOAD=1` 打开
-   （此后"缺凭据/刷新失败"会让 systemd 单元变成 failed，能第一时间发现云备份断了）。
-   手动跑一次 `systemctl start moyan-db-backup.service`，日志里出现
-   "已上传 Drive：moyan-backups/…（md5 与字节数校验通过）" 即完成。
-
-⚠️ **最容易踩的坑：OAuth 同意屏幕停留在「测试」状态时，refresh token 只有 7 天有效期**，
-一周后备份会开始报 `invalid_grant`。把发布状态改成**「生产」**即可长期有效（`drive.file` 不是
-敏感/受限作用域，无需提交审核；只是首次授权会多一个"未验证应用"提示，走"高级 → 继续访问"）。
-脚本遇到 `invalid_grant` 会直接提示这两点并给出重授权命令。
-
-设计取舍（都不改容器、不需要停后端）：
-
-- **热备而非冷备**：用 python3 内置 `sqlite3` 的 backup API 从**正在被后端写入**的库取一致性
-  快照，随后对快照跑 `PRAGMA integrity_check`，不 ok 就拒绝上传。
-- **上传即校验**：比对本地 gzip 的 md5 与 Drive 返回的 `md5Checksum` 及字节数，不一致当失败。
-- **失败不丢**：上传失败保留本地文件并返回非 0，下次运行补传（对象名带时间戳，不互相覆盖）。
-- **数据没变化就不重复备份**：每次先取快照并算内容指纹（md5），与状态文件
-  `/data/storage-backup/.state.json` 里上一份的指纹一致时**直接跳过**（只打一行日志、
-  不生成新文件、也不重复上传），`--force` 可强制生成。指纹是**快照字节**的 md5，所以
-  任何真实写入（含增删后留下的空闲页变化）都会触发新备份——只会多备，不会漏备。
-  状态文件里还记着 `uploaded` 标记：数据没变但上一份没传成功时，会在下次运行补传。
-- **当前那份永不删除**：保留策略会跳过状态文件指向的那一份，避免"数据长期不变 → 唯一一份
-  备份被清理 → 反而没有备份"。
-- **只备份数据库**：`system_vocabulary.json` 在 git 里、`.env` 是密钥，都不上云；库内有用户
-  邮箱/昵称，所以本地文件 0600、Drive 里也只放这一个文件夹。
-- 未授权阶段（`MOYAN_BACKUP_REQUIRE_UPLOAD` 未开）只警告不报错，本地备份照常每天跑。
-
-恢复：Drive 里下载 `moyan-*.db.gz` → `gunzip` → 停后端 → 替换 `MOYAN_DATA_DIR` 指向目录里的
-`moyan.db` → `docker compose up -d`。回滚旧库前先备份当前文件。
-
-撤销授权：Google 账号 → 安全 → 「第三方应用和您授予的访问权限」里移除该应用即可（
-`drive.file` 作用域只能看到它自己上传的文件）。
+备份不包含 `.env`、`certs/` 等手工部署件；库内可能有用户邮箱/昵称，备份文件只应保存在受控目录。
 
 ### 细节与约束
 
@@ -826,7 +802,8 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
   要跟着改，**值原样搬**。
 - **`MOYAN_DATA_DIR` = 共享 `/data` 卷的宿主目录（播客缓存在 `/data/podcast`）**：不设 =
   `./micro-inkspeak-backend/data`（仓库内，dev 默认）；生产建议指到独立数据盘。改这个键等于换挂载源，
-  需要 `docker compose up -d` 重建容器生效。
+  需要 `docker compose up -d` 重建容器生效。`podcast/` 子目录由 `micro-inkspeak-backend` 按
+  `PODCAST_CACHE_*` 策略定时清理，避免 VPS 磁盘被音视频缓存占满。
 - **`REHEARSE_DATABASE_URL` 留空 = compose 自动拼 `moyan-postgres:5432/rehearse`**（复用
   `MOYAN_POSTGRES_USER` / `MOYAN_POSTGRES_PASSWORD`）。需要外部库时可显式覆盖；首次部署由
   `rehearse-db-init` 建库，`micro-rehearse-backend` 启动时迁移。
@@ -879,7 +856,7 @@ docker compose up -d --build
 | `micro-web` | `4326` | rust-micro（也可直接访问） |
 | `memory-web` | `4327` | auto-memory-rs（也可直接访问） |
 | `inkspeak-web` | `4328` | InkSpeak（也可直接访问） |
-| `micro-auth-backend` | `4326`（容器内；本地映射 `4329`） | 统一登录 / JWT 服务（`auth.0x81.uk` 上游） |
+| `micro-auth-backend` | `4326` 公开 / `4331` 内部（容器内；本地映射 `4329`） | 统一登录 / JWT 服务（`auth.0x81.uk` 上游） |
 | `micro-rehearse-backend` | `4324`（本地；生产仅 Caddy 反代） | 职演用户侧新后端（RPC + 兼容 HTTP） |
 | `micro-inkspeak-backend` | `4330`（本地；生产仅 Caddy/gateway 反代） | InkSpeak + 墨言打字 RPC + 媒体兼容 HTTP |
 | `micro-gateway` | `8080`（容器内；本地发布） | HTTP `/api/v1` → rust-micro gRPC 网关 |

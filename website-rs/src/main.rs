@@ -11,19 +11,24 @@
 
 use axum::{
     Json, Router,
-    body::{Body, to_bytes},
+    body::Body,
     extract::Request,
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     middleware,
     response::{IntoResponse, Response},
     routing::get,
 };
 use axum_server::tls_rustls::RustlsConfig;
+use futures_util::StreamExt;
+use http_body::Body as HttpBody;
 use prometheus::{
     Encoder, HistogramOpts, HistogramVec, IntCounterVec, Opts, Registry, TextEncoder,
 };
 use std::net::SocketAddr;
-use std::sync::LazyLock;
+use std::sync::{
+    Arc, LazyLock,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::{Duration, Instant};
 use tower_http::{compression::CompressionLayer, cors::CorsLayer, trace::TraceLayer};
 use tracing::{Level, info};
@@ -235,8 +240,24 @@ async fn log_request(req: Request, next: middleware::Next) -> Response {
     response
 }
 
-static PROXY_CLIENT: std::sync::LazyLock<reqwest::Client> =
-    std::sync::LazyLock::new(reqwest::Client::new);
+static PROXY_CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .build()
+        .expect("build proxy client")
+});
+
+const DEFAULT_MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
+
+static MAX_BODY_BYTES: LazyLock<usize> = LazyLock::new(|| {
+    parse_max_body_bytes(std::env::var("WEBSITE_RS_MAX_BODY_BYTES").ok().as_deref())
+});
+
+fn parse_max_body_bytes(raw: Option<&str>) -> usize {
+    raw.and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(DEFAULT_MAX_BODY_BYTES)
+}
 
 /// Host →（上游环境变量名，默认端口）。
 ///
@@ -337,23 +358,56 @@ async fn proxy_request(
     preserve_host: Option<&str>,
     no_store: bool,
 ) -> Response {
+    proxy_request_with_limit(
+        req,
+        up_stream_host,
+        port,
+        preserve_host,
+        no_store,
+        *MAX_BODY_BYTES,
+    )
+    .await
+}
+
+async fn proxy_request_with_limit(
+    req: Request,
+    up_stream_host: &String,
+    port: u16,
+    preserve_host: Option<&str>,
+    no_store: bool,
+    max_body_bytes: usize,
+) -> Response {
     let method = req.method().clone();
     let uri = req.uri().clone();
     let headers = req.headers().clone();
     let path = uri.path().to_string();
 
+    if let Some(content_length) = content_length(&headers)
+        && content_length > max_body_bytes as u64
+    {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+
     let path_and_query = uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
     let target_url = format!("http://{up_stream_host}:{port}{}", path_and_query);
 
-    let body_bytes = match to_bytes(req.into_body(), usize::MAX).await {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            tracing::error!("failed to read proxy body: {}", err);
-            return StatusCode::BAD_REQUEST.into_response();
-        }
-    };
-
-    let mut proxy_req = PROXY_CLIENT.request(method, &target_url).body(body_bytes);
+    let body_limit_hit = Arc::new(AtomicBool::new(false));
+    let body = req.into_body();
+    if body
+        .size_hint()
+        .exact()
+        .is_some_and(|length| length > max_body_bytes as u64)
+    {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    let body = request_body(
+        &method,
+        &headers,
+        body,
+        max_body_bytes,
+        Arc::clone(&body_limit_hit),
+    );
+    let mut proxy_req = PROXY_CLIENT.request(method, &target_url).body(body);
 
     for (key, value) in headers.iter() {
         let key_str = key.as_str();
@@ -384,23 +438,71 @@ async fn proxy_request(
 
             response_builder = response_builder.header("cache-control", cache_control);
 
-            let body_bytes = match resp.bytes().await {
-                Ok(bytes) => bytes,
-                Err(err) => {
-                    tracing::error!("failed to read proxy response body: {}", err);
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                }
-            };
-
             response_builder
-                .body(Body::from(body_bytes))
+                .body(Body::from_stream(resp.bytes_stream()))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
         Err(err) => {
+            if body_limit_hit.load(Ordering::Relaxed) {
+                return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            }
             tracing::error!("proxy request failed: {}", err);
             StatusCode::BAD_GATEWAY.into_response()
         }
     }
+}
+
+fn request_body(
+    method: &axum::http::Method,
+    headers: &HeaderMap,
+    body: Body,
+    max_body_bytes: usize,
+    limit_hit: Arc<AtomicBool>,
+) -> reqwest::Body {
+    let empty = body.size_hint().exact() == Some(0)
+        || (!headers.contains_key(header::CONTENT_LENGTH)
+            && !headers.contains_key(header::TRANSFER_ENCODING)
+            && matches!(*method, axum::http::Method::GET | axum::http::Method::HEAD));
+    if empty {
+        return reqwest::Body::from(Vec::<u8>::new());
+    }
+
+    let stream = Box::pin(body.into_data_stream());
+    let limited = futures_util::stream::unfold(
+        (stream, max_body_bytes as u64, limit_hit),
+        move |(mut stream, mut remaining, limit_hit)| async move {
+            let chunk = stream.as_mut().next().await?;
+            let item = match chunk {
+                Ok(bytes) => {
+                    let len = bytes.len() as u64;
+                    if len > remaining {
+                        limit_hit.store(true, Ordering::Relaxed);
+                        tracing::warn!(
+                            max_body_bytes,
+                            "proxy request body exceeded configured limit"
+                        );
+                        Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "request body limit exceeded",
+                        ))
+                    } else {
+                        remaining -= len;
+                        Ok(bytes)
+                    }
+                }
+                Err(err) => Err(std::io::Error::other(err.to_string())),
+            };
+            Some((item, (stream, remaining, limit_hit)))
+        },
+    );
+    reqwest::Body::wrap_stream(limited)
+}
+
+fn content_length(headers: &HeaderMap) -> Option<u64> {
+    headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
 }
 
 /// Conservative Cache-Control for proxied static sites.
@@ -568,12 +670,15 @@ async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::{
-        cache_control_for, is_no_store_host, metrics, metrics_host_label, normalize_metric_route,
+        DEFAULT_MAX_BODY_BYTES, cache_control_for, is_no_store_host, metrics, metrics_host_label,
+        normalize_metric_route, parse_max_body_bytes, proxy_request_with_limit,
         record_http_request, request_host, resolve_upstream, should_preserve_host,
     };
-    use axum::body::Body;
+    use axum::body::{Body, Bytes};
     use axum::extract::Request;
     use axum::http::StatusCode;
+    use futures_util::StreamExt as _;
+    use std::sync::Arc;
     use std::time::Duration;
 
     /// h1 请求：URI 是 origin-form，主机名只在 `Host` 头里。
@@ -775,5 +880,176 @@ mod tests {
     #[test]
     fn request_host_falls_back_to_uri_authority_for_h2() {
         assert_eq!(request_host(&h2_request("auth.0x81.uk")), "auth.0x81.uk");
+    }
+
+    #[test]
+    fn max_body_bytes_defaults_and_parses_positive_values() {
+        assert_eq!(parse_max_body_bytes(None), DEFAULT_MAX_BODY_BYTES);
+        assert_eq!(parse_max_body_bytes(Some("0")), DEFAULT_MAX_BODY_BYTES);
+        assert_eq!(parse_max_body_bytes(Some("bad")), DEFAULT_MAX_BODY_BYTES);
+        assert_eq!(parse_max_body_bytes(Some(" 1024 ")), 1024);
+    }
+
+    async fn echo_body(body: Body) -> Body {
+        let bytes = axum::body::to_bytes(body, usize::MAX)
+            .await
+            .expect("read upstream body");
+        Body::from(bytes)
+    }
+
+    #[tokio::test]
+    async fn proxy_streams_request_body_to_upstream() {
+        let app = axum::Router::new().route("/echo", axum::routing::post(echo_body));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind upstream");
+        let port = listener.local_addr().expect("upstream addr").port();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve upstream");
+        });
+
+        let response = proxy_request_with_limit(
+            Request::builder()
+                .method("POST")
+                .uri("/echo")
+                .body(Body::from("hello"))
+                .expect("request"),
+            &"127.0.0.1".to_string(),
+            port,
+            None,
+            false,
+            1024,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("proxy response body");
+        assert_eq!(body.as_ref(), b"hello");
+    }
+
+    #[tokio::test]
+    async fn proxy_streams_response_before_upstream_finishes() {
+        let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(4);
+        let rx = Arc::new(tokio::sync::Mutex::new(Some(rx)));
+        let app = axum::Router::new().route(
+            "/stream",
+            axum::routing::get(move || {
+                let rx = Arc::clone(&rx);
+                async move {
+                    let rx = rx.lock().await.take().expect("receiver");
+                    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+                        rx.recv().await.map(|item| (item, rx))
+                    });
+                    Body::from_stream(stream)
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind upstream");
+        let port = listener.local_addr().expect("upstream addr").port();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve upstream");
+        });
+
+        tx.send(Ok(Bytes::from_static(b"first")))
+            .await
+            .expect("send first chunk");
+        let response = tokio::time::timeout(
+            Duration::from_secs(2),
+            proxy_request_with_limit(
+                Request::builder()
+                    .method("GET")
+                    .uri("/stream")
+                    .body(Body::empty())
+                    .expect("request"),
+                &"127.0.0.1".to_string(),
+                port,
+                None,
+                true,
+                1024,
+            ),
+        )
+        .await
+        .expect("proxy should return before response stream ends");
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let mut stream = response.into_body().into_data_stream();
+        let first = tokio::time::timeout(Duration::from_secs(2), stream.next())
+            .await
+            .expect("first chunk timeout")
+            .expect("first chunk")
+            .expect("first chunk bytes");
+        assert_eq!(first, Bytes::from_static(b"first"));
+
+        tx.send(Ok(Bytes::from_static(b"second")))
+            .await
+            .expect("send second chunk");
+        drop(tx);
+        let second = tokio::time::timeout(Duration::from_secs(2), stream.next())
+            .await
+            .expect("second chunk timeout")
+            .expect("second chunk")
+            .expect("second chunk bytes");
+        assert_eq!(second, Bytes::from_static(b"second"));
+        assert!(stream.next().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn proxy_rejects_oversized_known_body() {
+        let response = proxy_request_with_limit(
+            Request::builder()
+                .method("POST")
+                .uri("/upload")
+                .body(Body::from("12345678"))
+                .expect("request"),
+            &"127.0.0.1".to_string(),
+            1,
+            None,
+            false,
+            4,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[tokio::test]
+    async fn proxy_rejects_oversized_streaming_body() {
+        let app = axum::Router::new().route("/upload", axum::routing::post(echo_body));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind upstream");
+        let port = listener.local_addr().expect("upstream addr").port();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve upstream");
+        });
+
+        let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(2);
+        tx.send(Ok(Bytes::from_static(b"12345678")))
+            .await
+            .expect("send chunk");
+        drop(tx);
+        let body_stream = futures_util::stream::unfold(rx, |mut rx| async move {
+            rx.recv().await.map(|item| (item, rx))
+        });
+        let response = tokio::time::timeout(
+            Duration::from_secs(2),
+            proxy_request_with_limit(
+                Request::builder()
+                    .method("POST")
+                    .uri("/upload")
+                    .body(Body::from_stream(body_stream))
+                    .expect("request"),
+                &"127.0.0.1".to_string(),
+                port,
+                None,
+                false,
+                4,
+            ),
+        )
+        .await
+        .expect("oversized streaming body timeout");
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
     }
 }

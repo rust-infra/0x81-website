@@ -7,6 +7,11 @@
 > **2027-01-02 后续迁移更新**：`/internal/users/ensure` 已从 `moyan-backend`
 > 迁到 `micro-inkspeak-backend`（内部 HTTP `:4330`），`AUTH_MOYAN_INTERNAL_URL`
 > 默认改为 `http://micro-inkspeak-backend:4330`；数据库仍沿用保留的 `moyan` 库。
+>
+> **2027-01-03 安全收敛**：`/internal/auth/verify` 拆到独立内部监听
+> `AUTH_INTERNAL_HTTP_ADDR`（默认 `0.0.0.0:4331`）；公开监听 `AUTH_HTTP_ADDR`
+> （默认 `0.0.0.0:4326`）只保留 `/api/auth/*` 与 `/health`，`AUTH_SERVICE_URL`
+> 默认改为 `http://micro-auth-backend:4331`。
 
 ## 1. 目标与范围
 

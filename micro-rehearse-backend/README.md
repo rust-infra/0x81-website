@@ -23,7 +23,7 @@ RPC 身份来自网关注入的 `X-User-Id` / `X-User-Email` / `X-User-Name` / `
 
 - `GET /health`：返回 `status`、`database`、`dialect`、`database_defaulted`。
 - 旧 REST 兼容层：`/api/rehearse/*`（`whoami`、`scenarios`、`quota`、`turn`、`summary`、`interpret/translate`、`scenario/draft`、`material/profile`、`settings`、`podcast/translations*`）。
-- 兼容层通过 `AUTH_SERVICE_URL` 调用 `micro-auth-backend` 的 `POST /internal/auth/verify` 校验 Bearer JWT；未配置时 fail closed（503）。
+- 兼容层通过 `AUTH_SERVICE_URL` 调用 `micro-auth-backend` 内部 `POST /internal/auth/verify` 校验 Bearer JWT（默认 `http://micro-auth-backend:4331`）；未配置时 fail closed（503）。
 - `POST /api/rehearse/material/text`：multipart 上传；`images` 优先走视觉 OCR，否则解析第一份 `docs`（仅 `.pdf` / `.docx`，10 MiB 上限，全程内存处理）。
 - 数字人代理：`POST /api/rehearse/podcast/clips`、`GET /api/rehearse/podcast/clips/{key}`、`GET /api/rehearse/podcast/clips/{key}/video`（支持 `Range`，响应体流式转发）、`GET /api/rehearse/podcast/poster`（流式转发）；上游未配置时返回 503。
 
@@ -43,7 +43,7 @@ RPC 身份来自网关注入的 `X-User-Id` / `X-User-Email` / `X-User-Name` / `
 | `REHEARSE_DATABASE_URL` | 是 | 指向 `rehearse` 库（兼容 `DATABASE_URL`） |
 | `REHEARSE_HTTP_ADDR` | 否 | 默认 `0.0.0.0:4324` |
 | `REHEARSE_LLM_BASE_URL` / `REHEARSE_LLM_API_KEY` / `REHEARSE_LLM_MODEL` | 否 | LLM 兜底配置；`rehearse_settings.llm` 为权威 |
-| `AUTH_SERVICE_URL` | HTTP 兼容层需要 | 如 `http://micro-auth-backend:4326`；用于校验旧 REST/multipart/视频/海报请求的 JWT |
+| `AUTH_SERVICE_URL` | HTTP 兼容层需要 | 默认 `http://micro-auth-backend:4331`；用于校验旧 REST/multipart/视频/海报请求的 JWT |
 | `DIGITAL_HUMAN_URL` | 否 | 数字人片段服务；为空时片段接口返回 503，配置后代理 `/v1/clips`、`/v1/clips/{key}`、`/v1/clips/{key}/video`、`/v1/poster` |
 | `MICRO_TRANSPORT` / `MICRO_REGISTRY` | 否 | 默认 `grpc` / `mdns` |
 

@@ -245,10 +245,12 @@ async fn read_cached(
     Ok(Some(resp))
 }
 
+pub(crate) const DEFAULT_PODCAST_CACHE_DIR: &str = "data/podcast";
+
 fn cache_dir() -> PathBuf {
     std::env::var("PODCAST_CACHE_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("data/podcast"))
+        .unwrap_or_else(|_| PathBuf::from(DEFAULT_PODCAST_CACHE_DIR))
 }
 
 fn is_valid_video_id(id: &str) -> bool {

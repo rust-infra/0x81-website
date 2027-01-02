@@ -25,7 +25,8 @@ cargo run
 - JSON business APIs go through `micro-gateway` (`api.0x81.uk/api/v1`).
   STT/TTS, podcast audio, clip video and poster remain internal HTTP compatibility
   endpoints under `src/handler/http.rs` and verify Bearer tokens through
-  `micro-auth-backend`'s `/internal/auth/verify`.
+  `micro-auth-backend`'s internal `/internal/auth/verify` (`AUTH_SERVICE_URL`,
+  default `http://micro-auth-backend:4331`).
 - Rate limiting belongs to `micro-gateway` (`GATEWAY_RATE_LIMITS`), not this
   service. Do not add an in-process rate limiter here.
 - Business errors travel in `common.v1.Result` at field 100; transport/internal

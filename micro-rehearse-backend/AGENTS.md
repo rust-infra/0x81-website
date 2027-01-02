@@ -34,7 +34,8 @@ micro describe micro-rehearse-backend --version <version> --json
   (`X-User-Id`, `X-User-Status`, ...); do not verify JWTs in this service.
 - The internal HTTP listener in `src/http.rs` keeps the legacy
   `/api/rehearse/*` JSON shapes and verifies Bearer tokens by calling
-  `micro-auth-backend`'s `POST /internal/auth/verify` (`AUTH_SERVICE_URL`).
+  `micro-auth-backend`'s internal `POST /internal/auth/verify`
+  (`AUTH_SERVICE_URL`, default `http://micro-auth-backend:4331`).
 - Business errors travel in `common.v1.Result` at field 100; transport/internal
   failures use `rust_micro::Error`.
 - For external drivers, enable the matching `rust-micro` feature and call

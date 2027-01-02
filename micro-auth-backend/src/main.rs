@@ -38,6 +38,7 @@ async fn main() -> Result<()> {
         service = %config.service_name,
         version = %config.service_version,
         http_addr = %config.http_addr,
+        internal_http_addr = %config.internal_http_addr,
         transport = %config.transport,
         "micro-auth-backend starting"
     );
@@ -50,9 +51,17 @@ async fn main() -> Result<()> {
             .await
             .map_err(|error| Error::internal_server_error("micro-auth-backend", error.to_string()))
     };
+    let internal_http_domain = Arc::clone(&domain);
+    let internal_http_addr = config.internal_http_addr.clone();
+    let internal_http_task = async move {
+        http::serve_internal(&internal_http_addr, internal_http_domain)
+            .await
+            .map_err(|error| Error::internal_server_error("micro-auth-backend", error.to_string()))
+    };
 
     tokio::select! {
         result = service.run() => result,
         result = http_task => result,
+        result = internal_http_task => result,
     }
 }

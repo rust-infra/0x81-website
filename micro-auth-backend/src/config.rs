@@ -5,6 +5,7 @@ use std::fmt;
 const DEFAULT_SERVICE_NAME: &str = "micro-auth-backend";
 const DEFAULT_SERVICE_VERSION: &str = "1.0.0";
 const DEFAULT_HTTP_ADDR: &str = "0.0.0.0:4326";
+const DEFAULT_INTERNAL_HTTP_ADDR: &str = "0.0.0.0:4331";
 const DEFAULT_TRANSPORT: &str = "grpc";
 const DEFAULT_GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const DEFAULT_GOOGLE_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v3/userinfo";
@@ -20,6 +21,9 @@ pub struct Config {
     pub service_version: String,
     /// Internal HTTP listen address (`AUTH_HTTP_ADDR`).
     pub http_addr: String,
+    /// Internal-only HTTP listen address (`AUTH_INTERNAL_HTTP_ADDR`) for
+    /// `/internal/auth/verify` and `/health`.
+    pub internal_http_addr: String,
     /// Postgres connection to the `moyan` database (`AUTH_DATABASE_URL`).
     pub database_url: Option<String>,
     /// HS256 signing secret (`AUTH_JWT_SECRET`).
@@ -91,6 +95,8 @@ impl Config {
             service_version: value("AUTH_SERVICE_VERSION")
                 .unwrap_or_else(|| DEFAULT_SERVICE_VERSION.to_owned()),
             http_addr: value("AUTH_HTTP_ADDR").unwrap_or_else(|| DEFAULT_HTTP_ADDR.to_owned()),
+            internal_http_addr: value("AUTH_INTERNAL_HTTP_ADDR")
+                .unwrap_or_else(|| DEFAULT_INTERNAL_HTTP_ADDR.to_owned()),
             database_url: value("AUTH_DATABASE_URL"),
             jwt_secret,
             transport: value("MICRO_TRANSPORT").unwrap_or_else(|| DEFAULT_TRANSPORT.to_owned()),
@@ -137,12 +143,14 @@ mod tests {
             "AUTH_JWT_SECRET" => Some("secret".to_owned()),
             "AUTH_DATABASE_URL" => Some("postgres://localhost/moyan".to_owned()),
             "AUTH_HTTP_ADDR" => Some("127.0.0.1:4327".to_owned()),
+            "AUTH_INTERNAL_HTTP_ADDR" => Some("127.0.0.1:4332".to_owned()),
             "MOYAN_KIMI_BASE_URL" => Some("http://127.0.0.1:9999".to_owned()),
             _ => None,
         })
         .expect("config");
         assert_eq!(config.service_name, "micro-auth-backend");
         assert_eq!(config.http_addr, "127.0.0.1:4327");
+        assert_eq!(config.internal_http_addr, "127.0.0.1:4332");
         assert_eq!(
             config.database_url.as_deref(),
             Some("postgres://localhost/moyan")

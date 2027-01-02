@@ -1,9 +1,10 @@
 # 生产部署专用 Compose：所有服务只拉私有 GHCR 镜像，**没有任何 build**。
 #
 # 与 docker-compose.yml（本地开发 / 后备构建）的关系：
-#   - 服务名、端口、网络依赖、环境变量、卷与 healthcheck 保持一致；
+#   - 服务名、容器端口、网络依赖、环境变量、卷与 healthcheck 保持一致；
 #   - 区别只在「镜像来源」：这里全部是 ghcr.io/rust-infra/0x81-website-<service>，
 #     不再本地 build，也不挂载 ./bin/website-rs。
+#   - 生产只为 website-rs 发布 80/443；其它前端/后端都只在 compose 内网可达。
 #   - 改动 docker-compose.yml 的运行配置时，请同步这里（反之亦然）。
 #
 # 用法（服务器侧脚本会自动 export IMAGE_TAG 并调用 compose）：
@@ -22,38 +23,28 @@ x-logging: &default-logging
 services:
   website:
     image: ghcr.io/rust-infra/0x81-website-website:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "4321:4321"
     restart: unless-stopped
     logging: *default-logging
 
   0xindex:
     image: ghcr.io/rust-infra/0x81-website-0xindex:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "4320:4320"
     restart: unless-stopped
     logging: *default-logging
 
   crab-web:
     image: ghcr.io/rust-infra/0x81-website-crab-web:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "4322:4322"
     restart: unless-stopped
     logging: *default-logging
 
   micro-web:
     # rust-micro 产品站（rust-micro.0x81.uk）。Astro 静态站 + Caddy，端口 4326。
     image: ghcr.io/rust-infra/0x81-website-micro-web:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "4326:4326"
     restart: unless-stopped
     logging: *default-logging
 
   memory-web:
     # auto-memory-rs 产品站（memory.0x81.uk）。Astro 静态站 + Caddy，端口 4327。
     image: ghcr.io/rust-infra/0x81-website-memory-web:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "4327:4327"
     restart: unless-stopped
     logging: *default-logging
 
@@ -62,8 +53,6 @@ services:
     # `/api/*` 是二进制/multipart 兼容端点（STT/TTS、音频、数字人海报/视频）；
     # 业务 JSON API 统一经 api.0x81.uk → micro-gateway。
     image: ghcr.io/rust-infra/0x81-website-inkspeak-web:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "4328:4328"
     depends_on:
       - micro-inkspeak-backend
       - micro-gateway
@@ -119,12 +108,13 @@ services:
     restart: "no"
 
   micro-auth-backend:
-    # 统一登录 / JWT 签发与校验（内部 HTTP :4326，不发布宿主端口）。
+    # 统一登录 / JWT 签发与校验（公开 HTTP :4326 + 内部 verify :4331，不发布宿主端口）。
     image: ghcr.io/rust-infra/0x81-website-micro-auth-backend:${IMAGE_TAG:?IMAGE_TAG is required}
     environment:
       - AUTH_SERVICE_NAME=${AUTH_SERVICE_NAME:-micro-auth-backend}
       - AUTH_SERVICE_VERSION=${AUTH_SERVICE_VERSION:-1.0.0}
       - AUTH_HTTP_ADDR=0.0.0.0:4326
+      - AUTH_INTERNAL_HTTP_ADDR=0.0.0.0:4331
       - AUTH_DATABASE_URL=${AUTH_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
       - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
       - GOOGLE_CLIENT_ID=${MOYAN_GOOGLE_CLIENT_ID:-}
@@ -200,8 +190,6 @@ services:
 
   moyan-web:
     image: ghcr.io/rust-infra/0x81-website-moyan-web:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "5000:5000"
     depends_on:
       - micro-gateway
       - micro-auth-backend
@@ -210,8 +198,6 @@ services:
 
   moyan-admin:
     image: ghcr.io/rust-infra/0x81-website-moyan-admin:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "5001:5001"
     depends_on:
       - micro-gateway
       - micro-admin-backend
@@ -226,7 +212,7 @@ services:
       - REHEARSE_SERVICE_VERSION=${REHEARSE_SERVICE_VERSION:-1.0.0}
       - REHEARSE_HTTP_ADDR=0.0.0.0:4324
       - REHEARSE_DATABASE_URL=${REHEARSE_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/rehearse?sslmode=disable}
-      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4331}
       - REHEARSE_LLM_BASE_URL=${REHEARSE_LLM_BASE_URL:-}
       - REHEARSE_LLM_API_KEY=${REHEARSE_LLM_API_KEY:-}
       - REHEARSE_LLM_MODEL=${REHEARSE_LLM_MODEL:-}
@@ -259,10 +245,13 @@ services:
       - INKSPEAK_SERVICE_VERSION=${INKSPEAK_SERVICE_VERSION:-1.0.0}
       - INKSPEAK_HTTP_ADDR=0.0.0.0:4330
       - INKSPEAK_DATABASE_URL=${INKSPEAK_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
-      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4331}
       - MOYAN_INTERNAL_TOKEN=${MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
       - DIGITAL_HUMAN_URL=${DIGITAL_HUMAN_URL:-}
       - PODCAST_CACHE_DIR=/data/podcast
+      - PODCAST_CACHE_MAX_AGE_DAYS=${PODCAST_CACHE_MAX_AGE_DAYS:-7}
+      - PODCAST_CACHE_MAX_BYTES=${PODCAST_CACHE_MAX_BYTES:-1073741824}
+      - PODCAST_CACHE_PRUNE_INTERVAL_SECS=${PODCAST_CACHE_PRUNE_INTERVAL_SECS:-21600}
       - MOYAN_LLM_PROXY=${MOYAN_LLM_PROXY:-}
       - MICRO_TRANSPORT=grpc
       - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
@@ -284,8 +273,6 @@ services:
 
   rehearse-web:
     image: ghcr.io/rust-infra/0x81-website-rehearse-web:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "5002:4324"
     depends_on:
       - micro-rehearse-backend
       - micro-auth-backend
@@ -412,6 +399,7 @@ services:
       - "443:443"
     environment:
       - RUST_LOG=info
+      - WEBSITE_RS_MAX_BODY_BYTES=${WEBSITE_RS_MAX_BODY_BYTES:-33554432}
       - PROXY_UPSTREAM_HOST_TACT=website
       - PROXY_UPSTREAM_HOST_INDEX=0xindex
       - PROXY_UPSTREAM_HOST_CRAB=crab-web

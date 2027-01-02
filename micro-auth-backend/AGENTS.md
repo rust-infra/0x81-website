@@ -32,8 +32,9 @@ micro describe micro-auth-backend --version <version> --json
   generated `AuthServiceService` trait in `src/handler.rs`.
 - Register generated services with `register_auth_service`; do not add a
   parallel `#[rust_micro::service]` endpoint surface.
-- HTTP-only endpoints (`/api/auth/*`, `/internal/auth/verify`, `/health`) live
-  in the internal axum listener in `src/http.rs` and keep the legacy
+- Public HTTP endpoints (`/api/auth/*`, `/health`) and the internal
+  `/internal/auth/verify` listener are split in `src/http.rs`; `auth.0x81.uk`
+  must only route to the public listener. Public endpoints keep the legacy
   `{success, data}` / `{success:false, error}` JSON shapes.
 - Return `rust_micro::Error` 401 from `VerifyToken` for invalid/expired/inactive
   tokens; business login errors use `AppError`.
