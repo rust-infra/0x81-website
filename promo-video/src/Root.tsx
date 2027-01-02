@@ -1,6 +1,7 @@
 import React from 'react';
 import {Composition} from 'remotion';
 import {PortraitPromo} from './PortraitPromo';
+import {FoxIntro, FOX_INTRO_SECONDS} from './FoxIntro';
 import {PlaceholderScreen} from './components/PlaceholderScreen';
 import {FPS, HEIGHT, WIDTH} from './theme';
 import type {PromoProps} from './types';
@@ -194,6 +195,14 @@ export const RemotionRoot: React.FC = () => {
         width={WIDTH}
         height={HEIGHT}
         defaultProps={defaultProps}
+      />
+      <Composition
+        id="FoxIntro"
+        component={FoxIntro}
+        durationInFrames={Math.round(FOX_INTRO_SECONDS * FPS)}
+        fps={FPS}
+        width={WIDTH}
+        height={HEIGHT}
       />
       <Composition
         id="MockRecording"

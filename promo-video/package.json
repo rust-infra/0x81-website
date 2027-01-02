@@ -8,6 +8,7 @@
     "studio": "remotion studio",
     "render": "remotion render PortraitPromo out/PortraitPromo.mp4",
     "still": "remotion still PortraitPromo out/still.png",
+    "render:fox": "remotion render FoxIntro out/FoxIntro.mp4",
     "typecheck": "tsc --noEmit",
     "record": "bash scripts/record-simulator.sh"
   },
