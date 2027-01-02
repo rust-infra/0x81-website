@@ -1,14 +1,13 @@
 name: Rust Checks
 
-# Rust 服务的门禁（`website-rs` / `agent-api` / `micro-gateway` /
+# Rust 服务的门禁（`agent-api` / `micro-gateway` /
 # `micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend` /
 # `micro-inkspeak-backend`）：
 # fmt → clippy -D warnings → test → release build。
 #
 # **为什么需要它**：`docker-build.yml` 只验证镜像能否构建（编得过就行，不看告警）。
 # 于是 fmt 漂移、clippy 告警、测试挂掉这三类问题只会在部署时（或永远不）暴露。
-# `website-rs` 是**全部流量的入口**，它的 `resolve_upstream` 出错不会报错、只会静默把
-# 请求丢到占位路由；`agent-api` / `micro-gateway` 是 Agent API 的核心 Rust 服务。
+# `agent-api` / `micro-gateway` 是 Agent API 的核心 Rust 服务。
 #
 # 顺序与 tact 上的本地推送门禁一致：fmt → clippy → test → release build。
 on:
@@ -18,7 +17,6 @@ on:
     # ⚠️ 如果将来把本 workflow 设成 required status check，路径过滤会让
     # 不匹配的 PR 永远停在 "Expected — waiting"；那时要把 paths 去掉。
     paths:
-      - "website-rs/**"
       - "agent-api/**"
       - "micro-gateway/**"
       - "micro-auth-backend/**"
@@ -28,7 +26,6 @@ on:
       - ".github/workflows/rust-checks.yml"
   pull_request:
     paths:
-      - "website-rs/**"
       - "agent-api/**"
       - "micro-gateway/**"
       - "micro-auth-backend/**"
@@ -51,7 +48,6 @@ jobs:
       matrix:
         crate:
           [
-            website-rs,
             agent-api,
             micro-gateway,
             micro-auth-backend,
@@ -97,13 +93,11 @@ jobs:
           exit 1
 
       # 三个 crate 的单元/集成测试：
-      #   - website-rs：8 个路由/缓存/请求 Host 测试
       #   - agent-api：14 个 JSON/protobuf/Result/流式/真实 gRPC transport 测试
       #   - micro-gateway：真实 gRPC 转发、鉴权、身份注入与 Redis 共享限流测试
       - name: Test
         run: cargo test --all-targets
 
       # 这一步覆盖「release 能不能编出来」——此前没有任何地方验过它。
-      # 产物不发布，发布在 release-rust-binaries.yml。
       - name: Build (release)
         run: cargo build --release

@@ -3,8 +3,8 @@
 # 与 docker-compose.yml（本地开发 / 后备构建）的关系：
 #   - 服务名、容器端口、网络依赖、环境变量、卷与 healthcheck 保持一致；
 #   - 区别只在「镜像来源」：这里全部是 ghcr.io/rust-infra/0x81-website-<service>，
-#     不再本地 build，也不挂载 ./bin/website-rs。
-#   - 生产只为 website-rs 发布 80/443；其它前端/后端都只在 compose 内网可达。
+#     不再本地 build。
+#   - 生产只为 edge-gateway 发布 80/443；其它前端/后端都只在 compose 内网可达。
 #   - 改动 docker-compose.yml 的运行配置时，请同步这里（反之亦然）。
 #
 # 用法（服务器侧脚本会自动 export IMAGE_TAG 并调用 compose）：
@@ -283,7 +283,7 @@ services:
   agent-api:
     # Tact agent API（rust-micro gRPC transport + tact_agent_sdk）。
     # 只在 compose 内网提供 go-micro gRPC transport，不 publish 宿主机端口；
-    # 公网经 website-rs（api.0x81.uk 通用 / agent.0x81.uk 专用别名）
+    # 公网经 edge-gateway（api.0x81.uk 通用 / agent.0x81.uk 专用别名）
     # → micro-gateway → agent-api 进入。
     image: ghcr.io/rust-infra/0x81-website-agent-api:${IMAGE_TAG:?IMAGE_TAG is required}
     environment:
@@ -314,7 +314,7 @@ services:
     # header 把请求经 rust-micro gRPC transport 转发给注册中心里的服务。
     # 默认拒绝未配置策略的服务：管理端走 X-Admin-Token，用户服务走 JWT，
     # 仅显式列入 GATEWAY_PUBLIC_SERVICES 的服务允许匿名访问。
-    # 对外由 website-rs 的 api.0x81.uk（通用）与 agent.0x81.uk（Agent 别名）
+    # 对外由 edge-gateway 的 api.0x81.uk（通用）与 agent.0x81.uk（Agent 别名）
     # 路由到这里（容器内 :8080）。
     image: ghcr.io/rust-infra/0x81-website-micro-gateway:${IMAGE_TAG:?IMAGE_TAG is required}
     environment:
@@ -357,10 +357,10 @@ services:
 
   portainer:
     # Docker 管理面板（docker.0x81.uk）。只在 Compose 内网监听 :9000（HTTP），
-    # 不向宿主机 publish 端口；公网只经 website-rs 反代进入。
+    # 不向宿主机 publish 端口；公网只经 edge-gateway 反代进入。
     # ⚠️ 挂 docker.sock = 宿主机 root 等价：公网访问前必须加 Cloudflare Access；
     #    首次设置管理员看 `docker compose -f docker-compose.prod.yml logs portainer`。
-    # ⚠️ website-rs 只做普通 HTTP 反代，Portainer 的 WebSocket 终端/实时日志不走这里；
+    # Portainer 的 REST 与 WebSocket（终端/实时日志）都经 edge-gateway 反代；
     #    容器管理与镜像删除走 REST，正常可用。
     image: ${PORTAINER_IMAGE:-portainer/portainer-ce:lts}
     volumes:
@@ -370,8 +370,8 @@ services:
     logging: *default-logging
 
   prometheus:
-    # 指标抓取 + 自带 UI：只从 compose 内网抓 website-rs:9100；页面经
-    # website-rs 的 prometheus.0x81.uk 暴露，不发布宿主机端口。
+    # 指标抓取 + 自带 UI：只从 compose 内网抓 edge-gateway:9100；页面经
+    # edge-gateway 的 prometheus.0x81.uk 暴露，不发布宿主机端口。
     # 15 天 / 512MB 双上限，避免监控自身把磁盘吃满。
     image: ${PROMETHEUS_IMAGE:-prom/prometheus:v3.15.1}
     volumes:
@@ -392,33 +392,31 @@ services:
       retries: 3
       start_period: 10s
 
-  website-rs:
-    image: ghcr.io/rust-infra/0x81-website-website-rs:${IMAGE_TAG:?IMAGE_TAG is required}
+  edge-gateway:
+    image: ghcr.io/rust-infra/0x81-website-edge-gateway:${IMAGE_TAG:?IMAGE_TAG is required}
     ports:
       - "80:80"
       - "443:443"
     environment:
-      - RUST_LOG=info
-      - WEBSITE_RS_MAX_BODY_BYTES=${WEBSITE_RS_MAX_BODY_BYTES:-33554432}
-      - PROXY_UPSTREAM_HOST_TACT=website
-      - PROXY_UPSTREAM_HOST_INDEX=0xindex
-      - PROXY_UPSTREAM_HOST_CRAB=crab-web
-      - PROXY_UPSTREAM_HOST_MOYAN=moyan-web
-      - PROXY_UPSTREAM_HOST_MOYAN_ADMIN=moyan-admin
-      - PROXY_UPSTREAM_AUTH=micro-auth-backend
-      - PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web
-      - PROXY_UPSTREAM_HOST_DOCKER=portainer
-      - PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus
-      - METRICS_PORT=9100
-      - PROXY_UPSTREAM_HOST_AGENT=micro-gateway
-      - PROXY_UPSTREAM_HOST_API=micro-gateway
-      - PROXY_UPSTREAM_HOST_MICRO=micro-web
-      - PROXY_UPSTREAM_HOST_MEMORY=memory-web
-      - PROXY_UPSTREAM_HOST_INKSPEAK=inkspeak-web
+      - EDGE_GATEWAY_MAX_BODY_BYTES=${EDGE_GATEWAY_MAX_BODY_BYTES:-33554432}
+      - PROXY_UPSTREAM_HOST_TACT=${PROXY_UPSTREAM_HOST_TACT:-website}
+      - PROXY_UPSTREAM_HOST_INDEX=${PROXY_UPSTREAM_HOST_INDEX:-0xindex}
+      - PROXY_UPSTREAM_HOST_CRAB=${PROXY_UPSTREAM_HOST_CRAB:-crab-web}
+      - PROXY_UPSTREAM_HOST_MOYAN=${PROXY_UPSTREAM_HOST_MOYAN:-moyan-web}
+      - PROXY_UPSTREAM_HOST_MOYAN_ADMIN=${PROXY_UPSTREAM_HOST_MOYAN_ADMIN:-moyan-admin}
+      - PROXY_UPSTREAM_AUTH=${PROXY_UPSTREAM_AUTH:-micro-auth-backend}
+      - PROXY_UPSTREAM_HOST_REHEARSE=${PROXY_UPSTREAM_HOST_REHEARSE:-rehearse-web}
+      - PROXY_UPSTREAM_HOST_DOCKER=${PROXY_UPSTREAM_HOST_DOCKER:-portainer}
+      - PROXY_UPSTREAM_HOST_PROMETHEUS=${PROXY_UPSTREAM_HOST_PROMETHEUS:-prometheus}
+      - PROXY_UPSTREAM_HOST_AGENT=${PROXY_UPSTREAM_HOST_AGENT:-micro-gateway}
+      - PROXY_UPSTREAM_HOST_API=${PROXY_UPSTREAM_HOST_API:-micro-gateway}
+      - PROXY_UPSTREAM_HOST_MICRO=${PROXY_UPSTREAM_HOST_MICRO:-micro-web}
+      - PROXY_UPSTREAM_HOST_MEMORY=${PROXY_UPSTREAM_HOST_MEMORY:-memory-web}
+      - PROXY_UPSTREAM_HOST_INKSPEAK=${PROXY_UPSTREAM_HOST_INKSPEAK:-inkspeak-web}
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
-      # 证书是纯手工部署件，不进 git / 镜像；只挂这一个（不再挂 ./bin）。
+      # 证书是纯手工部署件，不进 git / 镜像。
       - ./certs:/certs:ro,Z
     depends_on:
       - website

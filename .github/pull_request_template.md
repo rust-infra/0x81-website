@@ -7,7 +7,7 @@
 - [ ] `micro-{gateway,auth,admin,rehearse}-backend/` 改了 → `cd <crate> && cargo test`（与 `rust-checks.yml` 矩阵一致）
 - [ ] `moyan-admin/` 改了 → `cd moyan-admin && npm test && npm run build`
 - [ ] `rehearse-app/` 改了 → `cd rehearse-app && npm test && npm run typecheck`（28 个测试文件）
-- [ ] `website-rs/` 改了 → `scripts/check-rust.sh`
+- [ ] `edge-gateway/` 改了 → `scripts/check-edge-gateway.sh`
 - [ ] 设计稿跟着改了（换库 / 改路由 / 改契约时**必须**改 `docs/superpowers/specs/`）
 
 ## 跨 App 同步（设计稿 §8.4）

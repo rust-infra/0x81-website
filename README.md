@@ -14,8 +14,8 @@ Host 分流网关 + 多个产品站点与服务：
 | `admin-moyan.0x81.uk` | `moyan-admin` | 墨言 / 职演管理后台（`:5001`；`/api/admin/files/*` → `micro-admin-backend:4325`，其余 `/api/*` → `micro-gateway:8080`）。旧名 `admin.moyan.0x81.uk` 也路由到 5001 |
 | `auth.0x81.uk` | `micro-auth-backend` | **统一登录 / JWT 入口**。独立 auth 服务公开 HTTP `:4326`、内部校验 `:4331`（均不经前端）；Google / Kimi / Telegram 登录、`/api/auth/*` 与 `AuthService.VerifyToken` 都在这里。设计见 `docs/superpowers/specs/2027-01-02-micro-auth-backend-design.md` |
 | `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/v1` → `micro-gateway:8080`，`/api/rehearse/*` → `micro-rehearse-backend:4324`，`/api/auth/*` → `micro-auth-backend:4326`，其余路径是 Expo Web 产物（Telegram Mini App）。设计见 `docs/superpowers/specs/2027-01-02-micro-rehearse-backend-design.md` |
-| `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
-| `prometheus.0x81.uk` | `prometheus` | 监控查询 UI（Prometheus 自带页面，容器内 HTTP `:9090`，不对外发布宿主机端口）。抓取 `website-rs:9100`；UI 经 `website-rs` 反代，**必须套 Cloudflare Access** |
+| `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `edge-gateway` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
+| `prometheus.0x81.uk` | `prometheus` | 监控查询 UI（Prometheus 自带页面，容器内 HTTP `:9090`，不对外发布宿主机端口）。抓取 `edge-gateway:9100`；UI 经 `edge-gateway` 反代，**必须套 Cloudflare Access** |
 | `api.0x81.uk` | `micro-gateway` | **通用 API 公网入口**。`ANY /api/v1` 按 `Micro-Service` / `Micro-Method` header 路由；**默认拒绝未配置策略的服务（403）**，仅放行 `GATEWAY_AUTH_SERVICES` / `GATEWAY_USER_AUTH_SERVICES` / `GATEWAY_PUBLIC_SERVICES` 中的服务，并执行鉴权与限流。不发布宿主机端口 |
 | `agent.0x81.uk` | `micro-gateway` → `agent-api` | **Agent API**。`micro-gateway` 暴露 HTTP `ANY /api/v1`，要求用户 JWT 后经 rust-micro gRPC transport 转发给 `agent-api`（Tact agent，内部 `:4325`）。两者都不发布宿主机端口 |
 
@@ -30,7 +30,7 @@ Internet / 浏览器 / App / Telegram Mini App
 Cloudflare（Proxied / Full (strict) / Always Use HTTPS）
         │
         ▼
-website-rs :80/:443（Axum：Host 路由 / TLS / CORS / 压缩）
+edge-gateway :80/:443（Caddy：Host 路由 / TLS / 流式反代 / CORS / 压缩）
   ├─ 0x81.uk / www.0x81.uk        → 0xindex :4320（Astro/Bun）
   ├─ tact.0x81.uk                 → website :4321（Astro/Bun）
   ├─ crab.0x81.uk                 → crab-web :4322（Astro/Bun）
@@ -87,7 +87,7 @@ Caddy 内部分流：
 
 ```
 0x81-website/
-├── website-rs/       # 入口网关（Rust / Axum :80）
+├── edge-gateway/     # 入口网关（Caddy 2 :80/:443；路由与缓存策略见 Caddyfile）
 ├── 0xindex/          # 主站 ai.0x81（Astro → Bun :4320）
 ├── website/          # tact 站（Astro → Bun :4321）
 ├── crab-web/         # CrabBridge 站（Astro → Bun :4322）
@@ -114,11 +114,12 @@ Caddy 内部分流：
 
 ### 请求路径
 
-1. 流量进入 `website-rs:80`
-2. `proxy_or_next` 按 `Host` 反代到对应上游
+1. 流量进入 `edge-gateway:80/:443`（生产 TLS 终止用 Cloudflare Origin Certificate；本地 dev 走 `Caddyfile.http` 仅 HTTP :80）
+2. Caddy 按 Host 路由到对应上游（`edge-gateway/Caddyfile` 的 `import https_*` 列表；`routes.caddy` 提供共享片段）
 3. 转发时默认将 `Host` 改写为 `localhost:<port>`；Portainer / Prometheus 保留原始 `Host`
-4. 最外层 `log_request` 记录每个请求的 `host`、`method`、`path`、`status`、`duration_ms`
-5. 回写响应时注入 `Cache-Control`，并经 gzip（`CompressionLayer`）与 CORS（`CorsLayer`）
+4. 请求体经 `request_body { max_size }` 流式限制（`EDGE_GATEWAY_MAX_BODY_BYTES` 默认 32 MiB，超限 413）；请求/响应均流式转发
+5. 响应注入 `Cache-Control`，带宽松 CORS 头（预检 `OPTIONS` 直接 204），并用 `encode zstd gzip` 压缩
+6. JSON access log 记录 `request.host` / `request.method` / `request.uri` / `status` / `duration`（`Authorization`/`Cookie` 默认脱敏为 `REDACTED`）
 
 Compose 环境变量：
 
@@ -131,7 +132,8 @@ Compose 环境变量：
 - `PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web`（职演 Web/API 入口；容器内部监听 4324，`/api/v1` 再反代到 gateway）
 - `PROXY_UPSTREAM_HOST_DOCKER=portainer`（Docker 管理面板；端口写死 9000，不发布宿主机端口）
 - `PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus`（Prometheus UI/API；端口写死 9090，不发布宿主机端口）
-- `METRICS_PORT=9100`（website-rs 的内网 `/metrics` 端口，仅供 Prometheus 抓取）
+- `EDGE_GATEWAY_MAX_BODY_BYTES=33554432`（请求体上限，字节；响应流不缓冲）
+- `edge-gateway` 在容器内网固定 `:9100/metrics` 暴露 Prometheus 指标，不发布宿主机端口
 - `PROXY_UPSTREAM_HOST_API=micro-gateway`（通用 micro-gateway 公网入口；HTTP `/api/v1` 按服务路由，响应固定 `no-store`）
 - `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`（Agent API 专用别名；HTTP `/api/v1` 由 micro-gateway 转成 gRPC 再打给 agent-api）
 - `PROXY_UPSTREAM_HOST_MICRO=micro-web`（rust-micro 产品站；端口写死 4326）
@@ -142,13 +144,14 @@ Compose 环境变量：
 
 | 能力 | 说明 |
 |------|------|
-| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`inkspeak` → 4328，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4326（micro-auth-backend）**，**`rehearse` → 4324（rehearse-web；内部再分流 gateway / rehearse / auth）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`api` → 8080（micro-gateway 通用入口）**，**`agent` → 8080（micro-gateway → agent-api 专用别名）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
-| TLS | rustls 监听 443（`TLS_CERT_PATH` / `TLS_KEY_PATH`，Cloudflare Origin Certificate）；未配置则仅 HTTP |
-| 压缩 | `CompressionLayer` |
-| CORS | `CorsLayer::permissive()` |
-| 缓存头 | `/_astro/*` 一年 `immutable`；HTML `max-age=60, must-revalidate`；图片/字体一天；错误 `no-store` |
-| 耗时日志 | 所有反代与本地请求都经最外层 `log_request`，输出 `host` / `method` / `path` / `status` / `duration_ms` |
-| 指标 | `website-rs:9100/metrics`（仅 Compose 内网）暴露请求计数与耗时直方图，由 Prometheus 抓取 |
+| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`inkspeak` → 4328，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4326（micro-auth-backend）**，**`rehearse` → 4324（rehearse-web；内部再分流 gateway / rehearse / auth）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`api` → 8080（micro-gateway 通用入口）**，**`agent` → 8080（micro-gateway → agent-api 专用别名）**。Caddy 同时处理 HTTP/1.1 `Host` 与 HTTP/2 `:authority`；未匹配域名的 HTTPS 请求只有 `/health` 200，其余 404 |
+| TLS | Caddy 监听 443，加载 `TLS_CERT_PATH` / `TLS_KEY_PATH`（Cloudflare Origin Certificate）；证书缺失或错误时容器启动失败（fail closed），本地 dev 用 `Caddyfile.http` 仅 HTTP |
+| 压缩 | `encode zstd gzip`（标准 Caddy 不含 brotli；Cloudflare 侧负责客户端压缩） |
+| CORS | 预检 `OPTIONS` 返回 204 + 宽松头；正常响应带 `Access-Control-Allow-Origin: *` |
+| 缓存头 | `/_astro/*` 一年 `immutable`；HTML / 无扩展名 `max-age=60, must-revalidate`；图片/字体一天；其它 60 秒；错误与 `api`/`agent`/`docker`/`prometheus` 固定 `no-store` |
+| 耗时日志 | Caddy JSON access log：`request.host` / `request.method` / `request.uri` / `status` / `duration`；敏感头默认 `REDACTED` |
+| 指标 | `edge-gateway:9100/metrics`（仅 Compose 内网）暴露 Caddy Prometheus 指标（`caddy_http_*`），由 Prometheus 抓取 |
+| 请求体/流式 | 流式反代；`EDGE_GATEWAY_MAX_BODY_BYTES` 默认 32 MiB，超限 413；支持 WebSocket / SSE（原 website-rs 不支持 upgrade） |
 | 健康检查 | `GET /health` |
 
 ### HTTPS（Cloudflare Full (strict)）
@@ -165,30 +168,29 @@ Compose 环境变量：
    ```bash
    scp certs/origin.pem certs/origin-key.pem <server>:/root/Projects/0x81-website/certs/
    ssh <server> 'chmod 600 /root/Projects/0x81-website/certs/origin-key.pem'
-   ssh <server> 'cd /root/Projects/0x81-website && docker compose restart website-rs'
+   ssh <server> 'cd /root/Projects/0x81-website && docker compose restart edge-gateway'
    ```
-   ⚠️ 路径写错**不会**报错：docker 会把不存在的宿主目录新建出来，证书静静躺在没人挂载的地方。
-   只重启 `docker compose up -d` 也不够——挂载内容变化不触发重建，要 `restart website-rs`。
-4. `docker compose up -d` 后网关同时监听 80/443，然后**跑一次自检**：`scripts/check-tls.sh`
+   ⚠️ 路径写错时 docker 会把不存在的宿主目录新建出来，Caddy 读不到证书会直接启动失败（fail closed）。
+   只重启 `docker compose up -d` 也不够——挂载内容变化不触发重建，要 `restart edge-gateway`。
+4. `docker compose up -d` 后 Caddy 在 443 提供 HTTPS（80 只做健康检查与跳 HTTPS），然后**跑一次自检**：`scripts/check-tls.sh`
    （本地开发不需要证书，用 `--allow-http` 让它只告警）
 5. Cloudflare SSL/TLS 加密模式切到 **Full (strict)**，并开启 **Always Use HTTPS**
 
 Cloudflare Origin Certificate 有效期最长 15 年，**不需要续期自动化**，只有换证书时才走上面第 3 步。
 
-⚠️ 缺证书时网关**只 warn 不报错**，静默退回仅 HTTP（443 直接连不上）；更阴的是 compose 挂载
-一个不存在的宿主目录时 docker 会自己建一个 root 所有的空目录，所以"`certs/` 目录存在"**不代表**
-"证书在里面"。第三种是"两个文件都在、内容却不对"——例如把 `origin.pem` 复制成了
-`origin-key.pem`（换证书时极易发生），或只换了配对中的一个：内容是坏/错的情况下网关直接
-panic 重启，而不是退回 HTTP。`scripts/check-tls.sh` 把这三件事分开指出（宿主侧文件是否存在 →
-`openssl` 校验确实是私钥且与证书配对 → 容器状态 → 启动日志 → 容器内 https 探针），并给出对应修法。
+⚠️ 生产 `Caddyfile` 固定加载 `/certs/origin.pem` 与 `/certs/origin-key.pem`，缺证书或内容错误时
+容器直接启动失败，不再像旧 `website-rs` 那样静默退回仅 HTTP。compose 挂载一个不存在的宿主目录时
+docker 会自己建一个空目录，所以"`certs/` 目录存在"**不代表**"证书在里面"；把 `origin.pem` 复制成
+`origin-key.pem` 也是换证书时的常见错位。`scripts/check-tls.sh` 会依次检查宿主侧文件是否存在 →
+`openssl` 校验确实是私钥且与证书配对 → 容器状态与日志 → 容器内 https 探针，并给出对应修法。
 
 ## 前端应用
 
 构建模式相同：**Docker 多阶段 = `npm install` → `astro build` → Caddy 直接托管 `dist/`**。
 
-Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpine`；Rust 服务：`website-rs` / `agent-api` / `micro-gateway` / `micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend` / `micro-inkspeak-backend` 固定 `rust:1.99-bookworm`，`x402-gateway` 固定 `rust:1.85`；`website-rs` runtime 是 `debian:bookworm-slim`，其它 Rust 服务 runtime 是 `debian:trixie-slim`）。如果本机 Docker 已配置阿里云等镜像加速器，会自动生效；如需指定自定义镜像源，也可通过 build args 覆盖。
+Dockerfile 默认使用官方镜像名（前端与 `edge-gateway` 用 `node:20-alpine` / `caddy:2-alpine`；Rust 服务 `agent-api` / `micro-gateway` / `micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend` / `micro-inkspeak-backend` 固定 `rust:1.99-bookworm`，`x402-gateway` 固定 `rust:1.85`，runtime 是 `debian:trixie-slim`）。如果本机 Docker 已配置阿里云等镜像加速器，会自动生效；如需指定自定义镜像源，也可通过 build args 覆盖。
 
-⚠️ `DEBIAN_IMAGE` 不要跨服务统一覆盖：`website-rs` runtime 用 `debian:bookworm-slim`，其它 Rust 服务用 `debian:trixie-slim`。`.github/workflows/docker-build.yml` 因此是按服务分别传这个参数的。
+⚠️ `DEBIAN_IMAGE` 不要跨服务统一覆盖：`edge-gateway`/前端不消费该参数；Rust 服务按各自 Dockerfile 使用 `debian:trixie-slim`。`.github/workflows/docker-build.yml` 因此是按服务分别传这个参数的。
 
 ### 产品站分享按钮约定（默认）
 
@@ -306,12 +308,12 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 生产 VPS **不构建任何镜像**：镜像在 GitHub Actions 或本地强机构建后推送到私有 GHCR，VPS
 只拉镜像并按 `docker-compose.prod.yml` 运行。`docker-compose.yml` 保留给本地开发（`build`；
-`website-rs` 仍挂载 `./bin`），不再用于生产发布。
+`edge-gateway` 本地构建 Caddy 镜像），不再用于生产发布。
 
 ### 镜像与 tag
 
 - 16 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
-  `crab-web`、`micro-web`、`memory-web`、`inkspeak-web`、`moyan-web`、`moyan-admin`、`micro-admin-backend`、`rehearse-web`、`website-rs`、
+  `crab-web`、`micro-web`、`memory-web`、`inkspeak-web`、`moyan-web`、`moyan-admin`、`micro-admin-backend`、`rehearse-web`、`edge-gateway`、
   `agent-api`、`micro-gateway`、`micro-auth-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`）。
 - 每次构建推不可变 tag **`sha-<完整 commit>`**；推 `v*` tag 时再推一个同名 tag（如 `v0.2.0`）。
   不生成 `latest`，部署只用不可变 tag。
@@ -323,14 +325,13 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
   查看方式：
 
   ```bash
-  docker image inspect ghcr.io/rust-infra/0x81-website-website-rs:v0.2.1 \
+  docker image inspect ghcr.io/rust-infra/0x81-website-edge-gateway:v0.2.1 \
     --format '{{json .Config.Labels}}'
   # 运行中的容器直接继承镜像 labels：
-  docker inspect "$(docker compose -f docker-compose.prod.yml ps -q website-rs)" \
+  docker inspect "$(docker compose -f docker-compose.prod.yml ps -q edge-gateway)" \
     --format '{{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.opencontainers.image.created"}}'
   ```
-- 平台固定 `linux/amd64`。`website-rs/Dockerfile` 的 builder 只编 `x86_64-unknown-linux-musl`；
-  服务器若为 arm64，必须先把该 Dockerfile 改成对应 target，并同步 `docker-build.yml` 与
+- 平台固定 `linux/amd64`；服务器若为 arm64，需要同步 `docker-build.yml` 与
   `scripts/release-images.sh` 的平台设置。
 - 仓库是私有的，GHCR package 也应为 Private。GitHub 官方当前文档注明 Container registry 的
   镜像存储与带宽免费；VPS 拉取用只读 `read:packages` token。
@@ -348,7 +349,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 echo "$GHCR_WRITE_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 scripts/release-images.sh --dry-run                  # 先看会执行哪些 docker buildx 命令
 scripts/release-images.sh                            # 全部 16 个服务，tag=sha-<完整 HEAD>
-scripts/release-images.sh website-rs micro-inkspeak-backend   # 只构建指定服务
+scripts/release-images.sh edge-gateway micro-inkspeak-backend   # 只构建指定服务
 scripts/release-images.sh --tag v0.2.0               # 指定 tag
 ```
 
@@ -358,7 +359,7 @@ Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建�
 （`docker-compose.prod.yml` 统一用同一个 `IMAGE_TAG`，缺任何一个都会在 `pull` 阶段失败）。
 首次推送后在 GitHub → Packages 确认各 package 的 Visibility 为 Private。
 
-Rust 镜像（`website-rs` / `agent-api` / `micro-gateway` / `x402-gateway`）的 Dockerfile 都使用 `cargo-chef`：依赖编译在稳定的 recipe/cook 层，源码变更只重编各自 crate，不再每次冷编译整棵依赖图。`website-rs` / `agent-api` / `micro-gateway` 固定 `rust:1.99-bookworm`，`x402-gateway` 固定 `rust:1.85`（因此使用兼容 1.85 的 `cargo-chef 0.1.71`）；原墨言后端已并入 `micro-inkspeak-backend`，不再单独构建镜像。
+Rust 镜像（`agent-api` / `micro-gateway` / `micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend` / `micro-inkspeak-backend` / `x402-gateway`）的 Dockerfile 使用 `cargo-chef`：依赖编译在稳定的 recipe/cook 层，源码变更只重编各自 crate，不再每次冷编译整棵依赖图。`micro-*` 与 `agent-api` 固定 `rust:1.99-bookworm`，`x402-gateway` 固定 `rust:1.85`（因此使用兼容 1.85 的 `cargo-chef 0.1.71`）；原墨言后端已并入 `micro-inkspeak-backend`，不再单独构建镜像。
 
 ### VPS 准备（一次性）
 
@@ -375,7 +376,7 @@ Rust 镜像（`website-rs` / `agent-api` / `micro-gateway` / `x402-gateway`）�
    `AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN` 缺一不可，否则 compose 在 `:?` 处直接失败。
 3. 部署目录需有 `docker-compose.prod.yml`、`monitoring/`、`scripts/{deploy-images.sh,rollback-images.sh,prune-images.sh,check-tls.sh,backup-moyan-db.py}` 与 `scripts/systemd/{moyan-db-backup.service,moyan-db-backup.timer}`；
    可用下面的 Deploy Production workflow 自动同步，也可手动 `git pull` / scp。
-4. **公网入口只有 `website-rs` 的 80/443**：生产 compose 不为其它前端/后端发布宿主机端口。VPS 防火墙/安全组必须只允许 Cloudflare IPv4/IPv6 访问 80/443（以及你的 SSH 来源），否则可直接绕过 `website-rs`/Cloudflare Access，且匿名限流使用的 `CF-Connecting-IP` 可被伪造。Cloudflare 官方 IP 列表以 <https://www.cloudflare.com/ips/> 为准。
+4. **公网入口只有 `edge-gateway` 的 80/443**：生产 compose 不为其它前端/后端发布宿主机端口。VPS 防火墙/安全组必须只允许 Cloudflare IPv4/IPv6 访问 80/443（以及你的 SSH 来源），否则可直接绕过 `edge-gateway`/Cloudflare Access，且匿名限流使用的 `CF-Connecting-IP` 可被伪造。Cloudflare 官方 IP 列表以 <https://www.cloudflare.com/ips/> 为准。
 
 ### 部署与回滚
 
@@ -402,6 +403,10 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 - 业务层面回滚：`scripts/rollback-images.sh`（默认回到 `.deploy/previous`，也可显式指定 tag；
   回滚成功后 previous 变成回滚前的版本，可来回切）。旧 tag 本地被清理后，回滚会重新从 GHCR
   `pull`，因此需要网络和足够容纳「旧版本」的磁盘空间。
+- ⚠️ **入口从 `website-rs` 改为 `edge-gateway` 的首次部署**：改名前的旧 tag 没有
+  `ghcr.io/rust-infra/0x81-website-edge-gateway` 镜像，`deploy-images.sh` 无法自动回滚跨越这次改名。
+  升级前先确认新 tag 的 `edge-gateway` 镜像已构建推送并验证配置；若新版本启动失败，需要恢复旧版
+  `docker-compose.prod.yml` 与旧 tag 才能回到 `website-rs`。
 - 本地/特殊场景要跳过 TLS 自检：`SKIP_TLS_CHECK=1 scripts/deploy-images.sh <tag>`。
 - 旧镜像自动清理：默认只保留当前 tag 的 16 个镜像；`KEEP_PREVIOUS_IMAGES=1` 同时保留
   `.deploy/previous`（离线回滚更快，但多占一份空间）；`PRUNE_OLD_IMAGES=0` 关闭自动清理。
@@ -416,9 +421,10 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 - `micro-rehearse-backend` 启动时会自动应用 sqlx 迁移（迁移失败会直接退出，避免旧 schema 接流量）；
   `rehearse-db-init` 负责在 `moyan-postgres` 上幂等创建 `rehearse` 库；`micro-admin-backend` 通过独立连接池直接读写该库。
 
-- 从旧的本地构建部署切换过来：`docker-compose.prod.yml` 与 `docker-compose.yml` 服务名相同
-  （Compose 项目名同为目录名），`up -d --remove-orphans` 会替换同名容器；`rehearse-data` 卷、
-  `MOYAN_DATA_DIR` 数据目录、`.env` 与 `certs/` 全部保留。生产不再使用 `./bin/*` 与 `fetch-rust.sh`。
+- 从旧的本地构建部署切换过来：除入口已改名为 `edge-gateway` 外，`docker-compose.prod.yml` 与
+  `docker-compose.yml` 服务名相同（Compose 项目名同为目录名），`up -d --remove-orphans` 会替换同名
+  容器并移除旧的 `website-rs`；`rehearse-data` 卷、
+  `MOYAN_DATA_DIR` 数据目录、`.env` 与 `certs/` 全部保留。生产不再使用 `./bin/*` 或任何运行时二进制挂载。
   历史上本地构建的 `0x81/...:local` 镜像和 BuildKit 缓存不会自动回收，可在确认没有容器使用后
   `docker image rm <旧镜像>`、`docker builder prune -f`，并用 `docker system df -v` 查看占用；
   **不要 `docker volume prune`**（会碰数据卷）。
@@ -440,8 +446,8 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 ### Docker 管理面板（docker.0x81.uk）
 
 - `portainer` 服务同时在 `docker-compose.yml` 与 `docker-compose.prod.yml` 中：只在 Compose
-  内网监听 `:9000`（HTTP），**不向宿主机 publish 任何端口**；`website-rs` 用
-  `PROXY_UPSTREAM_HOST_DOCKER=portainer` 反代，端口 9000 写死在 `website-rs/src/main.rs`。
+  内网监听 `:9000`（HTTP），**不向宿主机 publish 任何端口**；`edge-gateway` 用
+  `PROXY_UPSTREAM_HOST_DOCKER=portainer` 反代，端口 9000 写在 `edge-gateway/Caddyfile`。
 - `docker.0x81.uk` 已有 Cloudflare 代理 DNS 记录，无需改 DNS；但上线前必须到 Cloudflare
   Zero Trust → Access 为它添加自托管应用和策略（只允许自己的邮箱 / GitHub 登录）。
   Portainer 挂载 `/var/run/docker.sock` 等于宿主机 root 权限，**未加 Access 前不要启用该路由**。
@@ -449,53 +455,54 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   `docker compose -f docker-compose.prod.yml logs portainer`。
 - 默认镜像 `portainer/portainer-ce:lts`；VPS 拉 Docker Hub 不稳定时在 `.env` 设置
   `PORTAINER_IMAGE=<可达镜像>`（部署脚本的 `docker compose pull` 会拉它）。
-- 路由、保留原始 Host 和 `Cache-Control: no-store` 都在 `website-rs` 里：改完要重新构建并推送
-  `website-rs` 镜像、部署新 tag 才生效。
-- `website-rs` 只做普通 HTTP 反代：Portainer 的镜像/容器列表、启停、**镜像删除**等 REST 功能
-  正常；容器终端、实时日志等 WebSocket 功能可能不可用，需要时改走 Cloudflare Tunnel 直连
-  `localhost:9443`。管理面板响应在本路由下固定 `Cache-Control: no-store`，不参与缓存。
+- 路由、保留原始 Host 和 `Cache-Control: no-store` 都在 `edge-gateway/Caddyfile` /
+  `routes.caddy` 里：改完后要重新构建并推送 `edge-gateway` 镜像、部署新 tag 才生效。
+- Caddy 反代支持 WebSocket：Portainer 的镜像/容器列表、启停、镜像删除以及容器终端、实时日志
+  等 REST/WebSocket 功能都可用。管理面板响应在本路由下固定 `Cache-Control: no-store`，不参与缓存。
 
 ### 监控与接口耗时（Prometheus UI）
 
 - 只运行 `prometheus`（`prom/prometheus:v3.15.1`），**不部署 Grafana**，不发布宿主机端口。
-  Prometheus 只从 Compose 内网抓 `website-rs:9100/metrics`；自带查询 UI 经 `website-rs` 的
+  Prometheus 只从 Compose 内网抓 `edge-gateway:9100/metrics`；自带查询 UI 经 `edge-gateway` 的
   `prometheus.0x81.uk` 暴露，同时校验原始 Host 并禁用缓存。
 - `prometheus.0x81.uk` 需要 Cloudflare DNS 记录（一层子域，现有 `*.0x81.uk` 证书可直接覆盖），
   并且**必须像 `docker.0x81.uk` 一样配置 Cloudflare Access**：Prometheus UI 自身没有登录鉴权，
   这是唯一访问控制层。本地 HTTP 调试用 `.env` 的 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
-- `website-rs` 会把每个请求的单次耗时写进日志（不再只记录 `/health`）：
+- `edge-gateway` 为每个请求输出一行 JSON access log，包含 `request.host` / `request.method` /
+  `request.uri` / `status` / `duration`（秒）：
 
   ```text
-  request host=moyan.0x81.uk method=GET path=/api/... status=200 duration_ms=12.345
+  {"request":{"host":"moyan.0x81.uk","method":"GET","uri":"/api/..."},"status":200,"duration":0.0123}
   ```
 
   查看：
 
   ```bash
-  docker compose -f docker-compose.prod.yml logs -f --tail=200 website-rs | grep 'duration_ms='
+  docker compose -f docker-compose.prod.yml logs -f --tail=200 edge-gateway
   ```
 
-  日志只记 URL path，不记 query string，避免把登录回调 code / token 打进日志。
-  `path` 是单请求的精确路径；指标里的 `route` 会把纯数字、UUID、长十六进制段
-  归一化成 `:id`，并最多保留 6 段，避免高基数拖垮 Prometheus。
+  日志过滤器会去掉 query string（避免登录回调 code / token 入日志），Caddy 默认把
+  `Authorization` / `Cookie` 记为 `REDACTED`。
 - Prometheus 抓取间隔 15 秒，保留 `15d` 且硬上限 `512MB`（`prometheus-data` 卷）。
-- 指标名：`website_rs_http_requests_total{host,method,route,status}` 与
-  `website_rs_http_request_duration_seconds{host,method,route}`。打开 `https://prometheus.0x81.uk`
-  的 Query 页面执行：
+- Caddy 内置指标名为 `caddy_http_requests_total{handler,host,server}`、
+  `caddy_http_request_duration_seconds{code,handler,host,method,server}`（直方图）、
+  `caddy_http_requests_in_flight` 等；站点请求用 `handler="subroute"` 过滤（`metrics` 站点自身是
+  `handler="metrics"`）。不再有旧 `website_rs_*` 的 `route` 归一化 label。打开
+  `https://prometheus.0x81.uk` 的 Query 页面执行：
 
   ```promql
   # 按域名 P95
-  histogram_quantile(0.95, sum by (le, host) (rate(website_rs_http_request_duration_seconds_bucket[5m])))
+  histogram_quantile(0.95, sum by (le, host) (rate(caddy_http_request_duration_seconds_bucket{handler="subroute"}[5m])))
 
-  # Top 10 慢接口 P95
-  topk(10, histogram_quantile(0.95, sum by (le, host, route) (rate(website_rs_http_request_duration_seconds_bucket[5m]))))
+  # Top 10 慢域名/方法 P95
+  topk(10, histogram_quantile(0.95, sum by (le, host, method) (rate(caddy_http_request_duration_seconds_bucket{handler="subroute"}[5m]))))
 
   # 按域名 + 状态码的请求速率
-  sum by (host, status) (rate(website_rs_http_requests_total[1m]))
+  sum by (host, code) (rate(caddy_http_request_duration_seconds_count{handler="subroute"}[1m]))
   ```
 
   Prometheus UI 没有可保存的多面板 Dashboard，但支持查询历史、URL 收藏、Graph/Table 与
-  Targets/Rules/TSDB 状态等页面；对当前单个 `website-rs` 指标场景足够。
+  Targets/Rules/TSDB 状态等页面；对当前单个 `edge-gateway` 指标场景足够。
 - `monitoring/` 是 Compose 的 bind mount 依赖：Deploy Production workflow 会同步到 VPS；
   手工部署时也要把 `monitoring/` 放到部署目录。改 `prometheus.yml` 后重启 Prometheus：
   `docker compose -f docker-compose.prod.yml restart prometheus`。
@@ -504,12 +511,12 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 
 - `agent-api`（Tact agent，rust-micro gRPC transport）与 `micro-gateway`（HTTP → gRPC 协议网关）
   都在 `docker-compose.yml` / `docker-compose.prod.yml` 里，**不发布宿主机端口**；
-  `website-rs` 用 `PROXY_UPSTREAM_HOST_API` / `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`
-  反代，端口 8080 写死在 `website-rs/src/main.rs`，响应固定 `Cache-Control: no-store`。
+  `edge-gateway` 用 `PROXY_UPSTREAM_HOST_API` / `PROXY_UPSTREAM_HOST_AGENT=micro-gateway`
+  反代，端口 8080 写在 `edge-gateway/Caddyfile`，响应固定 `Cache-Control: no-store`。
 - 公网入口统一为 `api.0x81.uk`（通用：admin / rehearse / agent 等按 `Micro-Service` 路由）；
-  `agent.0x81.uk` 保留为 Agent API 的专用别名。两者都经 `website-rs` 反向代理到同一个
+  `agent.0x81.uk` 保留为 Agent API 的专用别名。两者都经 `edge-gateway` 反向代理到同一个
   `micro-gateway:8080`。
-- `website-rs` 对请求和响应都做流式反代，不再把整个上传/下载读入内存；`WEBSITE_RS_MAX_BODY_BYTES` 控制请求体上限（默认 32 MiB），响应流不设缓冲上限。
+- `edge-gateway` 对请求和响应都做流式反代；`EDGE_GATEWAY_MAX_BODY_BYTES` 控制请求体上限（默认 32 MiB），响应流不设缓冲上限。
 - 对外只有 `micro-gateway` 的 `ANY /api/v1`（加 `GET /health`）：服务名放 `Micro-Service`
   header，方法名放 `Micro-Method` header；网关只接收 `Content-Type: application/json`，
   body 与 JSON 响应原样转发。`agent-api` 的契约见 `agent-api/proto/agent/v1/agent.proto`
@@ -540,82 +547,59 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   `Authorization`、`Accept-Language`、`Content-Type`。同时在 `.env` 配好
   `AGENT_PROVIDER` / `AGENT_MODEL` / `AGENT_API_KEY`（或 `AGENT_BASE_URL`）。
 
-## Rust 服务的构建与部署（CI 编译，服务器只运行）
+## 构建与部署门禁
 
-> 生产部署已切换为上一节的 **私有 GHCR 镜像**流程：`docker-compose.prod.yml` 使用 Dockerfile
-> 默认的 full stage（二进制在镜像内），服务器只 `pull` / `up`。原 `moyan-backend` 的
-> 模型、仓储与业务服务已并入 `micro-inkspeak-backend`，独立目录与镜像均已移除；
-> 本节描述的 GitHub Release 二进制 + `fetch-rust.sh` + runtime 镜像挂载仅保留给 `website-rs`。
+生产与本地开发都走 Dockerfile + GHCR 镜像流程，服务器不编译任何东西：
 
-`website-rs` 的镜像**只含运行时依赖**：二进制在 CI 里编译成 GitHub Release
-资产，服务器按 tag 下载后挂载进容器。服务器上没有 cargo / Rust 工具链，`git pull` 也不再搬运
-二进制（历史提交里还有旧的，git 不会回收，也不会自动删除）。
+- Rust 服务（`agent-api` / `micro-gateway` / `micro-auth-backend` / `micro-admin-backend` /
+  `micro-rehearse-backend` / `micro-inkspeak-backend`）各自用多阶段 Dockerfile 构建，
+  `cargo-chef` 缓存依赖层；镜像由 `.github/workflows/docker-build.yml` 或本地
+  `scripts/release-images.sh` 推送到私有 GHCR。
+- 入口网关 `edge-gateway` 的镜像是 `caddy:2-alpine` + `edge-gateway/{Caddyfile,Caddyfile.http,routes.caddy}`，
+  同样走 GHCR；改路由、缓存头、请求体上限等配置后重建镜像并部署新 tag 即可，不再需要 Rust 编译或
+  GitHub Release 二进制资产。
+- 本地开发 `docker compose up -d --build` 构建 `0x81/edge-gateway:local`，Compose 覆盖命令使用
+  `Caddyfile.http`（无证书，仅 HTTP `:80`）。
 
-> 职演、InkSpeak 与管理端服务（`micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend` / `micro-inkspeak-backend`）
-> 都是 Rust 服务，走 GHCR 矩阵；Go `rehearse-backend` 已退役。
-> 网关的新路由（`auth.0x81.uk` / `rehearse.0x81.uk`）只存在于**合并后重新编译**的 `website-rs`
-> 里——服务器上那份 `bin/website-rs` 来自旧 tag 的话，两个域名都会落到本地占位路由
-> （`/` 返回 200 的 `{"status":"ok"}`）。发新 tag 或本地 `PLATFORM=linux/amd64 scripts/build-rust.sh website-rs`
-> 后替换 `bin/`，再 `docker compose restart website-rs`。
+### 入口网关门禁（`.github/workflows/edge-gateway-checks.yml`）
+
+- 运行 `scripts/check-edge-gateway.sh`：检查 Caddyfile 格式、生产 `Caddyfile` 与开发
+  `Caddyfile.http` 的 Host 列表一致，并用临时自签证书校验两个配置语法。
+- 本地改动 `edge-gateway/` 后先跑同一条命令再提交。
 
 ### Rust 门禁（`.github/workflows/rust-checks.yml`）
 
 `fmt → clippy -D warnings → test → release build`，与 tact 上的本地推送门禁同一顺序。
 
-目前覆盖 `website-rs`、`agent-api`、`micro-gateway`、`micro-auth-backend`、`micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`，改动任一目录都会触发：
+目前覆盖 `agent-api`、`micro-gateway`、`micro-auth-backend`、`micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`，改动任一目录都会触发：
 
-- `website-rs`：17 个路由/缓存/请求 Host/流式反代与请求体上限测试；它是全部流量的入口，`resolve_upstream`
-  出错**不会报错**，只会静默把请求丢到占位路由。
 - `agent-api`：14 个 JSON/protobuf/`common.v1.Result`/流式/真实 gRPC transport 测试。
 - `micro-gateway`：含默认拒绝、策略优先级、路由、鉴权、身份注入与限流测试。
 - `micro-gateway` 的 Redis 共享计数测试可通过 `GATEWAY_TEST_REDIS_URL=redis://127.0.0.1:56379/0` 启用（未设置时跳过）。
 - `micro-inkspeak-backend`：RPC 端到端测试（词库/学习、设置、教练、YouTube/课程播客、墨言 `TypeService`）与内部 `/internal/users/ensure`。
 
-### 一次发布 + 一次部署
-
-```text
-[开发机]  git tag v0.1.0 && git push origin v0.1.0
-      │
-      ▼
-[GitHub Actions]  Release Rust Binaries（ubuntu-latest，tag 触发）
-      ├─ PLATFORM=linux/amd64 scripts/build-rust.sh
-      │    ├ website-rs Dockerfile 的 builder 段编译（工具链/glibc 与本地一致）
-      │    ├ docker cp 提取 ELF → elf-arch.py 校验架构 → 写 bin/website-rs.rev
-      │    └ cd bin && sha256sum website-rs > SHA256SUMS
-      └─ 发布 release 资产：website-rs · website-rs.rev · SHA256SUMS
-      │
-      ▼
-[服务器]  git pull                        ← 只更新源码 + compose + scripts，不含二进制
-      ├─ scripts/fetch-rust.sh v0.1.0      ← 匿名即可（仓库 public），走 api.github.com
-      │    └ 下到临时目录 → 校验 sha256 + ELF 架构 → bin/x.new → rename 覆盖
-      └─ docker compose up -d              ← 只建 runtime 层（apt/pip，之后走缓存）
-           └ 全部容器起来：Rust 服务走 GHCR / 挂载 bin/，前端按静态站镜像启动
-```
-
 ### 服务器上的落盘与容器拓扑
 
 ```text
- /root/Projects/0x81-website/   ← 服务器上的部署目录（既是开发 checkout 也是 compose 目录；
-                                    git pull 只更新到这里）
- ├── docker-compose.yml
- ├── scripts/{build-rust.sh, fetch-rust.sh, lib/elf-arch.py}
- ├── .env                       ← 手工放的密钥文件（不进 git、也不进 release），chmod 600
+ /root/Projects/0x81-website/   ← 服务器上的部署目录（compose + 部署脚本 + 手工密钥/证书）
+ ├── docker-compose.prod.yml
+ ├── scripts/{deploy-images.sh, rollback-images.sh, prune-images.sh, check-tls.sh, backup-moyan-db.py}
+ ├── scripts/systemd/{moyan-db-backup.service, moyan-db-backup.timer}
+ ├── monitoring/prometheus/prometheus.yml
+ ├── .env                       ← 手工放的密钥文件（不进 git），chmod 600
  │      AUTH_ADMIN_TOKEN=…          → 网关管理令牌 / micro-admin / 内部 users.ensure 共享令牌（留空则 compose 直接报错退出）
  │      AUTH_JWT_SECRET=…           → micro-auth-backend 独占的 JWT 签发/校验密钥（`:?` 强制，必须 ASCII）
  │      REHEARSE_DATABASE_URL=…     → 留空 = compose 自动拼 moyan-postgres:5432/rehearse
  │      REHEARSE_LLM_*              → 职演 LLM 的 env 兜底（权威在 DB 的 rehearse_settings）
- │      GH_TOKEN=（可选）            → 仅 REPO 指向私有仓库时需要（fetch-rust.sh）
- ├── certs/{origin.pem, origin-key.pem}
- └── bin/                       ← 唯一由 fetch-rust.sh 填充，不在版本控制里
-      ├── website-rs        10.3 MB / 0755   →  挂进 /app/website-rs（:ro,Z）
-      └── website-rs.rev    git 50adf90 · built 2026-09-17T… · linux/amd64
+ └── certs/{origin.pem, origin-key.pem}
 
- docker compose up -d 之后的容器：
+ docker compose -f docker-compose.prod.yml up -d 之后的容器：
 
-   website-rs      :80 :443   0x81/website-rs-runtime:local（只装 ca-certificates, curl）
-                     ├ /app/website-rs  ← bin/website-rs
-                     ├ /certs           ← ./certs
-                     └ healthcheck GET /health
+   edge-gateway       :80 :443 :9100  ghcr.io/rust-infra/0x81-website-edge-gateway（caddy:2-alpine）
+                       ├ /etc/caddy/{Caddyfile,Caddyfile.http,routes.caddy}（镜像内）
+                       ├ /certs                  ← ./certs（origin.pem / origin-key.pem）
+                       ├ :9100 /metrics          仅 compose 内网，Prometheus 抓取
+                       └ healthcheck GET http://localhost:80/health
 
    micro-auth-backend :4326/:4331 Rust + rust-micro；公开登录 :4326 + 内部 verify :4331；复用 moyan 库的 users 表，唯一持有 AUTH_JWT_SECRET
    micro-admin-backend :4325  Rust + rust-micro；管理 RPC + 音频附件；同时连 moyan / rehearse 库
@@ -624,31 +608,21 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
    micro-redis     :6379       Redis 7；仅 compose 内网供 micro-gateway 限流（本地映射 127.0.0.1:56379）
 
    前端 9 个      0xindex:4320 · website:4321 · crab-web:4322 · micro-web:4326 · memory-web:4327 · inkspeak-web:4328 · moyan-web:5000 · moyan-admin:5001 · rehearse-web:4324
-                     └ 常规多阶段构建（node 构建 → Caddy 托管 dist），与 Rust 二进制无关
+                     └ 常规多阶段构建（node 构建 → Caddy 托管 dist）
 
- 流量：Cloudflare → website-rs:80/443 →（按 Host 反代，规则见上面「架构」）→ 9 个前端
+ 流量：Cloudflare → edge-gateway:80/443 →（按 Host 反代，规则见上面「架构」）→ 9 个前端
                                                             ├ moyan-web /api/v1 → micro-gateway:8080
                                                             └ auth.0x81.uk / rehearse.0x81.uk 直连对应后端
 ```
 
-### 三条常用路径
+### 常用运维路径
 
 | 场景 | 命令 | 说明 |
 |------|------|------|
-| **首次部署** | `git clone` → `cp .env.example .env` 后填 `AUTH_ADMIN_TOKEN` / `AUTH_JWT_SECRET` / `MOYAN_POSTGRES_PASSWORD`（`chmod 600 .env`）→ `scripts/fetch-rust.sh <tag>` → scp 两个证书文件（见「HTTPS」）→ `docker compose up -d --build` → `scripts/check-tls.sh` | 必须先 fetch：否则 compose 会把不存在的 `./bin/<service>` 建成空目录。`rehearse-db-init` 会幂等创建 `rehearse` 库，`micro-rehearse-backend` 启动时自动迁移；自检不通过就是证书没就位或没生效。漏写 `AUTH_ADMIN_TOKEN` 的表现是 compose 直接报错退出 |
-| **日常更新** | `git pull` → `scripts/fetch-rust.sh <tag>` → `docker compose up -d` | 只重启容器、只建 runtime 层；只有改过 Dockerfile 的依赖列表才加 `--build`。证书没换就不用动 |
-| **换证书** | `scp` 新证书到 `<server>:/root/Projects/0x81-website/certs/`（两个文件都换，别只换一个）→ `chmod 600 origin-key.pem` → `docker compose restart website-rs` → `scripts/check-tls.sh` | 证书是纯手工部署件之一（另一个是根 `.env`），不进 git / 不进 release；Cloudflare Origin 证书最长 15 年，无需续期自动化。自检会校验"确实是私钥且与证书配对"，配错文件当场报错 |
-| **回滚** | `scripts/fetch-rust.sh <旧 tag> && docker compose up -d` | 版本锚点是 tag，不用碰 git 历史 |
-
-后备手段（CI 挂了 / 服务器连不上 GitHub）：在开发机 `scripts/build-rust.sh` 编出**同一个
-文件**，`scp` 到服务器 `bin/`，再 `docker compose up -d`。compose 只关心 `bin/<service>` 里
-是什么，不关心它怎么来的。
-
-> **从"二进制随仓库提交"切到本流程时的第一次部署**：`bin/*` 之前是被跟踪的，删除它们的那个
-> `git pull` 会**连带删掉服务器工作区里的旧二进制**。所以这次必须
-> `git pull` → `scripts/fetch-rust.sh <tag>`（或先从开发机 scp）→ 才能 `docker compose up -d`，
-> 不能只 `git pull`。缺失时 compose 会把 `./bin/<service>` 建成的空目录挂进容器，表现为
-> 容器起不来、日志里全是 exec 失败。
+| **首次部署** | 准备 `.env` 与 `certs/` → `scripts/deploy-images.sh <image_tag>` | 脚本会 `pull` 全部 GHCR 镜像 → `up -d --remove-orphans --wait` → `scripts/check-tls.sh`；失败自动回滚。`rehearse-db-init` 幂等建库，`micro-rehearse-backend` 启动时自动迁移 |
+| **日常更新** | 推新 commit 到 `main`（或本地 `scripts/release-images.sh`）→ `scripts/deploy-images.sh <tag>` | 只拉镜像并重建容器；`edge-gateway` 改 Caddyfile 也走同一条镜像发布流程 |
+| **换证书** | `scp` 新证书到 `<server>:/root/Projects/0x81-website/certs/`（两个文件都换）→ `chmod 600 origin-key.pem` → `docker compose -f docker-compose.prod.yml restart edge-gateway` → `scripts/check-tls.sh` | 证书是纯手工部署件；Cloudflare Origin 证书最长 15 年。Caddy 证书错误会直接启动失败，自检会指出错位/不配对 |
+| **回滚** | `scripts/rollback-images.sh`（默认回到 `.deploy/previous`，可显式传 tag） | 版本锚点是镜像 tag，不改 git 历史 |
 
 ### 生产库备份（Postgres 每日备份，本地保留 7 天）
 
@@ -716,52 +690,29 @@ docker exec -i "$cid" pg_restore -U moyan -d rehearse --clean --if-exists \
 
 ### 细节与约束
 
-- `GH_TOKEN` **可选**。仓库是 public，`scripts/fetch-rust.sh` 匿名就能读 release 资产，
-  默认不用填。只有把 `REPO` 指向私有仓库时才需要 fine-grained PAT、权限 `Contents: Read`；
-  它和其它密钥一样写在**仓库根** `.env` 里（脚本就从那里读，见下一节），不会写进任何产物。
-  注意别填过期 token：GitHub 对无效凭证连公开资源也回 401，脚本会先验一次并自动丢弃。
-- `website-rs` 的 Dockerfile 拆成 `runtime`（仅运行时依赖）与 `full`（把二进制 COPY 进镜像）两段。
-  本地 `docker-compose.yml` 里 `website-rs` 用 `build.target: runtime` + 挂载
-  `./bin/website-rs`；`docker build ./website-rs` 的默认行为仍是 `full`，不受影响。
-- `0x81/website-rs-runtime:local` 这个镜像**只存在于本机**（本机构建产物，不在任何 registry）。
-  compose 里给了 `pull_policy: build`，所以它不会去 registry 找它们：`docker compose pull` 会把
-  这些服务报成 `Skipped` / `No image to be pulled`（这是正常的），`up` 则在镜像缺失时自动补建。
-  如果看到 `pull access denied for 0x81/website-rs-runtime, repository does not exist or may
-  require 'docker login'`，说明 compose 版本较旧或镜像还没构建过 —— 别把 `docker compose pull`
-  放进部署流程，用 `docker compose up -d`（需要时加 `--build`）即可。
-- 编译复用 `website-rs` Dockerfile 的 `builder` 段，以保证工具链与运行环境匹配；CI 与本地
-  跑的是同一条命令，所以产物一致。
-- 产出的都是 **Linux 二进制**，发布 workflow 固定 `linux/amd64`；`scripts/fetch-rust.sh`
-  下载后会校验 sha256 与 ELF 架构，不符直接失败（避免部署时才 `Exec format error`）。
-  服务器是 arm64 时，改 workflow 的 `PLATFORM` 与服务器侧 `PLATFORM=linux/arm64`，并保证
-  runtime 层也是同架构。
-- 落盘是"先下到临时目录 → 校验 sha256 与 ELF 架构 → 在 `bin/` 内写 `.new` 再 rename 覆盖"，
-  所以下载中断、校验失败或磁盘写满都不会让 compose 挂上半个二进制，旧版本仍可跑。
-- `bin/<service>.rev` 记录该二进制的来源提交、编译时间与架构，是判断"它是哪版源码编的"
-  的依据；`cat bin/*.rev` 可查。
-- 与二进制无关但同样要就位的是 TLS 证书：`./certs:/certs:ro,Z`（`:Z` 与其它挂载一致；SELinux
-  enforcing 的机器上不加会读不到，而网关只 warn 并退回仅 HTTP）。部署后用
-  `scripts/check-tls.sh` 断言 443 真的在服务，别只看容器"起来了"。
-- **网关取主机名要同时看 `Host` 头与 URI authority**：HTTP/2 **没有 `Host` 头**（authority 在
-  `:authority`，hyper 把它放进 URI，URI 成绝对形式 `https://host/path`），而 Cloudflare 回源默认
-  走 h2；HTTP/1.1 则反过来只有 `Host` 头、URI 是 origin-form。只读其一的后果很阴：h2 请求匹配
-  不到任何上游，直接落到网关自己的占位路由（`/`、`/health` 返回 200 的 `{"status":"ok"}`），
-  表现成"整站变成一段 JSON 但处处 200"。`website-rs` 的 `request_host()` 同时处理两种形式，
-  没匹配上上游时还会打 `no upstream configured for host ...` 告警——看到这条就说明有请求打到了
-  没配置的 Host 名。
-  ⚠️ **判断某个新域名「配好了没有」不要只看 `/`**：占位路由本身就有 `/` 和 `/health`，两者在
-  路由缺失时也返回 200 的 `{"status":"ok"}`。要打一个只有真实上游才有的路径（例如
-  `/api/auth/me`），它在路由缺失时返回 **404**、路由生效后返回 **401**——状态码的变化才是信号。
+- `0x81/edge-gateway:local` 是本地构建镜像（`pull_policy: build`）：`docker compose pull` 会跳过它，
+  `docker compose up -d --build` 会按 `edge-gateway/Dockerfile` 构建；生产从 GHCR 拉不可变 tag。
+- `edge-gateway` 的 Caddyfile 已打进镜像，所以改路由、缓存头、CORS 或请求体上限后要重建镜像、推新
+  tag 并部署；本地可用 `scripts/check-edge-gateway.sh` 校验格式/Host 列表/生产与开发配置语法。
+- TLS 证书必须挂载到 `./certs:/certs:ro,Z`（`:Z` 与其它挂载一致；SELinux enforcing 的机器上不加会
+  读不到）。生产 Caddyfile 在证书缺失或内容错误时直接启动失败（fail closed），部署后用
+  `scripts/check-tls.sh` 断言 443 真的在服务。
+- **Caddy 原生处理 HTTP/1.1 `Host` 与 HTTP/2 `:authority`**，不需要像旧 `website-rs` 那样手写解析。
+  未匹配域名的 HTTPS 请求：`/health` 返回 200，其余返回 404；HTTP `:80` 除 `/health` 外统一 308 跳
+  HTTPS。新增域名时同步更新 Cloudflare DNS/Access、`edge-gateway/Caddyfile` 与 `Caddyfile.http`
+  （`scripts/check-edge-gateway.sh` 会校验两份 Host 列表一致），重建并部署镜像。
+- **判断某个新域名是否配好不要只看 `/health`**：`/health` 是本地健康检查，不能证明上游已接通；
+  要打一个真实上游路径（例如 `/api/auth/me`），404 说明 Host 路由没生效，401/200 才是到达服务。
 - 管理后台的域名现状见下面「管理后台的域名与 TLS」——**走 `https://admin-moyan.0x81.uk`，
   https 已通**。
 
 ### 管理后台的域名与 TLS（2026-09-18 更新）
 
-网关（`website-rs/src/main.rs:170`）两个名字都收，差别全在 Cloudflare 那一侧：
+网关（`edge-gateway/Caddyfile`）两个名字都收，差别全在 Cloudflare 那一侧：
 
 | 名字 | DNS 记录 | HTTP | HTTPS |
 |---|---|---|---|
-| `admin-moyan.0x81.uk` | ✓ Cloudflare（172.67.222.124 / 104.21.70.97） | ✓ 200（**不跳转**，见下） | ✓ **200，证书校验通过** |
+| `admin-moyan.0x81.uk` | ✓ Cloudflare（172.67.222.124 / 104.21.70.97） | ↳ 308 跳 HTTPS（edge-gateway :80） | ✓ **200，证书校验通过** |
 | `admin.moyan.0x81.uk`（旧名） | ✗ **NXDOMAIN**（记录已不存在） | — | — |
 
 （查 DNS 用 Cloudflare DoH：`curl -sS -H 'accept: application/dns-json'
@@ -770,9 +721,9 @@ docker exec -i "$cid" pg_restore -U moyan -d rehearse --clean --if-exists \
 - `admin-moyan.0x81.uk` **只有一层子域**，正好被 Cloudflare Universal SSL 的 `*.0x81.uk`
   覆盖（实测证书 `CN=0x81.uk`，SAN 只有 `0x81.uk` / `*.0x81.uk`，Google Trust Services 签发），
   所以补一条 DNS 记录就够了，**不需要任何自有证书**——`https://…/login` 直接 200、校验通过。
-- ⚠️ **Always Use HTTPS 仍未生效**：`http://admin-moyan.0x81.uk/login` 返回 200 而不是 301，
-  即用 `http://` 书签时 `X-Admin-Token` 仍会明文过网。要去 Cloudflare 打开**区域级**的
-  Always Use HTTPS（这是 CF 控制台设置，不在仓库里）。
+- ⚠️ **仍应开启 Cloudflare 区域级 Always Use HTTPS**：`edge-gateway` 的 `:80` 现在会把非 `/health`
+  路径 308 跳到 HTTPS，但浏览器到 Cloudflare 的首跳若仍是 `http://`，`X-Admin-Token` 仍会在
+  公网明文中发送；Always Use HTTPS 是 CF 控制台设置，不在仓库里。
 - 旧名 `admin.moyan.0x81.uk` 是**两级子域**：`*.0x81.uk` 覆盖不到，边缘直接握手失败，
   即便放行也会在 Full (strict) 下 526。它现在连 DNS 记录都没有（NXDOMAIN）；网关里的路由
   仍然保留（零成本兼容），要恢复可用必须重新加记录 **并且** 配一张自有证书。
@@ -791,8 +742,7 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
 ```
 
 - **位置只有一个**：与 `docker-compose.yml` 同级的 `.env`（compose 的"项目目录"）。服务器上是
-  `/root/Projects/0x81-website/.env`；`scripts/fetch-rust.sh` 先 `cd` 到仓库根再读同一个文件，
-  两处一致。`moyan-web/.env` 等**子目录** `.env` 只服务手动宿主机
+  `/root/Projects/0x81-website/.env`。`moyan-web/.env` 等**子目录** `.env` 只服务手动宿主机
   `dev-run.sh` / `vite dev`，compose 完全不看它们（本地 Docker 后端也读根 `.env`）。
 - **前缀按归属分**：`AUTH_*` 是跨产品认证件：`AUTH_JWT_SECRET` 只由 `micro-auth-backend` 读取
   （签发/校验 JWT），`AUTH_ADMIN_TOKEN` 供网关管理鉴权、`micro-admin-backend` 与内部
@@ -837,10 +787,12 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
 ## 本地运行
 
 ```bash
-scripts/build-rust.sh website-rs   # 首次需要：website-rs 仍挂载 ./bin/website-rs
 docker compose up -d --build
 ```
 
+- 入口网关 `edge-gateway` 在本地用 `Caddyfile.http`（仅 HTTP `:80`，无证书）；`docker compose` 会
+  按 `edge-gateway/Dockerfile` 构建本地镜像。改 Caddy 配置后跑 `scripts/check-edge-gateway.sh`，
+  再 `docker compose up -d --build edge-gateway`。
 - 原 `moyan-backend` 已删除；墨言打字与 InkSpeak 共用
   `micro-inkspeak-backend`，启动时会连接 `moyan-postgres` 并沿用现有 `moyan` 数据。
 - 本地起打字后端：`docker compose up -d --build moyan-postgres micro-inkspeak-backend micro-auth-backend micro-gateway`。
@@ -849,7 +801,7 @@ docker compose up -d --build
 
 | 服务 | 端口 | 说明 |
 |------|------|------|
-| `website-rs` | `80` / `443` | 网关入口 |
+| `edge-gateway` | `80` / `443`（metrics 内部 `9100`） | 入口网关（Caddy；本地仅 HTTP `80`） |
 | `0xindex` | `4320` | 主站（也可直接访问） |
 | `website` | `4321` | tact（也可直接访问） |
 | `crab-web` | `4322` | CrabBridge（也可直接访问） |
@@ -863,7 +815,7 @@ docker compose up -d --build
 | `moyan-web` | `5000` | 墨言打字前端（Caddy；`/api/v1` → micro-gateway，`/api/auth/*` → micro-auth-backend） |
 | `moyan-admin` | `5001` | 墨言管理后台（Caddy；`/api` → gateway，`/api/admin/files/*` → micro-admin） |
 | `micro-admin-backend` | `4325`（本地；生产仅 Caddy 反代） | 管理端 RPC + 音频下载 HTTP |
-| `prometheus` | 无（经网关） | 监控查询 UI；经 `prometheus.0x81.uk` → `website-rs` → `prometheus:9090`；抓 `website-rs:9100/metrics` |
+| `prometheus` | 无（经网关） | 监控查询 UI；经 `prometheus.0x81.uk` → `edge-gateway` → `prometheus:9090`；抓 `edge-gateway:9100/metrics` |
 
 本地按 Host 访问时，需把 `0x81.uk` / `tact.0x81.uk` / `crab.0x81.uk` / `rust-micro.0x81.uk` / `memory.0x81.uk` / `inkspeak.0x81.uk` / `moyan.0x81.uk` / `admin-moyan.0x81.uk` / `auth.0x81.uk` / `rehearse.0x81.uk` / `prometheus.0x81.uk` / `api.0x81.uk` / `agent.0x81.uk` 指到本机（`/etc/hosts` 或本地 DNS）。本地若经 HTTP 访问 Prometheus，在 `.env` 设 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
 

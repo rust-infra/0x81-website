@@ -1,0 +1,142 @@
+# 共享片段：生产 Caddyfile（TLS）与本地 Caddyfile.http（仅 HTTP）都从这里生成站点。
+# 改动域名时同时更新 Caddyfile 与 Caddyfile.http；scripts/check-edge-gateway.sh 会校验两者一致。
+
+(origin_tls) {
+	tls {$TLS_CERT_PATH:/certs/origin.pem} {$TLS_KEY_PATH:/certs/origin-key.pem}
+}
+
+(access_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				# 只记 path，不把 OAuth code / token 等 query 写进日志（与旧网关一致）。
+				request>uri regexp `\?.*$` ""
+			}
+		}
+	}
+}
+
+(public_cache) {
+	# 默认 no-store；非 2xx 保持 no-store（上游 Cache-Control 会被覆盖）。
+	header >Cache-Control "no-store"
+	# 2xx 默认短缓存 60 秒。
+	header >Cache-Control "public, max-age=60" {
+		match status 2xx
+	}
+	# 静态图片/字体一天。
+	@cache_asset path *.svg *.ico *.png *.jpg *.jpeg *.webp *.gif *.woff *.woff2 *.ttf *.otf
+	header @cache_asset >Cache-Control "public, max-age=86400" {
+		match status 2xx
+	}
+	# 无扩展名路径与 HTML 一分钟内重新校验。
+	@cache_doc_noext not path_regexp \.[^/]+$
+	@cache_doc_ext path *.html *.htm
+	header @cache_doc_noext >Cache-Control "public, max-age=60, must-revalidate" {
+		match status 2xx
+	}
+	header @cache_doc_ext >Cache-Control "public, max-age=60, must-revalidate" {
+		match status 2xx
+	}
+	# Astro 带 hash 资源永久缓存。
+	@cache_astro path /_astro/*
+	header @cache_astro >Cache-Control "public, max-age=31536000, immutable" {
+		match status 2xx
+	}
+}
+
+(no_store) {
+	header >Cache-Control "no-store"
+}
+
+(site_base) {
+	import access_log
+	# 流式限制请求体大小：Content-Length 超限立即 413，chunked 读取中超限也返回 413。
+	request_body {
+		max_size {$EDGE_GATEWAY_MAX_BODY_BYTES:33554432}
+	}
+	encode zstd gzip
+	header >Access-Control-Allow-Origin "*"
+
+	@preflight {
+		method OPTIONS
+		header Origin *
+		header Access-Control-Request-Method *
+	}
+	handle @preflight {
+		header Access-Control-Allow-Origin "*"
+		header Access-Control-Allow-Methods "*"
+		header Access-Control-Allow-Headers "*"
+		respond 204
+	}
+}
+
+(https_public) {
+	https://{args[0]} {
+		import origin_tls
+		import site_base
+		import public_cache
+		reverse_proxy {args[1]}:{args[2]} {
+			header_up Host localhost:{args[2]}
+			flush_interval -1
+		}
+	}
+}
+
+(https_no_store) {
+	https://{args[0]} {
+		import origin_tls
+		import site_base
+		import no_store
+		reverse_proxy {args[1]}:{args[2]} {
+			header_up Host localhost:{args[2]}
+			flush_interval -1
+		}
+	}
+}
+
+(https_preserve_host) {
+	https://{args[0]} {
+		import origin_tls
+		import site_base
+		import no_store
+		reverse_proxy {args[1]}:{args[2]} {
+			header_up Host {host}
+			flush_interval -1
+		}
+	}
+}
+
+(http_public) {
+	http://{args[0]} {
+		import site_base
+		import public_cache
+		reverse_proxy {args[1]}:{args[2]} {
+			header_up Host localhost:{args[2]}
+			flush_interval -1
+		}
+	}
+}
+
+(http_no_store) {
+	http://{args[0]} {
+		import site_base
+		import no_store
+		reverse_proxy {args[1]}:{args[2]} {
+			header_up Host localhost:{args[2]}
+			flush_interval -1
+		}
+	}
+}
+
+(http_preserve_host) {
+	http://{args[0]} {
+		import site_base
+		import no_store
+		reverse_proxy {args[1]}:{args[2]} {
+			header_up Host {host}
+			flush_interval -1
+		}
+	}
+}

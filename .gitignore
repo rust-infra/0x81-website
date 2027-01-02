@@ -45,7 +45,7 @@ x402-gateway/target/
 **/Pods/
 **/coverage/
 .env
-/bin/
+.edge-gateway-check.*
 
 # Python
 __pycache__/

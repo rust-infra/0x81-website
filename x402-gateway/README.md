@@ -1,6 +1,6 @@
 # x402-gateway（Phase 0）
 
-独立运行的最小 x402 支付网关，Rust + Axum + SQLx。先验证支付闭环，不接 CrabBridge、website-rs、0x81 登录或 SSE。
+独立运行的最小 x402 支付网关，Rust + Axum + SQLx。先验证支付闭环，不接 CrabBridge、edge-gateway、0x81 登录或 SSE。
 
 一个没有付款的请求会拿到 HTTP 402 和付款要求。带上有效付款的请求会拿到 200，并在账本里留下且只留下一条 `served` 记录。同一个 nonce 重放会返回 409。
 
@@ -140,4 +140,4 @@ USDT 的真实结算没有跑：公共 facilitator 的 `exact` 只列出 `eip155
 - 只实现 SQLite，Postgres 是后续工作。
 - 只做支付，不代理模型，不处理 SSE，不绑定会话。
 - x402 v2 的 wire 类型已对照官方 `@x402/core` 2.29.0 类型定义；仍接受 v1 的 `X-PAYMENT` 请求头，但 402 挑战是 v2 格式。
-- 不接 `docker-compose.yml`、website-rs 或 Cloudflare。需要部署时再单独做。
+- 不接 `docker-compose.yml`、edge-gateway 或 Cloudflare。需要部署时再单独做。

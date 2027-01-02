@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 本地/强机构建并推送生产镜像到私有 GHCR。
 #
-# 为什么需要本地脚本：仓库是私有的，Rust（website-rs / micro-*）编译吃 CPU；
+# 为什么需要本地脚本：仓库是私有的，Rust（micro-*）编译吃 CPU；
 # 在本地强机上按与 GitHub Actions 相同的 Dockerfile / build-arg 构建，再推同一套
 # tag，不占 VPS、不消耗 GitHub 托管分钟。GitHub Actions 侧由 docker-build.yml
 # 在 main 分支 push、v* tag（或手动勾选 push_images）时按完全相同的命名规则推送。
@@ -14,7 +14,7 @@
 # 用法：
 #   scripts/release-images.sh                        # 全部 16 个服务，tag=sha-<HEAD 完整 commit>
 #   scripts/release-images.sh --tag v0.2.0           # 指定 tag
-#   scripts/release-images.sh --tag sha-abc... website-rs micro-inkspeak-backend  # 只构建指定服务
+#   scripts/release-images.sh --tag sha-abc... edge-gateway micro-inkspeak-backend  # 只构建指定服务
 #   scripts/release-images.sh --platform linux/arm64 ...  # 仅当 Dockerfile 已支持该架构
 #   scripts/release-images.sh --dry-run              # 只打印命令，不构建/推送
 #
@@ -26,13 +26,13 @@
 # org.opencontainers.image.created=<UTC 构建时间>、org.opencontainers.image.source=<仓库地址>、
 # org.opencontainers.image.version=<tag>（CI 由 docker/metadata-action 写入同一组标准字段）。
 # 可用环境变量覆盖：IMAGE_PREFIX / IMAGE_TAG / PLATFORM / NODE_IMAGE / CADDY_IMAGE /
-# RUST_IMAGE / WEBSITE_RUST_IMAGE / AGENT_RUST_IMAGE / DEBIAN_IMAGE /
+# RUST_IMAGE / AGENT_RUST_IMAGE / DEBIAN_IMAGE /
 # GOPROXY / API_URL / AUTH_URL / SOURCE_URL。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-ALL_SERVICES="website 0xindex crab-web micro-web memory-web inkspeak-web moyan-web moyan-admin micro-admin-backend rehearse-web website-rs agent-api micro-gateway micro-auth-backend micro-rehearse-backend micro-inkspeak-backend"
+ALL_SERVICES="website 0xindex crab-web micro-web memory-web inkspeak-web moyan-web moyan-admin micro-admin-backend rehearse-web edge-gateway agent-api micro-gateway micro-auth-backend micro-rehearse-backend micro-inkspeak-backend"
 
 usage() {
     cat <<'EOF'
@@ -40,7 +40,7 @@ usage() {
 
 默认构建全部 16 个服务并推送到 ghcr.io/rust-infra/0x81-website-<service>:sha-<HEAD>。
 service 可选项：website 0xindex crab-web micro-web memory-web inkspeak-web moyan-web moyan-admin
-                micro-admin-backend rehearse-web website-rs agent-api micro-gateway
+                micro-admin-backend rehearse-web edge-gateway agent-api micro-gateway
                 micro-auth-backend micro-rehearse-backend micro-inkspeak-backend
 只指定部分服务适合补推同一 tag 下遗漏的镜像；部署前该 tag 的 16 个镜像必须齐全。
 EOF
@@ -128,15 +128,9 @@ if [ "$dry_run" != 1 ]; then
     }
 fi
 
-if [ "$platform" != "linux/amd64" ]; then
-    echo "注意：website-rs 的 Dockerfile 目前固定 x86_64-unknown-linux-musl，只构建 linux/amd64；" >&2
-    echo "      $platform 需要先改该 Dockerfile 的 target，否则会构建失败或产出错误架构。" >&2
-fi
-
 NODE_IMAGE=${NODE_IMAGE:-node:20-alpine}
 CADDY_IMAGE=${CADDY_IMAGE:-caddy:2-alpine}
 RUST_IMAGE=${RUST_IMAGE:-rust:latest}
-WEBSITE_RUST_IMAGE=${WEBSITE_RUST_IMAGE:-rust:1.99-bookworm}
 AGENT_RUST_IMAGE=${AGENT_RUST_IMAGE:-rust:1.99-bookworm}
 DEBIAN_IMAGE=${DEBIAN_IMAGE:-debian:bookworm-slim}
 GOPROXY=${GOPROXY:-https://proxy.golang.org,direct}
@@ -173,13 +167,10 @@ build_one() {
                 --build-arg "AUTH_URL=$AUTH_URL"
             )
             ;;
-        website-rs)
-            context=./website-rs
+        edge-gateway)
+            context=./edge-gateway
             dockerfile=Dockerfile
-            args+=(
-                --build-arg "RUST_IMAGE=$WEBSITE_RUST_IMAGE"
-                --build-arg "DEBIAN_IMAGE=$DEBIAN_IMAGE"
-            )
+            args+=(--build-arg "CADDY_IMAGE=$CADDY_IMAGE")
             ;;
         agent-api|micro-gateway|micro-auth-backend|micro-admin-backend|micro-rehearse-backend)
             context="./$svc"

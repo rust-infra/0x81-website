@@ -38,10 +38,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # debian_image 是给 Rust 服务的 runtime 段用的（前端/Go 服务不消费它，写同一个
-        # 值只为让表达式保持单值）。它必须与各 Dockerfile 里二进制对 glibc 的要求匹配：
-        #   - website-rs：静态链接的 musl 二进制，不依赖 glibc，bookworm 即可。
-        #   - 其它 Rust 服务沿用各自 Dockerfile 的 trixie-slim runtime。
+        # debian_image 是给 Rust 服务的 runtime 段用的（前端/Caddy 服务不消费它，
+        # 写同一个值只为让表达式保持单值）。它必须与各 Dockerfile 里二进制对 glibc 的
+        # 要求匹配：Rust 服务沿用各自 Dockerfile 的 trixie-slim runtime。
         service:
           - name: website
             context: ./website
@@ -73,9 +72,8 @@ jobs:
             # build step 通过下面的 matrix.service.dockerfile 传入。
             dockerfile: Dockerfile.web
             debian_image: debian:bookworm-slim
-          - name: website-rs
-            context: ./website-rs
-            rust_image: rust:1.99-bookworm
+          - name: edge-gateway
+            context: ./edge-gateway
             debian_image: debian:bookworm-slim
           - name: agent-api
             context: ./agent-api
@@ -165,8 +163,7 @@ jobs:
           # 仓库根找 Dockerfile 并报 "open Dockerfile: no such file or directory"。
           # 未填 dockerfile 的服务沿用默认名，rehearse-web 用 Dockerfile.web。
           file: ${{ matrix.service.context }}/${{ matrix.service.dockerfile || 'Dockerfile' }}
-          # 与生产服务器架构一致：目前固定 linux/amd64。website-rs 的 Dockerfile 也
-          # 只编 x86_64-musl；要支持 arm64，先改 Dockerfile，再同步这里与本地脚本。
+          # 与生产服务器架构一致：目前固定 linux/amd64。
           platforms: linux/amd64
           push: ${{ steps.publish.outputs.enabled == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}

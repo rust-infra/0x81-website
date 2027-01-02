@@ -303,9 +303,9 @@ services:
   rehearse-web:
     # 职演 Web / Telegram Mini App 前端（Expo Web 产物 + Caddy）。
     #
-    # ⚠️ **本容器内部也监听 4324**：网关的上游端口写死在 website-rs 的
-    # `resolve_upstream` 里，改端口要发新的 Rust tag；让本容器占用同一个端口，
-    # 只改 `PROXY_UPSTREAM_HOST_REHEARSE` 的主机名即可。现有 App 打的
+    # ⚠️ **本容器内部也监听 4324**：入口网关 `edge-gateway` 的上游端口写在
+    # Caddyfile 里；让本容器占用同一个端口，只改 `PROXY_UPSTREAM_HOST_REHEARSE`
+    # 的主机名即可。现有 App 打的
     # `https://rehearse.0x81.uk/api/rehearse/*` 路径完全不变。
     #
     # Caddyfile.web 负责分流：
@@ -334,7 +334,7 @@ services:
   agent-api:
     # Tact agent API（rust-micro gRPC transport + tact_agent_sdk）。
     # 只在 compose 内网提供 go-micro gRPC transport，不 publish 宿主机端口；
-    # 公网经 website-rs（api.0x81.uk 通用 / agent.0x81.uk 专用别名）
+    # 公网经 edge-gateway（api.0x81.uk 通用 / agent.0x81.uk 专用别名）
     # → micro-gateway → agent-api 进入。
     build:
       context: ./agent-api
@@ -366,7 +366,7 @@ services:
     # header 把请求经 rust-micro gRPC transport 转发给注册中心里的服务。
     # 默认拒绝未配置策略的服务：管理端走 X-Admin-Token，用户服务走 JWT，
     # 仅显式列入 GATEWAY_PUBLIC_SERVICES 的服务允许匿名访问。
-    # 对外由 website-rs 的 api.0x81.uk（通用）与 agent.0x81.uk（Agent 别名）
+    # 对外由 edge-gateway 的 api.0x81.uk（通用）与 agent.0x81.uk（Agent 别名）
     # 路由到这里（容器内 :8080）。
     build:
       context: ./micro-gateway
@@ -412,10 +412,10 @@ services:
 
   portainer:
     # Docker 管理面板（docker.0x81.uk）。只在 Compose 内网监听 :9000（HTTP），
-    # 不向宿主机 publish 端口；公网只经 website-rs 反代进入。
+    # 不向宿主机 publish 端口；公网只经 edge-gateway 反代进入。
     # ⚠️ 挂 docker.sock = 宿主机 root 等价：公网访问前必须加 Cloudflare Access；
     #    首次设置管理员看 `docker compose logs portainer` 的 setup token / UI。
-    # ⚠️ website-rs 只做普通 HTTP 反代，Portainer 的 WebSocket 终端/实时日志不走这里；
+    # Portainer 的 REST 与 WebSocket（终端/实时日志）都经 edge-gateway 反代；
     #    容器管理与镜像删除走 REST，正常可用。
     image: ${PORTAINER_IMAGE:-portainer/portainer-ce:lts}
     volumes:
@@ -425,8 +425,8 @@ services:
     logging: *default-logging
 
   prometheus:
-    # 指标抓取 + 自带 UI：只从 compose 内网抓 website-rs:9100；页面经
-    # website-rs 的 prometheus.0x81.uk 暴露，不发布宿主机端口。
+    # 指标抓取 + 自带 UI：只从 compose 内网抓 edge-gateway:9100；页面经
+    # edge-gateway 的 prometheus.0x81.uk 暴露，不发布宿主机端口。
     # 15 天 / 512MB 双上限，避免监控自身把磁盘吃满。
     image: ${PROMETHEUS_IMAGE:-prom/prometheus:v3.15.1}
     volumes:
@@ -447,56 +447,39 @@ services:
       retries: 3
       start_period: 10s
 
-  website-rs:
-    # 同上：runtime stage 只装 ca-certificates/curl，二进制由 fetch-rust.sh 拉取后挂载。
-    image: 0x81/website-rs-runtime:local
-    # 本机构建产物，不来自 registry，故不尝试 pull。
+  edge-gateway:
+    # 入口网关（Caddy 2）：Host 路由 / TLS / 流式反代 / 缓存头 / CORS / 指标。
+    # 本地无证书时改用 Caddyfile.http 只监听 :80。
+    image: 0x81/edge-gateway:local
     pull_policy: build
     build:
-      context: ./website-rs
-      target: runtime
+      context: ./edge-gateway
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.http", "--adapter", "caddyfile"]
     ports:
       - "80:80"
       - "443:443"
     environment:
-      - RUST_LOG=info
-      - WEBSITE_RS_MAX_BODY_BYTES=${WEBSITE_RS_MAX_BODY_BYTES:-33554432}
-      - PROXY_UPSTREAM_HOST_TACT=website
-      - PROXY_UPSTREAM_HOST_INDEX=0xindex
-      - PROXY_UPSTREAM_HOST_CRAB=crab-web
-      - PROXY_UPSTREAM_HOST_MOYAN=moyan-web
-      - PROXY_UPSTREAM_HOST_MOYAN_ADMIN=moyan-admin
+      - EDGE_GATEWAY_MAX_BODY_BYTES=${EDGE_GATEWAY_MAX_BODY_BYTES:-33554432}
+      - PROXY_UPSTREAM_HOST_TACT=${PROXY_UPSTREAM_HOST_TACT:-website}
+      - PROXY_UPSTREAM_HOST_INDEX=${PROXY_UPSTREAM_HOST_INDEX:-0xindex}
+      - PROXY_UPSTREAM_HOST_CRAB=${PROXY_UPSTREAM_HOST_CRAB:-crab-web}
+      - PROXY_UPSTREAM_HOST_MOYAN=${PROXY_UPSTREAM_HOST_MOYAN:-moyan-web}
+      - PROXY_UPSTREAM_HOST_MOYAN_ADMIN=${PROXY_UPSTREAM_HOST_MOYAN_ADMIN:-moyan-admin}
       # 统一登录入口 auth.0x81.uk → micro-auth-backend（公开 HTTP :4326）。
-      # 设计：docs/superpowers/specs/2027-01-02-micro-auth-backend-design.md
-      - PROXY_UPSTREAM_AUTH=micro-auth-backend
-      # 职演（Rehearse）的入口：指向 Web 容器，而不是后端。rehearse-web 内部
-      # 监听 4324，并把 /api 反代到 gateway / rehearse / auth；网关的端口表因此不用改，
-      # 也就不需要为这次改动发新的 Rust tag。
-      - PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web
-      # Docker 管理面板：docker.0x81.uk → portainer:9000（必须在 Cloudflare Access 后面）
-      - PROXY_UPSTREAM_HOST_DOCKER=portainer
-      # Prometheus UI：prometheus.0x81.uk → prometheus:9090（必须在 Cloudflare Access 后面）
-      - PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus
-      # Prometheus 抓取端口；只在 compose 内网监听，不映射到宿主机。
-      - METRICS_PORT=9100
-      # Agent API 专用别名：agent.0x81.uk → micro-gateway:8080（HTTP /api/v1 → gRPC）
-      - PROXY_UPSTREAM_HOST_AGENT=micro-gateway
-      # 通用 micro-gateway 公网入口：api.0x81.uk → micro-gateway:8080
-      - PROXY_UPSTREAM_HOST_API=micro-gateway
-      # rust-micro 产品站：rust-micro.0x81.uk → micro-web:4326（Astro 静态站）
-      - PROXY_UPSTREAM_HOST_MICRO=micro-web
-      # auto-memory-rs 产品站：memory.0x81.uk → memory-web:4327（Astro 静态站）
-      - PROXY_UPSTREAM_HOST_MEMORY=memory-web
-      # InkSpeak 产品站：inkspeak.0x81.uk → inkspeak-web:4328（Astro 静态站）
-      - PROXY_UPSTREAM_HOST_INKSPEAK=inkspeak-web
+      - PROXY_UPSTREAM_AUTH=${PROXY_UPSTREAM_AUTH:-micro-auth-backend}
+      # 职演入口：指向 Web 容器，其内部再分流 gateway / rehearse / auth。
+      - PROXY_UPSTREAM_HOST_REHEARSE=${PROXY_UPSTREAM_HOST_REHEARSE:-rehearse-web}
+      - PROXY_UPSTREAM_HOST_DOCKER=${PROXY_UPSTREAM_HOST_DOCKER:-portainer}
+      - PROXY_UPSTREAM_HOST_PROMETHEUS=${PROXY_UPSTREAM_HOST_PROMETHEUS:-prometheus}
+      - PROXY_UPSTREAM_HOST_AGENT=${PROXY_UPSTREAM_HOST_AGENT:-micro-gateway}
+      - PROXY_UPSTREAM_HOST_API=${PROXY_UPSTREAM_HOST_API:-micro-gateway}
+      - PROXY_UPSTREAM_HOST_MICRO=${PROXY_UPSTREAM_HOST_MICRO:-micro-web}
+      - PROXY_UPSTREAM_HOST_MEMORY=${PROXY_UPSTREAM_HOST_MEMORY:-memory-web}
+      - PROXY_UPSTREAM_HOST_INKSPEAK=${PROXY_UPSTREAM_HOST_INKSPEAK:-inkspeak-web}
       - TLS_CERT_PATH=/certs/origin.pem
       - TLS_KEY_PATH=/certs/origin-key.pem
     volumes:
       - ./certs:/certs:ro,Z
-      # ^ :Z 与其它挂载一致（SELinux enforcing 的主机上不加会导致容器读不到证书，
-      #   而网关对此只 warn 并退回仅 HTTP——见 scripts/check-tls.sh）
-      # 二进制（scripts/fetch-rust.sh 从 release 拉取；本地构建则跑 scripts/build-rust.sh）
-      - ./bin/website-rs:/app/website-rs:ro,Z
     depends_on:
       - website
       - 0xindex

@@ -46,7 +46,7 @@
 
   <!-- Title -->
   <text x="500" y="31" text-anchor="middle" class="title">0x81 整体架构</text>
-  <text x="500" y="53" text-anchor="middle" class="subtitle">Cloudflare → website-rs Host 路由 → 前端 / micro-gateway（默认拒绝 + 白名单）→ rust-micro 服务 → 共享数据层</text>
+  <text x="500" y="53" text-anchor="middle" class="subtitle">Cloudflare → edge-gateway（Caddy）Host 路由 → 前端 / micro-gateway（默认拒绝 + 白名单）→ rust-micro 服务 → 共享数据层</text>
 
   <!-- Clients -->
   <rect x="70" y="76" width="250" height="50" rx="10" class="card"/>
@@ -68,13 +68,13 @@
   <rect x="70" y="160" width="860" height="48" rx="10" class="card"/>
   <text x="500" y="190" text-anchor="middle" class="h-sm">Cloudflare　·　Proxied　·　Full (strict)　·　Always Use HTTPS　·　API 绕过缓存</text>
 
-  <!-- Cloudflare to website-rs -->
+  <!-- Cloudflare to edge-gateway -->
   <path d="M500 208 L500 234" class="edge" marker-end="url(#arrow)"/>
 
-  <!-- website-rs -->
+  <!-- edge-gateway -->
   <rect x="70" y="235" width="860" height="68" rx="11" class="card-accent"/>
-  <text x="500" y="263" text-anchor="middle" class="h">website-rs　:80 / :443</text>
-  <text x="500" y="284" text-anchor="middle" class="subtitle">Axum：按 Host 反代 / TLS 终止 / CORS / gzip / 请求指标</text>
+  <text x="500" y="263" text-anchor="middle" class="h">edge-gateway（Caddy）　:80 / :443</text>
+  <text x="500" y="284" text-anchor="middle" class="subtitle">Caddy：按 Host 反代 / TLS 终止 / 流式 / CORS / gzip / 请求指标</text>
 
   <!-- Host distribution bus -->
   <path d="M500 303 L500 325" class="edge"/>

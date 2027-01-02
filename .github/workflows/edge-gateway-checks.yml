@@ -1,0 +1,29 @@
+name: Edge Gateway Checks
+
+# 入口网关的 Caddyfile 无法靠 Rust 单测兜底：改了路由或 snippet 后
+# 校验格式、生产/开发 Host 列表一致，并带临时证书校验生产配置语法。
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "edge-gateway/**"
+      - "scripts/check-edge-gateway.sh"
+      - ".github/workflows/edge-gateway-checks.yml"
+  pull_request:
+    paths:
+      - "edge-gateway/**"
+      - "scripts/check-edge-gateway.sh"
+      - ".github/workflows/edge-gateway-checks.yml"
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: Validate Caddy config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Caddy config
+        run: scripts/check-edge-gateway.sh

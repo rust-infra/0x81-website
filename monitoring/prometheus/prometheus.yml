@@ -3,7 +3,7 @@ global:
   evaluation_interval: 15s
 
 scrape_configs:
-  - job_name: website-rs
+  - job_name: edge-gateway
     scrape_interval: 15s
     static_configs:
-      - targets: ["website-rs:9100"]
+      - targets: ["edge-gateway:9100"]

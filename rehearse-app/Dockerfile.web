@@ -6,11 +6,10 @@
 #   /api/v1 → micro-gateway；/api/rehearse/* → micro-rehearse-backend；
 #   /api/auth/* → micro-auth-backend。
 #
-# ⚠️ 本容器**内部也监听 4324**。网关 `website-rs` 的上游端口是写死在
-# `resolve_upstream` 里的（只有主机名能通过环境变量覆盖），所以让本容器占用
-# 同一个端口，就只需要把 compose 里的 `PROXY_UPSTREAM_HOST_REHEARSE` 改成
-# `rehearse-web`，不用发新的 Rust tag，现有 App 的
-# `https://rehearse.0x81.uk/api/rehearse/*` 路径也完全不变。
+# ⚠️ 本容器**内部也监听 4324**。入口网关 `edge-gateway` 的上游端口写在
+# Caddyfile 里（主机名可用 `PROXY_UPSTREAM_HOST_REHEARSE` 覆盖），让本容器
+# 占用同一个端口，只需把 compose 里的上游主机名指向 `rehearse-web`，现有 App 的
+# `https://rehearse.0x81.uk/api/rehearse/*` 路径完全不变。
 
 ARG NODE_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/node:20-alpine
 ARG CADDY_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/caddy:2-alpine

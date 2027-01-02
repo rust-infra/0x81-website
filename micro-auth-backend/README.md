@@ -32,7 +32,7 @@
 | `POST` | `/internal/auth/verify` | 内部 Bearer token 校验（供 micro-inkspeak-backend / micro-rehearse-backend 的 HTTP 兼容层调用） |
 | `GET` | `/health` | 存活探针 |
 
-`AUTH_INTERNAL_HTTP_ADDR` 只应在 compose 内网监听，不对 `auth.0x81.uk` 或 `website-rs` 暴露。
+`AUTH_INTERNAL_HTTP_ADDR` 只应在 compose 内网监听，不对 `auth.0x81.uk` 或 `edge-gateway` 暴露。
 
 ## 环境变量
 

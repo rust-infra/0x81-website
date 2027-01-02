@@ -4,9 +4,9 @@
 
 ## 公网入口
 
-- `api.0x81.uk`：通用公网入口，经 `website-rs` 反代到本容器 `:8080`，按 `Micro-Service` 路由到 `micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`、`agent-api` 等服务。
-- `agent.0x81.uk`：Agent API 专用别名，同样经 `website-rs` 反代到本容器 `:8080`。
-- 内部监听 `GATEWAY_INTERNAL_ADDR`（默认 `:8081`）：只给 Caddy `forward_auth` 调用 `GET /internal/rate-limit/{service}`，不注册到 rust-micro registry，也不通过 `website-rs` 暴露。
+- `api.0x81.uk`：通用公网入口，经 `edge-gateway`（Caddy）反代到本容器 `:8080`，按 `Micro-Service` 路由到 `micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`、`agent-api` 等服务。
+- `agent.0x81.uk`：Agent API 专用别名，同样经 `edge-gateway` 反代到本容器 `:8080`。
+- 内部监听 `GATEWAY_INTERNAL_ADDR`（默认 `:8081`）：只给 Caddy `forward_auth` 调用 `GET /internal/rate-limit/{service}`，不注册到 rust-micro registry，也不通过 `edge-gateway` 暴露。
 - Cloudflare 侧使用一层子域 DNS（**Proxied**）、SSL/TLS **Full (strict)**、**Always Use HTTPS**；API 响应不能被缓存（源站已返回 `Cache-Control: no-store`，边缘仍应绕过缓存），且不要剥离 `Micro-Service`、`Micro-Method`、`X-Admin-Token`、`Authorization`、`Accept-Language`、`Content-Type` 等请求头。
 
 ## 路由契约
