@@ -59,6 +59,9 @@ API 请求路径：
                ├─ 用户 JWT：调 micro-auth-backend VerifyToken → 注入 X-User-* → agent-api :4325（Tact agent，gRPC transport）
                ├─ 限流：Redis 固定窗口，按 (Micro-Service, Micro-Method, userId) 计数
                └─ 显式 GATEWAY_PUBLIC_SERVICES → 匿名转发（默认空）
+  Caddy 直连兼容端点（/api/admin/files/*、/api/rehearse/*、/api/*、/api/auth/*）
+        └──► forward_auth micro-gateway :8081（复用同一 Redis 限流器，method=http.<方法>.<路径>）
+               └──► 对应后端 HTTP 兼容端点（multipart / 音视频 / 音频下载 / 登录）
 
 持久层
   ├─ Postgres moyan-postgres
@@ -70,10 +73,10 @@ API 请求路径：
 
 Caddy 内部分流：
 
-- `moyan-admin`：`/api/admin/files/*` → `micro-admin-backend:4325`；其余 `/api/*` → `micro-gateway:8080`。
-- `rehearse-web`：`/api/v1` → `micro-gateway:8080`；`/api/rehearse/*` → `micro-rehearse-backend:4324`；`/api/auth/*` → `micro-auth-backend:4326`。
-- `inkspeak-web`：`/api/*` → `micro-inkspeak-backend:4330`；其余是静态站页面。
-- `moyan-web`：`/api/v1` → `micro-gateway:8080`；`/api/auth/*` → `micro-auth-backend:4326`；其余 `/api/*` 返回 404。
+- `moyan-admin`：`/api/admin/files/*` 先 `forward_auth micro-gateway:8081` 限流，再直连 `micro-admin-backend:4325`；其余 `/api/*` → `micro-gateway:8080`。
+- `rehearse-web`：`/api/v1` → `micro-gateway:8080`；`/api/rehearse/*`、`/api/auth/*` 先 `forward_auth micro-gateway:8081` 限流，再分别反代到 `micro-rehearse-backend:4324`、`micro-auth-backend:4326`。
+- `inkspeak-web`：`/api/*` 先 `forward_auth micro-gateway:8081` 限流，再直连 `micro-inkspeak-backend:4330`；其余是静态站页面。
+- `moyan-web`：`/api/v1` → `micro-gateway:8080`；`/api/auth/*` 先 `forward_auth micro-gateway:8081` 限流，再直连 `micro-auth-backend:4326`；其余 `/api/*` 返回 404。
 
 旧名 `admin.moyan.0x81.uk` 网关仍收、同样路由到 `moyan-admin:5001`，但它已无 DNS 记录
 （现状见「管理后台的域名与 TLS」）。
@@ -264,8 +267,8 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - RPC 覆盖词库/卡片/学习队列、用户设置、App 配置、AI 教练、YouTube 播客解析/翻译、课程播客字幕、数字人片段，以及墨言打字训练 `TypeService`（同步/统计/续训/错题本）；课程播客由本服务独立实现，**不复用 `micro-rehearse-backend`**（其播客能力后续下线）
 - 原墨言后端业务已迁入本服务的 `src/dao`（模型 / 仓储）与 `src/domain`（业务服务），继续直接读写保留的共享 `moyan` Postgres 库；课程播客字幕缓存落在 `inkspeak_podcast_translations`；YouTube 音频缓存与 `micro-admin-backend` 共享 `/data/podcast`
 - 同时承接 `micro-auth-backend` 登录后的 `POST /internal/users/ensure`（`MOYAN_INTERNAL_TOKEN` 保护），负责系统词库初始化
-- 二进制与 multipart 端点由 `inkspeak-web` Caddy 的 `/api/*` 反代到 `micro-inkspeak-backend:4330`：`/api/coach/transcribe`、`/api/coach/tts`、`/api/podcast/audio/{video_id}`、`/api/inkspeak/podcast/clips/{key}/video`、`/api/inkspeak/podcast/poster`
-- 限流集中在 `micro-gateway`：`GATEWAY_RATE_LIMITS` 规则在 Redis（`micro-redis`）中按 `Micro-Service` / `Micro-Method` / `userId` 分桶（如课程播客字幕生成 6 次/分钟）
+- 二进制与 multipart 端点由 `inkspeak-web` Caddy 的 `/api/*` 反代到 `micro-inkspeak-backend:4330`：`/api/coach/transcribe`、`/api/coach/tts`、`/api/podcast/audio/{video_id}`、`/api/inkspeak/podcast/clips/{key}/video`、`/api/inkspeak/podcast/poster`；反代前先经 `forward_auth micro-gateway:8081` 限流
+- 限流集中在 `micro-gateway` 的 Redis 限流器（`micro-redis`）：`/api/v1` RPC 用 `GATEWAY_RATE_LIMITS`，直连 HTTP 兼容端点用 `GATEWAY_HTTP_RATE_LIMITS`（合成 method `http.<方法>.<路径>`），由 Caddy `forward_auth` 调用 `GET /internal/rate-limit/{service}`。计数按 `Micro-Service` / 方法或路径 / `userId` 隔离（无有效 JWT 时回退 `CF-Connecting-IP` 或匿名）
 - 设计说明：`docs/superpowers/specs/2027-01-02-micro-inkspeak-backend-design.md`
 
 ### `moyan-web` / `moyan-admin` / `micro-admin-backend`（墨言）
@@ -273,7 +276,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - 前端：Vite 构建 + Caddy，主机映射 `5000:5000`，域名 `moyan.0x81.uk`；已收敛为只保留打字训练 `/type`、错题本 `/mistakes`、登录 `/login`，根路径重定向到 `/type`
 - `moyan-web` 的业务请求走同源 `/api/v1`（`micro-gateway`）与 `/api/auth/*`（`micro-auth-backend`）；构建参数 `VITE_SERVER_MODE=1` 保持服务端模式，`VITE_API_URL` / `VITE_MICRO_URL` 线上留空
 - 管理后台：Vite 构建 + Caddy，主机映射 `5001:5001`，域名 **`https://admin-moyan.0x81.uk`**；登录页输入 `X-Admin-Token`（Compose 环境变量 **`AUTH_ADMIN_TOKEN`**）。管理 RPC 走 `micro-gateway` 的 `POST /api/v1`，前端按 `common.v1.Result.errCode` 判断失败并直接展示后端按 `Accept-Language` 返回的 `message`，不再维护错误码文案表
-- 管理后端：`micro-admin-backend`（Rust + rust-micro，proto-first），同时连接同一 Postgres 实例上的 `moyan` 与 `rehearse` 两个库；提供词库/卡片、用户、设置、配置、YouTube 采集 worker、职演设置与音频下载端点。音频下载为 `GET /api/admin/files/collect-jobs/{id}/audio`，由 `moyan-admin` Caddy 直连内部 HTTP `:4325` 并校验 `X-Admin-Token`
+- 管理后端：`micro-admin-backend`（Rust + rust-micro，proto-first），同时连接同一 Postgres 实例上的 `moyan` 与 `rehearse` 两个库；提供词库/卡片、用户、设置、配置、YouTube 采集 worker、职演设置与音频下载端点。音频下载为 `GET /api/admin/files/collect-jobs/{id}/audio`，由 `moyan-admin` Caddy 先经 `forward_auth` 限流，再直连内部 HTTP `:4325` 并校验 `X-Admin-Token`
 - 独立墨言后端已删除：`moyan-backend` 目录、进程与镜像均已移除，其模型 / 仓储 / 服务 / Postgres migrations 已并入 `micro-inkspeak-backend`；旧 `/api/admin/*`、`/api/auth/*`、`/api/sync/*` 不再部署
 - 数据库保留：现有 `moyan` Postgres 库和数据不清理、不迁移；`micro-inkspeak-backend` 启动时继续执行原有 `migrations/postgres/`。SQLite→Postgres 迁移逻辑未迁入新服务
 - 后端鉴权：用户 Bearer **JWT（HS256）由 `micro-auth-backend` 唯一签发与校验**，`AUTH_JWT_SECRET` 只注入 auth 服务（`openssl rand -hex 32`；compose 用 `:?`，漏配直接报错退出）；`micro-gateway` 对 `micro-inkspeak-backend` 等用户 RPC 调 `AuthService.VerifyToken` 后注入 `X-User-*`
@@ -284,15 +287,15 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 ### `micro-rehearse-backend` / `rehearse-app`（职演）
 
 - 定位：职场演练（面试 / 汇报答辩 / 高压对话 / 日常协作）；原生 App + Telegram Mini App（Expo Web），共用一个后端
-- Web / Telegram Mini App：`rehearse-web`（`rehearse-app/Dockerfile.web`，Expo Web 产物 + Caddy）。容器内部监听 **4324**，`/api/v1` 反代到 `micro-gateway:8080`，`/api/rehearse/*` 反代到 `micro-rehearse-backend:4324`，`/api/auth/*` 反代到 `micro-auth-backend:4326`。构建注入的 `API_URL` / `AUTH_URL` 都是 `https://rehearse.0x81.uk`，浏览器侧因此同源
+- Web / Telegram Mini App：`rehearse-web`（`rehearse-app/Dockerfile.web`，Expo Web 产物 + Caddy）。容器内部监听 **4324**，`/api/v1` 反代到 `micro-gateway:8080`，`/api/rehearse/*` 和 `/api/auth/*` 先 `forward_auth micro-gateway:8081` 限流，再分别反代到 `micro-rehearse-backend:4324` 与 `micro-auth-backend:4326`。构建注入的 `API_URL` / `AUTH_URL` 都是 `https://rehearse.0x81.uk`，浏览器侧因此同源
 - Telegram 登录：客户端在 `rehearse-app/src/lib/auth.tsx` 检测到 `initData` 后自动调 `POST /api/auth/telegram`，服务端用 `TELEGRAM_BOT_TOKEN` 验 HMAC-SHA256（24h 防重放）。**服务器根 `.env` 必须设 `TELEGRAM_BOT_TOKEN`**（@BotFather → `/newbot`），否则该接口返回 503，Mini App 会退回普通登录页。入口在 @BotFather 的 `/setmenubutton` 或 `/newapp` 填 `https://rehearse.0x81.uk`
 - 用户后端：`micro-rehearse-backend`（Rust + rust-micro，`/api/v1` RPC + 内部 HTTP `:4324` 兼容层）。列表/配额/回合/复盘/翻译/设置/播客字幕/数字人代理都在这里；错误信息按 `Accept-Language` 返回中文或英文，`common.v1.Result.errCode` 与语言无关
-- 认证：`micro-auth-backend` 是 JWT 唯一归属；网关对 `GATEWAY_USER_AUTH_SERVICES` 调 `AuthService.VerifyToken`，成功后剥离客户端伪造的 `X-User-*` 并注入身份头。旧兼容 HTTP 端点（multipart 上传、视频/海报）在过渡期调用 `AUTH_SERVICE_URL` 的 `/internal/auth/verify`
+- 认证：`micro-auth-backend` 是 JWT 唯一归属；网关对 `GATEWAY_USER_AUTH_SERVICES` 调 `AuthService.VerifyToken`，成功后剥离客户端伪造的 `X-User-*` 并注入身份头。旧兼容 HTTP 端点（multipart 上传、视频/海报）在过渡期调用 `AUTH_SERVICE_URL` 的 `/internal/auth/verify`，并由 `rehearse-web` Caddy 先经 `forward_auth` 限流
 - 数据库：统一 Postgres，库名隔离在 `moyan-postgres` 的 `rehearse` 库；`micro-rehearse-backend` 启动时自动跑 sqlx 迁移（`rehearse_usage` / `rehearse_settings` / `rehearse_user_settings` / `rehearse_podcast_translations`）。首次启动由 `rehearse-db-init` 幂等建库
 - Go `rehearse-backend` 已退役，不再由 compose / CI 构建或部署；管理端职演设置由 `micro-admin-backend` 直接读写 `rehearse_settings`
 - LLM 配置：DB 里的 `rehearse_settings` 是权威，`REHEARSE_LLM_BASE_URL` / `_API_KEY` / `_MODEL` 只在 DB 没配时兜底。管理端在 `moyan-admin` 的「职演」卡片里改（LLM 表单保存时**双写**墨言与职演，一边失败不回滚另一边）
 - 用户设置同步：`UserSettingsService.GetSettings` / `UpdateSettings`（旧客户端仍可走 `GET|PUT /api/rehearse/settings`），按 JWT 的 `sub` 隔离；主题 / 界面语言 / 语音偏好跨设备同步，**凭据永不上传**
-- 管理端分流：`moyan-admin` 的 Caddyfile 把 `/api/admin/files/*` 反代到 `micro-admin-backend:4325`，其余 `/api/*` 全部反代到 `micro-gateway:8080`。改了 Caddyfile 必须**重建** `moyan-admin` 镜像
+- 管理端分流：`moyan-admin` 的 Caddyfile 把 `/api/admin/files/*` 先 `forward_auth` 限流再反代到 `micro-admin-backend:4325`，其余 `/api/*` 全部反代到 `micro-gateway:8080`。改了 Caddyfile 必须**重建** `moyan-admin` 镜像
 - App：`rehearse-app/`，Expo + expo-router，dev client。`createCoachApi` 走 `microRequest`（`POST /api/v1`，`Accept-Language` 取当前 UI 语言），UI 内部模型仍是 snake_case，由 `lib/rehearse-wire.ts` 与 proto3 JSON camelCase 互转；multipart 上传与视频/海报继续打到 `/api/rehearse/*`
 - 本地启动：`docker compose up -d micro-auth-backend micro-rehearse-backend micro-gateway micro-admin-backend` 后跑 `npx expo start --dev-client --port 8083`；本地映射端口为业务 `4324`、网关 `8080`、认证 `4329`（容器内 `4326`，避开 `micro-web` 的 4326）、管理端 HTTP `4325`
 - 设计稿与 PRD：`docs/superpowers/specs/2026-10-02-rehearse-design.md`、`2026-10-02-rehearse-prd.md`；UI 稿 `rehearse-app/design/index.html`
@@ -517,7 +520,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   compose 默认只放行 `micro-admin-backend`、`micro-rehearse-backend`、
   `micro-inkspeak-backend` 与 `agent-api`（均需对应凭据）；`micro-auth-backend`、
   `micro-gateway` 等内部服务未列入，不能经公网入口访问。`GATEWAY_PUBLIC_SERVICES` 默认空。
-- 网关限流：`GATEWAY_RATE_LIMITS` 使用 `service:method:limit:window_secs[:user_id]` 规则，支持 `*` 通配；Redis（`GATEWAY_REDIS_URL` → compose `micro-redis`）用原子脚本按 `(Micro-Service, Micro-Method, userId)` 计数，超限返回 HTTP 429 + `Retry-After`，Redis 不可用时命中规则的请求返回 503。
+- 网关限流统一走 Redis（`GATEWAY_REDIS_URL` → compose `micro-redis`），规则格式 `service:method:limit:window_secs[:user_id]`，支持 `*` 通配，原子脚本按 `(Micro-Service, Micro-Method, userId)` 计数，超限返回 HTTP 429 + `Retry-After`，Redis 不可用时命中规则的请求返回 503。`GATEWAY_RATE_LIMITS` 管 `/api/v1` RPC；`GATEWAY_HTTP_RATE_LIMITS` 管 Caddy 直连 HTTP 端点，Caddy 在 `reverse_proxy` 前通过 `forward_auth` 调用 gateway 内部 `:8081/internal/rate-limit/{service}`，method 合成规则为 `http.<方法>.<路径>`。不使用 Caddy 第三方 `rate_limit` 插件：官方 `caddy:2-alpine` 不内置，且需 `xcaddy` 自定义构建，无法复用现有 Redis 原子计数与 JWT userId 识别。
 - 当前 `micro-gateway` 只支持 unary 转发；`AgentService.StreamRun` 是服务端流，暂不能通过
   `/api/v1` 调用（需直连 rust-micro gRPC）。`StreamRun` 的领域错误在终止 `RunEvent` 的
   `RunResponse.result` 中。

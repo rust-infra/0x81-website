@@ -64,8 +64,11 @@ verification and identity injection happen in the gateway.
 | `MOYAN_LLM_PROXY` | no | optional outbound proxy for LLM calls |
 | `MICRO_TRANSPORT` / `MICRO_REGISTRY` | no | default `grpc` / `mdns` |
 
-Rate limits are enforced by `micro-gateway` (`GATEWAY_RATE_LIMITS`) using the
-shared Redis (`micro-redis`), keyed by `(Micro-Service, Micro-Method, userId)`.
+Rate limits are enforced by `micro-gateway` using the shared Redis
+(`micro-redis`): `GATEWAY_RATE_LIMITS` covers `/api/v1` RPCs, while the direct
+HTTP/media endpoints under `inkspeak-web /api/*` are pre-checked by Caddy via
+`forward_auth` to `micro-gateway:8081` using `GATEWAY_HTTP_RATE_LIMITS`
+(`http.<method>.<path>` rules).
 
 ## Verify
 

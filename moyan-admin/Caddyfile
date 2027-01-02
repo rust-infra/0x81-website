@@ -5,6 +5,9 @@
     # 音频下载走 micro-admin-backend 的内部 HTTP 端点（需要 X-Admin-Token）。
     # 必须放在 `/api/*` 之前。
     handle /api/admin/files/* {
+        forward_auth micro-gateway:8081 {
+            uri /internal/rate-limit/micro-admin-backend
+        }
         reverse_proxy micro-admin-backend:4325
     }
 

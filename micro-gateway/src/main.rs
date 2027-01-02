@@ -26,7 +26,9 @@ async fn main() -> Result<()> {
     let transport = micro_config.build_transport()?;
     let client = Client::new(Arc::clone(&registry), Arc::new(RandomSelector), transport)
         .with_options(micro_config.client_options());
-    let rate_limiter = RateLimiter::connect_redis(&config.redis_url, config.rate_limits.clone())
+    let mut rate_limits = config.rate_limits.clone();
+    rate_limits.extend(config.http_rate_limits.clone());
+    let rate_limiter = RateLimiter::connect_redis(&config.redis_url, rate_limits)
         .await
         .map_err(|err| {
             Error::internal_server_error(
@@ -47,6 +49,25 @@ async fn main() -> Result<()> {
             config.user_auth_service.clone(),
         )
         .with_rate_limiter(rate_limiter);
+    let internal_listener = tokio::net::TcpListener::bind(&config.internal_listen_addr)
+        .await
+        .map_err(|err| {
+            Error::internal_server_error(
+                "micro-gateway",
+                format!("bind internal HTTP listener: {err}"),
+            )
+        })?;
+    let internal_router = gateway.internal_router();
+    let internal_address = config.internal_listen_addr.clone();
+    let internal_server = tokio::spawn(async move {
+        if let Err(err) = axum::serve(internal_listener, internal_router).await {
+            tracing::error!(
+                error = %err,
+                address = %internal_address,
+                "micro-gateway internal HTTP listener failed"
+            );
+        }
+    });
     let service = web::Service::new(config.service_name.clone(), gateway.router())
         .with_version(config.service_version.clone())
         .with_registry(Arc::clone(&registry))
@@ -56,6 +77,7 @@ async fn main() -> Result<()> {
         service = %config.service_name,
         version = %config.service_version,
         address = %config.listen_addr,
+        internal_address = %config.internal_listen_addr,
         registry = %micro_config.registry,
         transport = %micro_config.transport,
         max_body_bytes = config.max_body_bytes,
@@ -65,8 +87,15 @@ async fn main() -> Result<()> {
         user_auth_services = ?config.user_auth_services,
         user_auth_service = %config.user_auth_service,
         rate_limits = ?config.rate_limits,
-        rate_limit_backend = if config.rate_limits.is_empty() { "disabled" } else { "redis" },
+        http_rate_limits = ?config.http_rate_limits,
+        rate_limit_backend = if config.rate_limits.is_empty() && config.http_rate_limits.is_empty() {
+            "disabled"
+        } else {
+            "redis"
+        },
         "micro gateway listening"
     );
-    service.run().await
+    let result = service.run().await;
+    internal_server.abort();
+    result
 }

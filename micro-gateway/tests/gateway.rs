@@ -969,3 +969,217 @@ async fn rate_limits_by_service_method_and_user() {
     echo_server.stop().await.expect("stop echo");
     auth_server.stop().await.expect("stop auth");
 }
+
+fn direct_rate_limit_request(
+    service: &str,
+    authorization: Option<&str>,
+    client_ip: Option<&str>,
+    method: &str,
+    uri: &str,
+) -> Request<Body> {
+    let mut builder = Request::builder()
+        .method("GET")
+        .uri(format!("/internal/rate-limit/{service}"))
+        .header("X-Forwarded-Method", method)
+        .header("X-Forwarded-Uri", uri);
+    if let Some(authorization) = authorization {
+        builder = builder.header("Authorization", authorization);
+    }
+    if let Some(client_ip) = client_ip {
+        builder = builder.header("CF-Connecting-IP", client_ip);
+    }
+    builder.body(Body::empty()).expect("request")
+}
+
+#[tokio::test]
+async fn direct_rate_limit_checks_forwarded_method_path_and_identity() {
+    let (echo_server, auth_server, gateway) = gateway_with_user_auth().await;
+    let limiter = RateLimiter::in_memory_for_tests(vec![
+        RateLimitRule::new("micro-inkspeak-backend", "http.post./api/coach/tts", 2, 60),
+        RateLimitRule::new("micro-inkspeak-backend", "http.*", 5, 60),
+    ]);
+    let app = gateway.with_rate_limiter(limiter).internal_router();
+
+    for _ in 0..2 {
+        let response = app
+            .clone()
+            .oneshot(direct_rate_limit_request(
+                "micro-inkspeak-backend",
+                Some("Bearer valid-token"),
+                None,
+                "POST",
+                "/api/coach/tts?ignored=1",
+            ))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+
+    let response = app
+        .clone()
+        .oneshot(direct_rate_limit_request(
+            "micro-inkspeak-backend",
+            Some("Bearer valid-token"),
+            None,
+            "POST",
+            "/api/coach/tts?ignored=1",
+        ))
+        .await
+        .expect("rate limited");
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(response.headers().get("retry-after").is_some());
+    let body = response_json(response).await;
+    assert_eq!(body["code"], 429);
+    assert_eq!(body["detail"], "rate limit exceeded");
+
+    let response = app
+        .clone()
+        .oneshot(direct_rate_limit_request(
+            "micro-inkspeak-backend",
+            Some("Bearer second-user-token"),
+            None,
+            "POST",
+            "/api/coach/tts?ignored=1",
+        ))
+        .await
+        .expect("other user");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    for _ in 0..5 {
+        let response = app
+            .clone()
+            .oneshot(direct_rate_limit_request(
+                "micro-inkspeak-backend",
+                None,
+                Some("203.0.113.10"),
+                "GET",
+                "/api/podcast/audio/abc?range=1",
+            ))
+            .await
+            .expect("anonymous response");
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+    let response = app
+        .clone()
+        .oneshot(direct_rate_limit_request(
+            "micro-inkspeak-backend",
+            None,
+            Some("203.0.113.10"),
+            "GET",
+            "/api/podcast/audio/abc",
+        ))
+        .await
+        .expect("anonymous rate limited");
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    let response = app
+        .clone()
+        .oneshot(direct_rate_limit_request(
+            "micro-inkspeak-backend",
+            None,
+            Some("203.0.113.11"),
+            "GET",
+            "/api/podcast/audio/abc",
+        ))
+        .await
+        .expect("other client ip");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    echo_server.stop().await.expect("stop echo");
+    auth_server.stop().await.expect("stop auth");
+}
+
+#[tokio::test]
+async fn direct_rate_limit_requires_forwarded_method_and_uri() {
+    let (server, gateway) = echo_gateway().await;
+    let app = gateway.internal_router();
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/internal/rate-limit/micro-inkspeak-backend")
+                .header("X-Forwarded-Uri", "/api/coach/tts")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response_json(response).await["detail"],
+        "missing X-Forwarded-Method header"
+    );
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/internal/rate-limit/micro-inkspeak-backend")
+                .header("X-Forwarded-Method", "POST")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response_json(response).await["detail"],
+        "missing X-Forwarded-Uri header"
+    );
+
+    server.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn direct_rate_limit_uses_admin_token_identity() {
+    let (server, gateway) = echo_gateway().await;
+    let limiter = RateLimiter::in_memory_for_tests(vec![RateLimitRule::new(
+        "micro-admin-backend",
+        "http.get./api/admin/files/collect-jobs/*",
+        2,
+        60,
+    )]);
+    let app = gateway
+        .with_auth(["echo"], "X-Admin-Token", "secret")
+        .with_rate_limiter(limiter)
+        .internal_router();
+
+    let request = |admin_token: &str| {
+        Request::builder()
+            .method("GET")
+            .uri("/internal/rate-limit/micro-admin-backend")
+            .header("X-Forwarded-Method", "GET")
+            .header(
+                "X-Forwarded-Uri",
+                "/api/admin/files/collect-jobs/job-1/audio",
+            )
+            .header("X-Admin-Token", admin_token)
+            .body(Body::empty())
+            .expect("request")
+    };
+
+    for _ in 0..2 {
+        let response = app
+            .clone()
+            .oneshot(request("secret"))
+            .await
+            .expect("admin response");
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+    let response = app
+        .clone()
+        .oneshot(request("secret"))
+        .await
+        .expect("admin rate limited");
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    let response = app
+        .oneshot(request("wrong"))
+        .await
+        .expect("anonymous fallback");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    server.stop().await.expect("stop");
+}

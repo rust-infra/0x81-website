@@ -146,7 +146,7 @@
   <path d="M319 852 L319 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
   <path d="M511 852 L511 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
   <path d="M703 852 L703 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
-  <text x="24" y="843" class="warn">Caddy 直连后端（绕过网关）</text>
+  <text x="24" y="843" class="warn">Caddy 直连后端（forward_auth 限流）</text>
 
   <!-- Redis -->
   <rect x="25" y="665" width="170" height="110" rx="10" class="card"/>
@@ -157,7 +157,7 @@
 
   <!-- Gateway -->
   <rect x="250" y="650" width="510" height="140" rx="12" class="card-accent"/>
-  <text x="505" y="678" text-anchor="middle" class="h">micro-gateway　:8080</text>
+  <text x="505" y="678" text-anchor="middle" class="h">micro-gateway　:8080 · 内部 :8081</text>
   <text x="270" y="700" class="t">① 放行：默认拒绝未列名服务（403）；仅白名单可转发</text>
   <text x="270" y="719" class="t">② 鉴权：X-Admin-Token / Bearer JWT → VerifyToken</text>
   <text x="270" y="738" class="t">③ 限流：Redis 固定窗口（service, method, userId）</text>
@@ -250,7 +250,7 @@
   <text x="730" y="1062" class="warn">⚠ 安全与架构跟进</text>
   <text x="730" y="1082" class="ok">✓ 默认拒绝；auth RPC 不暴露</text>
   <text x="730" y="1099" class="ok">✓ agent-api 纳入用户 JWT</text>
-  <text x="730" y="1116" class="t-sm">• 限流仅 3 条；直连媒体绕过</text>
+  <text x="730" y="1116" class="ok">✓ 直连 HTTP 已纳入 Redis 限流</text>
   <text x="730" y="1133" class="t-sm">• SQLite 启动迁移已停用</text>
   <text x="730" y="1150" class="t-sm">• 仅支持 unary；StreamRun 不可达</text>
 

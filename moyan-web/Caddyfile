@@ -3,7 +3,11 @@
     encode gzip
 
     # 统一登录能力已独立到 micro-auth-backend；保留 /api 前缀直接反代。
+    # 直连前先经 gateway 内部 forward_auth 做 Redis 限流。
     handle /api/auth/* {
+        forward_auth micro-gateway:8081 {
+            uri /internal/rate-limit/micro-auth-backend
+        }
         reverse_proxy micro-auth-backend:4326
     }
 

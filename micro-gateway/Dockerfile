@@ -47,11 +47,12 @@ RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.o
 
 COPY --from=builder /app/target/release/micro-gateway /app/micro-gateway
 
-EXPOSE 8080
+EXPOSE 8080 8081
 
 ENV GATEWAY_SERVICE_NAME=micro-gateway \
     GATEWAY_SERVICE_VERSION=1.0.0 \
     GATEWAY_LISTEN_ADDR=0.0.0.0:8080 \
+    GATEWAY_INTERNAL_ADDR=0.0.0.0:8081 \
     MICRO_TRANSPORT=grpc \
     MICRO_REGISTRY=mdns \
     RUST_LOG=info

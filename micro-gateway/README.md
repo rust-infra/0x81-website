@@ -6,6 +6,7 @@
 
 - `api.0x81.uk`：通用公网入口，经 `website-rs` 反代到本容器 `:8080`，按 `Micro-Service` 路由到 `micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`、`agent-api` 等服务。
 - `agent.0x81.uk`：Agent API 专用别名，同样经 `website-rs` 反代到本容器 `:8080`。
+- 内部监听 `GATEWAY_INTERNAL_ADDR`（默认 `:8081`）：只给 Caddy `forward_auth` 调用 `GET /internal/rate-limit/{service}`，不注册到 rust-micro registry，也不通过 `website-rs` 暴露。
 - Cloudflare 侧使用一层子域 DNS（**Proxied**）、SSL/TLS **Full (strict)**、**Always Use HTTPS**；API 响应不能被缓存（源站已返回 `Cache-Control: no-store`，边缘仍应绕过缓存），且不要剥离 `Micro-Service`、`Micro-Method`、`X-Admin-Token`、`Authorization`、`Accept-Language`、`Content-Type` 等请求头。
 
 ## 路由契约
@@ -14,6 +15,7 @@
 | --- | --- | --- |
 | `ANY` | `/api/v1` | 唯一协议入口。从 `Micro-Service`（或 `X-Micro-Service`）读取目标服务名，从 `Micro-Method`（或 `Micro-Endpoint`、`X-Micro-*`）读取目标方法名，请求与响应均为 JSON。 |
 | `GET` | `/health` | 存活探针，返回 `{"status":"ok"}`。 |
+| `GET` | `/internal/rate-limit/{service}` | 仅内部监听 `:8081`。Caddy `forward_auth` 子请求：读取 `X-Forwarded-Method` / `X-Forwarded-Uri`，通过共享 Redis 限流器判断；放行返回 `204`，超限返回 `429 + Retry-After`，Redis 不可用返回 `503`。 |
 
 - 请求必须带 `Content-Type: application/json`（允许 `; charset=...` 参数），否则返回 `415` JSON 错误。
 - 请求 body 原样转发给内部服务（`Content-Type: application/json`），网关不做 JSON 解析或改写。
@@ -41,6 +43,13 @@
   `(Micro-Service, Micro-Method, verified userId)` 隔离，未认证请求使用 `-`。计数由共享 Redis
   （`GATEWAY_REDIS_URL`）中的原子 Lua 脚本完成，`INCR` + `PEXPIRE` 实现固定窗口；
   超限返回 HTTP `429`、`Retry-After` 与本地化 `Micro-Error`，Redis 不可用时命中规则的请求返回 `503`。
+- 直连 HTTP 端点限流：`GATEWAY_HTTP_RATE_LIMITS` 使用同一套规则格式和 Redis 限流器，
+  method 为合成键 `http.<方法>.<路径>`（如 `http.post./api/coach/tts`）。Caddy 在
+  `reverse_proxy` 前调用 `http://micro-gateway:8081/internal/rate-limit/{service}`，
+  gateway 从 `X-Forwarded-Method` / `X-Forwarded-Uri` 还原 method，并解析限流身份：
+  有效 Bearer JWT 经 `AuthService.VerifyToken` 取 `userId`；匹配 `GATEWAY_AUTH_TOKEN`
+  的管理令牌使用 `admin`；否则有 `CF-Connecting-IP` 时使用 `ip:<addr>`，最后回退匿名 `-`。
+  这样 multipart / 音视频流仍由 Caddy 直接反代，不经过 JSON→gRPC 转发。
 - 当前只支持 unary RPC（`Client::call_raw`）；`StreamRun` 等服务端流方法暂不能通过
   `/api/v1` 调用，需要直连 rust-micro gRPC。
 - 内部服务的领域错误（例如 `common.v1.Result`）由服务放在 200 JSON 响应体中，网关原样返回；
@@ -58,7 +67,7 @@ JSON）。网关始终以 `application/json` 转发。
 GATEWAY_PUBLIC_SERVICES=greeter cargo run
 ```
 
-默认监听 `0.0.0.0:8080`。注册中心与传输配置沿用 rust-micro 的 `MICRO_*` 约定：`MICRO_REGISTRY` 默认 mDNS，`MICRO_TRANSPORT` 默认 `grpc`。
+公网监听默认 `0.0.0.0:8080`，内部 `forward_auth` 监听默认 `0.0.0.0:8081`。注册中心与传输配置沿用 rust-micro 的 `MICRO_*` 约定：`MICRO_REGISTRY` 默认 mDNS，`MICRO_TRANSPORT` 默认 `grpc`。
 
 ```bash
 curl -sS http://127.0.0.1:8080/health
@@ -84,6 +93,7 @@ curl -sS -X POST http://127.0.0.1:8080/api/v1 \
 | `GATEWAY_SERVICE_NAME` | `micro-gateway` | 网关注册到 registry 的服务名 |
 | `GATEWAY_SERVICE_VERSION` | `1.0.0` | 网关注册版本 |
 | `GATEWAY_LISTEN_ADDR` | `0.0.0.0:8080` | HTTP 监听地址 |
+| `GATEWAY_INTERNAL_ADDR` | `0.0.0.0:8081` | Caddy `forward_auth` 内部监听地址，不对外发布 |
 | `GATEWAY_MAX_BODY_BYTES` | `16777216` | 请求体上限（字节） |
 | `GATEWAY_AUTH_SERVICES` | `micro-admin-backend` | 要求管理端 token 的服务名，逗号分隔；置空后不再校验管理令牌，但未列入其它名单的服务仍被拒绝 |
 | `GATEWAY_AUTH_HEADER` | `X-Admin-Token` | 鉴权头名 |
@@ -93,6 +103,7 @@ curl -sS -X POST http://127.0.0.1:8080/api/v1 \
 | `GATEWAY_USER_AUTH_SERVICE` | `micro-auth-backend` | 提供 `AuthService.VerifyToken` 的认证服务名 |
 | `GATEWAY_REDIS_URL` | `redis://127.0.0.1:6379/0` | 限流 Redis 连接串；compose 覆盖为 `redis://micro-redis:6379/0` |
 | `GATEWAY_RATE_LIMITS` | 空 | 限流规则，如 `micro-inkspeak-backend:PodcastService.GenerateCourseTranslations:6:60`；`*` 可匹配任意 service/method/user |
+| `GATEWAY_HTTP_RATE_LIMITS` | 空（compose 提供直连默认值） | 直连 HTTP 限流规则；method 为 `http.<方法>.<路径>`，如 `micro-inkspeak-backend:http.post./api/coach/tts:30:60` |
 | `MICRO_TRANSPORT` | `grpc` | 网关对内的 rust-micro transport |
 | `MICRO_REGISTRY` | 由 rust-micro 决定（mDNS） | 服务发现，如 `mdns` / `etcd` / `consul` |
 
@@ -111,7 +122,7 @@ curl -sS -X POST http://127.0.0.1:8080/api/v1 \
 cargo test
 ```
 
-`tests/gateway.rs` 使用真实 `GrpcTransport`、内存 registry 和后端 `Server` 覆盖 JSON 原样转发、响应原样返回、header 路由、别名、错误映射、body 上限、默认拒绝/显式公开/策略优先级、管理端静态令牌鉴权、用户 JWT 鉴权与 `X-User-*` 注入/伪造头剥离（401/403/503/别名绕过/语言本地化）与 `/health`。
+`tests/gateway.rs` 使用真实 `GrpcTransport`、内存 registry 和后端 `Server` 覆盖 JSON 原样转发、响应原样返回、header 路由、别名、错误映射、body 上限、默认拒绝/显式公开/策略优先级、管理端静态令牌鉴权、用户 JWT 鉴权与 `X-User-*` 注入/伪造头剥离（401/403/503/别名绕过/语言本地化）、`/health` 以及内部 `forward_auth` 限流（method/path 匹配、userId/IP 分桶与 429/Retry-After）。
 
 Redis 共享计数测试在设置 `GATEWAY_TEST_REDIS_URL` 时运行，例如：
 

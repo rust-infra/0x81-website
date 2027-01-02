@@ -51,6 +51,7 @@ services:
       - "4328:4328"
     depends_on:
       - micro-inkspeak-backend
+      - micro-gateway
     restart: unless-stopped
     logging: *default-logging
 
@@ -370,6 +371,7 @@ services:
       - GATEWAY_SERVICE_NAME=${GATEWAY_SERVICE_NAME:-micro-gateway}
       - GATEWAY_SERVICE_VERSION=${GATEWAY_SERVICE_VERSION:-1.0.0}
       - GATEWAY_LISTEN_ADDR=0.0.0.0:8080
+      - GATEWAY_INTERNAL_ADDR=${GATEWAY_INTERNAL_ADDR:-0.0.0.0:8081}
       - GATEWAY_MAX_BODY_BYTES=${GATEWAY_MAX_BODY_BYTES:-16777216}
       - GATEWAY_AUTH_SERVICES=${GATEWAY_AUTH_SERVICES:-micro-admin-backend}
       - GATEWAY_AUTH_HEADER=${GATEWAY_AUTH_HEADER:-X-Admin-Token}
@@ -379,6 +381,7 @@ services:
       - GATEWAY_USER_AUTH_SERVICE=${GATEWAY_USER_AUTH_SERVICE:-micro-auth-backend}
       - GATEWAY_REDIS_URL=${GATEWAY_REDIS_URL:-redis://micro-redis:6379/0}
       - GATEWAY_RATE_LIMITS=${GATEWAY_RATE_LIMITS:-micro-inkspeak-backend:PodcastService.GenerateCourseTranslations:6:60,micro-rehearse-backend:PodcastService.GenerateTranslations:6:60,micro-rehearse-backend:CoachService.Translate:60:60}
+      - GATEWAY_HTTP_RATE_LIMITS=${GATEWAY_HTTP_RATE_LIMITS:-micro-inkspeak-backend:http.post./api/coach/transcribe:20:60,micro-inkspeak-backend:http.post./api/coach/tts:30:60,micro-inkspeak-backend:http.get./api/inkspeak/podcast/clips/*:120:60,micro-inkspeak-backend:http.get./api/inkspeak/podcast/poster:60:60,micro-inkspeak-backend:http.get./api/podcast/audio/*:300:60,micro-inkspeak-backend:http.*:120:60,micro-rehearse-backend:http.post./api/rehearse/podcast/translations/generate:6:60,micro-rehearse-backend:http.post./api/rehearse/interpret/translate:60:60,micro-rehearse-backend:http.post./api/rehearse/material/text:20:60,micro-rehearse-backend:http.*:120:60,micro-admin-backend:http.get./api/admin/files/collect-jobs/*:60:60,micro-admin-backend:http.*:60:60,micro-auth-backend:http.*:120:60}
       - MICRO_TRANSPORT=grpc
       - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
       - RUST_LOG=${RUST_LOG:-info}

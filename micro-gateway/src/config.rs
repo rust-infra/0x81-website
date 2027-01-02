@@ -7,6 +7,7 @@ use crate::rate_limit::RateLimitRule;
 const DEFAULT_SERVICE_NAME: &str = "micro-gateway";
 const DEFAULT_SERVICE_VERSION: &str = "1.0.0";
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
+const DEFAULT_INTERNAL_LISTEN_ADDR: &str = "0.0.0.0:8081";
 const DEFAULT_TRANSPORT: &str = "grpc";
 const DEFAULT_MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 const DEFAULT_AUTH_SERVICES: &str = "micro-admin-backend";
@@ -23,6 +24,9 @@ pub struct Config {
     pub service_version: String,
     /// HTTP listen address (`GATEWAY_LISTEN_ADDR`).
     pub listen_addr: String,
+    /// Internal HTTP listen address (`GATEWAY_INTERNAL_ADDR`) for Caddy
+    /// `forward_auth` rate-limit checks.
+    pub internal_listen_addr: String,
     /// Maximum accepted request body size in bytes (`GATEWAY_MAX_BODY_BYTES`).
     pub max_body_bytes: usize,
     /// rust-micro transport used when `MICRO_TRANSPORT` is unset (`grpc`).
@@ -48,6 +52,9 @@ pub struct Config {
     /// Per `(service, method, userId)` fixed-window rate limit rules
     /// (`GATEWAY_RATE_LIMITS`).
     pub rate_limits: Vec<RateLimitRule>,
+    /// Direct HTTP `forward_auth` rate-limit rules
+    /// (`GATEWAY_HTTP_RATE_LIMITS`).
+    pub http_rate_limits: Vec<RateLimitRule>,
 }
 
 /// Configuration parsing failure.
@@ -62,6 +69,8 @@ pub enum ConfigError {
     },
     /// A rate-limit rule was malformed.
     InvalidRateLimit {
+        /// Variable name that contained the malformed rule.
+        variable: &'static str,
         /// Rule text that failed to parse.
         value: String,
         /// Why the rule was rejected.
@@ -78,11 +87,12 @@ impl fmt::Display for ConfigError {
                     "{name} must be a positive integer, got {value:?}"
                 )
             }
-            Self::InvalidRateLimit { value, reason } => {
-                write!(
-                    formatter,
-                    "invalid GATEWAY_RATE_LIMITS rule {value:?}: {reason}"
-                )
+            Self::InvalidRateLimit {
+                variable,
+                value,
+                reason,
+            } => {
+                write!(formatter, "invalid {variable} rule {value:?}: {reason}")
             }
         }
     }
@@ -109,6 +119,8 @@ impl Config {
                 .unwrap_or_else(|| DEFAULT_SERVICE_VERSION.to_owned()),
             listen_addr: value("GATEWAY_LISTEN_ADDR")
                 .unwrap_or_else(|| DEFAULT_LISTEN_ADDR.to_owned()),
+            internal_listen_addr: value("GATEWAY_INTERNAL_ADDR")
+                .unwrap_or_else(|| DEFAULT_INTERNAL_LISTEN_ADDR.to_owned()),
             max_body_bytes: parse_positive_usize(
                 "GATEWAY_MAX_BODY_BYTES",
                 DEFAULT_MAX_BODY_BYTES,
@@ -132,7 +144,11 @@ impl Config {
             user_auth_service: value("GATEWAY_USER_AUTH_SERVICE")
                 .unwrap_or_else(|| DEFAULT_USER_AUTH_SERVICE.to_owned()),
             redis_url: value("GATEWAY_REDIS_URL").unwrap_or_else(|| DEFAULT_REDIS_URL.to_owned()),
-            rate_limits: parse_rate_limits(lookup("GATEWAY_RATE_LIMITS"))?,
+            rate_limits: parse_rate_limits("GATEWAY_RATE_LIMITS", lookup("GATEWAY_RATE_LIMITS"))?,
+            http_rate_limits: parse_rate_limits(
+                "GATEWAY_HTTP_RATE_LIMITS",
+                lookup("GATEWAY_HTTP_RATE_LIMITS"),
+            )?,
         })
     }
 
@@ -173,7 +189,10 @@ impl Config {
     }
 }
 
-fn parse_rate_limits(raw: Option<String>) -> Result<Vec<RateLimitRule>, ConfigError> {
+fn parse_rate_limits(
+    variable: &'static str,
+    raw: Option<String>,
+) -> Result<Vec<RateLimitRule>, ConfigError> {
     let Some(raw) = raw else {
         return Ok(Vec::new());
     };
@@ -186,12 +205,14 @@ fn parse_rate_limits(raw: Option<String>) -> Result<Vec<RateLimitRule>, ConfigEr
         let parts: Vec<&str> = entry.split(':').map(str::trim).collect();
         if parts.len() < 4 || parts.len() > 5 {
             return Err(ConfigError::InvalidRateLimit {
+                variable,
                 value: entry.to_owned(),
                 reason: "expected service:method:limit:window_secs[:user_id]",
             });
         }
         if parts[0].is_empty() || parts[1].is_empty() {
             return Err(ConfigError::InvalidRateLimit {
+                variable,
                 value: entry.to_owned(),
                 reason: "service and method must not be empty",
             });
@@ -199,6 +220,7 @@ fn parse_rate_limits(raw: Option<String>) -> Result<Vec<RateLimitRule>, ConfigEr
         let limit = parts[2].parse::<u32>().ok().filter(|value| *value > 0);
         let Some(limit) = limit else {
             return Err(ConfigError::InvalidRateLimit {
+                variable,
                 value: entry.to_owned(),
                 reason: "limit must be a positive integer",
             });
@@ -206,6 +228,7 @@ fn parse_rate_limits(raw: Option<String>) -> Result<Vec<RateLimitRule>, ConfigEr
         let window_secs = parts[3].parse::<u64>().ok().filter(|value| *value > 0);
         let Some(window_secs) = window_secs else {
             return Err(ConfigError::InvalidRateLimit {
+                variable,
                 value: entry.to_owned(),
                 reason: "window_secs must be a positive integer",
             });
@@ -265,6 +288,7 @@ mod tests {
         assert_eq!(config.service_name, "micro-gateway");
         assert_eq!(config.service_version, "1.0.0");
         assert_eq!(config.listen_addr, "0.0.0.0:8080");
+        assert_eq!(config.internal_listen_addr, "0.0.0.0:8081");
         assert_eq!(config.max_body_bytes, DEFAULT_MAX_BODY_BYTES);
         assert_eq!(config.transport, "grpc");
         assert_eq!(config.auth_services, vec!["micro-admin-backend"]);
@@ -275,6 +299,7 @@ mod tests {
         assert_eq!(config.user_auth_service, "micro-auth-backend");
         assert_eq!(config.redis_url, "redis://127.0.0.1:6379/0");
         assert!(config.rate_limits.is_empty());
+        assert!(config.http_rate_limits.is_empty());
         assert!(config.requires_auth("micro-admin-backend"));
         assert!(config.requires_auth("Micro-Admin-Backend"));
         assert!(!config.requires_auth("agent-api"));
@@ -290,6 +315,7 @@ mod tests {
             "GATEWAY_SERVICE_NAME" => Some("edge-gateway".to_owned()),
             "GATEWAY_SERVICE_VERSION" => Some("2.0.0".to_owned()),
             "GATEWAY_LISTEN_ADDR" => Some("127.0.0.1:9080".to_owned()),
+            "GATEWAY_INTERNAL_ADDR" => Some("127.0.0.1:9081".to_owned()),
             "GATEWAY_MAX_BODY_BYTES" => Some("1024".to_owned()),
             "MICRO_TRANSPORT" => Some("http".to_owned()),
             "GATEWAY_AUTH_SERVICES" => Some(" micro-admin-backend , other , , ".to_owned()),
@@ -303,12 +329,17 @@ mod tests {
                 "micro-inkspeak-backend:PodcastService.GenerateCourseTranslations:6:60, *:CoachService.Turn:100:60:user-1"
                     .to_owned(),
             ),
+            "GATEWAY_HTTP_RATE_LIMITS" => Some(
+                "micro-inkspeak-backend:http.post./api/coach/tts:30:60, *:http.get./api/podcast/audio/*:300:60"
+                    .to_owned(),
+            ),
             _ => None,
         })
         .expect("config");
         assert_eq!(config.service_name, "edge-gateway");
         assert_eq!(config.service_version, "2.0.0");
         assert_eq!(config.listen_addr, "127.0.0.1:9080");
+        assert_eq!(config.internal_listen_addr, "127.0.0.1:9081");
         assert_eq!(config.max_body_bytes, 1024);
         assert_eq!(config.transport, "http");
         assert_eq!(config.auth_services, vec!["micro-admin-backend", "other"]);
@@ -330,6 +361,16 @@ mod tests {
         assert_eq!(config.rate_limits[0].limit, 6);
         assert_eq!(config.rate_limits[0].window_secs, 60);
         assert_eq!(config.rate_limits[1].user_id.as_deref(), Some("user-1"));
+        assert_eq!(config.http_rate_limits.len(), 2);
+        assert_eq!(
+            config.http_rate_limits[0].method,
+            "http.post./api/coach/tts"
+        );
+        assert_eq!(config.http_rate_limits[1].service, "*");
+        assert_eq!(
+            config.http_rate_limits[1].method,
+            "http.get./api/podcast/audio/*"
+        );
         assert!(config.requires_auth("other"));
         assert!(config.requires_user_auth("micro-rehearse-backend"));
         assert!(!config.requires_auth("agent-api"));
@@ -366,20 +407,27 @@ mod tests {
 
     #[test]
     fn rejects_invalid_rate_limit_rules() {
-        for value in [
-            "svc:Method:6",
-            "svc:Method:0:60",
-            "svc:Method:6:0",
-            ":Method:6:60",
-            "svc::6:60",
-        ] {
-            let result = Config::from_lookup(|name| {
-                (name == "GATEWAY_RATE_LIMITS").then(|| value.to_owned())
-            });
-            assert!(
-                matches!(result, Err(ConfigError::InvalidRateLimit { .. })),
-                "{value} should be rejected"
-            );
+        for variable in ["GATEWAY_RATE_LIMITS", "GATEWAY_HTTP_RATE_LIMITS"] {
+            for value in [
+                "svc:Method:6",
+                "svc:Method:0:60",
+                "svc:Method:6:0",
+                ":Method:6:60",
+                "svc::6:60",
+            ] {
+                let result =
+                    Config::from_lookup(|name| (name == variable).then(|| value.to_owned()));
+                assert!(
+                    matches!(
+                        result,
+                        Err(ConfigError::InvalidRateLimit {
+                            variable: actual,
+                            ..
+                        }) if actual == variable
+                    ),
+                    "{variable} {value} should be rejected"
+                );
+            }
         }
     }
 }

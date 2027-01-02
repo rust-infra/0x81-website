@@ -10,12 +10,18 @@
     # 兼容旧客户端的 REST / multipart / 视频海报端点。新 App 只把无法走 JSON
     # RPC 的文件端点留在这里。
     handle /api/rehearse/* {
+        forward_auth micro-gateway:8081 {
+            uri /internal/rate-limit/micro-rehearse-backend
+        }
         reverse_proxy micro-rehearse-backend:4324
     }
 
     # 统一登录入口。Web 端把 AUTH_URL 也设成 rehearse.0x81.uk，由这里
     # 反代到独立的 micro-auth-backend，浏览器侧因此完全同源，不需要改 CORS。
     handle /api/auth/* {
+        forward_auth micro-gateway:8081 {
+            uri /internal/rate-limit/micro-auth-backend
+        }
         reverse_proxy micro-auth-backend:4326
     }
 

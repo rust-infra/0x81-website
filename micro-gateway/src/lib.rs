@@ -22,9 +22,9 @@ pub use rate_limit::{
 use axum::{
     Json, Router,
     body::{Body, Bytes},
-    extract::{DefaultBodyLimit, State},
+    extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header::CONTENT_TYPE},
-    response::Response,
+    response::{IntoResponse, Response},
     routing::{any, get},
 };
 use rust_micro::{Context, Error, client::Client, codec::CONTENT_TYPE_JSON};
@@ -160,10 +160,73 @@ impl Gateway {
             .layer(DefaultBodyLimit::max(self.max_body_bytes))
             .with_state(self.clone())
     }
+
+    /// Builds the internal router used by Caddy `forward_auth` rate-limit
+    /// checks. It must only be bound to the internal listener.
+    pub fn internal_router(&self) -> Router {
+        Router::new()
+            .route("/internal/rate-limit/{service}", get(rate_limit_direct))
+            .with_state(self.clone())
+    }
 }
 
 async fn health() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "status": "ok" }))
+}
+
+async fn rate_limit_direct(
+    State(gateway): State<Gateway>,
+    Path(service): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let service = service.trim().to_ascii_lowercase();
+    if service.is_empty() || service.len() > 64 {
+        return error_response(&Error::bad_request(
+            GATEWAY_ID,
+            "invalid direct rate limit service",
+        ));
+    }
+    let Some(method) = headers
+        .get("x-forwarded-method")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && value.len() <= 16)
+    else {
+        return error_response(&Error::bad_request(
+            GATEWAY_ID,
+            "missing X-Forwarded-Method header",
+        ));
+    };
+    let Some(uri) = headers
+        .get("x-forwarded-uri")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return error_response(&Error::bad_request(
+            GATEWAY_ID,
+            "missing X-Forwarded-Uri header",
+        ));
+    };
+    let path = uri.split('?').next().unwrap_or(uri);
+    let method_key = format!("http.{}.{}", method.to_ascii_lowercase(), path);
+    let user_id = gateway.direct_rate_limit_identity(&headers).await;
+    match gateway
+        .rate_limiter
+        .check(&service, &method_key, user_id.as_deref())
+        .await
+    {
+        RateLimitOutcome::Allowed => StatusCode::NO_CONTENT.into_response(),
+        RateLimitOutcome::Exceeded(limit) => rate_limit_error(limit, auth_locale(&headers)),
+        RateLimitOutcome::Unavailable => {
+            tracing::warn!(
+                service,
+                method = %method_key,
+                "gateway direct rate limit backend unavailable"
+            );
+            rate_limit_unavailable_error(auth_locale(&headers))
+        }
+    }
 }
 
 async fn forward(State(gateway): State<Gateway>, headers: HeaderMap, body: Bytes) -> Response {
@@ -285,9 +348,24 @@ impl Gateway {
             tracing::warn!(service, "gateway user auth rejected: missing bearer token");
             return Err(auth_error(AuthFailure::InvalidUserToken, locale));
         };
+        let verified = match self.verify_user_token(token).await {
+            Ok(user) => user,
+            Err(UserTokenError::Invalid) => {
+                tracing::warn!(service, "gateway user auth rejected");
+                return Err(auth_error(AuthFailure::InvalidUserToken, locale));
+            }
+            Err(UserTokenError::Unavailable) => {
+                tracing::warn!(service, "gateway user auth service failed");
+                return Err(auth_error(AuthFailure::AuthServiceUnavailable, locale));
+            }
+        };
+        Ok(Some(verified))
+    }
+
+    async fn verify_user_token(&self, token: &str) -> Result<VerifiedUser, UserTokenError> {
         let request_body = serde_json::to_vec(&serde_json::json!({ "token": token }))
             .map(Bytes::from)
-            .map_err(|_| auth_error(AuthFailure::AuthServiceUnavailable, locale))?;
+            .map_err(|_| UserTokenError::Unavailable)?;
         let context = Context::new(rust_micro::util::unique_id(""));
         let raw = match self
             .client
@@ -301,45 +379,77 @@ impl Gateway {
             .await
         {
             Ok(raw) => raw,
-            Err(error) if error.code == 401 => {
-                tracing::warn!(service, "gateway user auth rejected");
-                return Err(auth_error(AuthFailure::InvalidUserToken, locale));
-            }
+            Err(error) if error.code == 401 => return Err(UserTokenError::Invalid),
             Err(error) => {
                 tracing::warn!(
-                    service,
                     auth_service = %self.user_auth_service,
                     error = %error,
                     "gateway user auth service failed"
                 );
-                return Err(auth_error(AuthFailure::AuthServiceUnavailable, locale));
+                return Err(UserTokenError::Unavailable);
             }
         };
         let claims: VerifyTokenResponse = serde_json::from_slice(&raw).map_err(|error| {
             tracing::warn!(
-                service,
                 auth_service = %self.user_auth_service,
                 error = %error,
                 "gateway user auth service returned invalid JSON"
             );
-            auth_error(AuthFailure::AuthServiceUnavailable, locale)
+            UserTokenError::Unavailable
         })?;
         let user_id = claims.user_id.trim();
         if user_id.is_empty() {
-            tracing::warn!(service, "gateway user auth service returned empty user id");
-            return Err(auth_error(AuthFailure::AuthServiceUnavailable, locale));
+            tracing::warn!(
+                auth_service = %self.user_auth_service,
+                "gateway user auth service returned empty user id"
+            );
+            return Err(UserTokenError::Unavailable);
         }
         if !claims.status.eq_ignore_ascii_case("active") {
-            tracing::warn!(service, status = %claims.status, "gateway user auth rejected inactive account");
-            return Err(auth_error(AuthFailure::InvalidUserToken, locale));
+            return Err(UserTokenError::Invalid);
         }
-        Ok(Some(VerifiedUser {
+        Ok(VerifiedUser {
             user_id: user_id.to_owned(),
             status: claims.status,
             email: claims.email,
             name: claims.name,
-        }))
+        })
     }
+
+    async fn direct_rate_limit_identity(&self, headers: &HeaderMap) -> Option<String> {
+        if let Some(token) = bearer_token(headers) {
+            match self.verify_user_token(token).await {
+                Ok(user) => return Some(user.user_id),
+                Err(UserTokenError::Invalid) => {
+                    tracing::debug!("direct rate limit ignoring invalid bearer token");
+                }
+                Err(UserTokenError::Unavailable) => {
+                    tracing::warn!(
+                        auth_service = %self.user_auth_service,
+                        "direct rate limit auth lookup unavailable"
+                    );
+                }
+            }
+        }
+        if !self.auth_token.is_empty() {
+            let values: Vec<&HeaderValue> =
+                headers.get_all(self.auth_header.as_str()).iter().collect();
+            if let [value] = values.as_slice()
+                && value
+                    .to_str()
+                    .ok()
+                    .is_some_and(|token| token.as_bytes().ct_eq(self.auth_token.as_bytes()).into())
+            {
+                return Some("admin".to_owned());
+            }
+        }
+        client_ip_from_headers(headers).map(|ip| format!("ip:{ip}"))
+    }
+}
+
+enum UserTokenError {
+    Invalid,
+    Unavailable,
 }
 
 #[derive(Debug, Deserialize)]
@@ -451,6 +561,14 @@ fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     }
     let token = token.trim();
     (!token.is_empty()).then_some(token)
+}
+
+fn client_ip_from_headers(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get("cf-connecting-ip")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.split(',').next().unwrap_or(value).trim())
+        .filter(|value| !value.is_empty() && value.len() <= 64)
 }
 
 fn normalize_services(services: impl IntoIterator<Item = impl Into<String>>) -> Vec<String> {

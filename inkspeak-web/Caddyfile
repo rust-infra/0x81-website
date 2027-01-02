@@ -4,7 +4,11 @@
 
     # 二进制/multipart 兼容端点（STT/TTS、YouTube 音频、数字人视频/海报）。
     # 业务 JSON API 统一经 https://api.0x81.uk/api/v1 调 micro-gateway。
+    # 直连前先经 gateway 内部 forward_auth 做 Redis 限流。
     handle /api/* {
+        forward_auth micro-gateway:8081 {
+            uri /internal/rate-limit/micro-inkspeak-backend
+        }
         reverse_proxy micro-inkspeak-backend:4330
     }
 
