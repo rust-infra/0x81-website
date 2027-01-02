@@ -34,6 +34,10 @@ pub struct Config {
     /// Shared auth token (`GATEWAY_AUTH_TOKEN`); empty fails closed for
     /// protected services.
     pub auth_token: String,
+    /// Service names explicitly allowed without auth
+    /// (`GATEWAY_PUBLIC_SERVICES`). Auth lists take precedence when a service
+    /// appears in more than one list.
+    pub public_services: Vec<String>,
     /// Service names that require a user JWT (`GATEWAY_USER_AUTH_SERVICES`).
     pub user_auth_services: Vec<String>,
     /// rust-micro service that verifies user JWTs
@@ -119,6 +123,9 @@ impl Config {
             auth_header: value("GATEWAY_AUTH_HEADER")
                 .unwrap_or_else(|| DEFAULT_AUTH_HEADER.to_owned()),
             auth_token: value("GATEWAY_AUTH_TOKEN").unwrap_or_default(),
+            public_services: parse_service_list(
+                lookup("GATEWAY_PUBLIC_SERVICES").unwrap_or_default(),
+            ),
             user_auth_services: parse_service_list(
                 lookup("GATEWAY_USER_AUTH_SERVICES").unwrap_or_default(),
             ),
@@ -143,6 +150,26 @@ impl Config {
         self.user_auth_services
             .iter()
             .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
+    }
+
+    /// Reports whether `service` is explicitly public (no gateway auth).
+    #[must_use]
+    pub fn is_public_service(&self, service: &str) -> bool {
+        self.public_services
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
+    }
+
+    /// Reports whether `service` is allowed by any gateway policy.
+    ///
+    /// The gateway denies any service not listed in `GATEWAY_AUTH_SERVICES`,
+    /// `GATEWAY_USER_AUTH_SERVICES`, or `GATEWAY_PUBLIC_SERVICES`. Auth lists
+    /// take precedence when a service appears in more than one list.
+    #[must_use]
+    pub fn allows_service(&self, service: &str) -> bool {
+        self.requires_auth(service)
+            || self.requires_user_auth(service)
+            || self.is_public_service(service)
     }
 }
 
@@ -243,6 +270,7 @@ mod tests {
         assert_eq!(config.auth_services, vec!["micro-admin-backend"]);
         assert_eq!(config.auth_header, "X-Admin-Token");
         assert_eq!(config.auth_token, "");
+        assert!(config.public_services.is_empty());
         assert!(config.user_auth_services.is_empty());
         assert_eq!(config.user_auth_service, "micro-auth-backend");
         assert_eq!(config.redis_url, "redis://127.0.0.1:6379/0");
@@ -251,6 +279,9 @@ mod tests {
         assert!(config.requires_auth("Micro-Admin-Backend"));
         assert!(!config.requires_auth("agent-api"));
         assert!(!config.requires_user_auth("micro-rehearse-backend"));
+        assert!(config.allows_service("micro-admin-backend"));
+        assert!(!config.allows_service("agent-api"));
+        assert!(!config.allows_service("micro-auth-backend"));
     }
 
     #[test]
@@ -264,6 +295,7 @@ mod tests {
             "GATEWAY_AUTH_SERVICES" => Some(" micro-admin-backend , other , , ".to_owned()),
             "GATEWAY_AUTH_HEADER" => Some("X-Token".to_owned()),
             "GATEWAY_AUTH_TOKEN" => Some("secret".to_owned()),
+            "GATEWAY_PUBLIC_SERVICES" => Some(" public , other , , ".to_owned()),
             "GATEWAY_USER_AUTH_SERVICES" => Some(" micro-rehearse-backend , other , , ".to_owned()),
             "GATEWAY_USER_AUTH_SERVICE" => Some("auth".to_owned()),
             "GATEWAY_REDIS_URL" => Some("redis://redis.internal:6380/2".to_owned()),
@@ -282,6 +314,7 @@ mod tests {
         assert_eq!(config.auth_services, vec!["micro-admin-backend", "other"]);
         assert_eq!(config.auth_header, "X-Token");
         assert_eq!(config.auth_token, "secret");
+        assert_eq!(config.public_services, vec!["public", "other"]);
         assert_eq!(
             config.user_auth_services,
             vec!["micro-rehearse-backend", "other"]
@@ -300,15 +333,19 @@ mod tests {
         assert!(config.requires_auth("other"));
         assert!(config.requires_user_auth("micro-rehearse-backend"));
         assert!(!config.requires_auth("agent-api"));
+        assert!(config.is_public_service("Public"));
+        assert!(config.allows_service("public"));
+        assert!(!config.allows_service("micro-auth-backend"));
     }
 
     #[test]
-    fn empty_auth_services_disables_gateway_auth() {
+    fn empty_auth_services_does_not_allow_unlisted_services() {
         let config =
             Config::from_lookup(|name| (name == "GATEWAY_AUTH_SERVICES").then(|| "  ".to_owned()))
                 .expect("config");
         assert!(config.auth_services.is_empty());
         assert!(!config.requires_auth("micro-admin-backend"));
+        assert!(!config.allows_service("micro-admin-backend"));
     }
 
     #[test]

@@ -41,6 +41,7 @@ async fn main() -> Result<()> {
             config.auth_header.clone(),
             config.auth_token.clone(),
         )
+        .with_public_services(config.public_services.clone())
         .with_user_auth(
             config.user_auth_services.clone(),
             config.user_auth_service.clone(),
@@ -60,6 +61,7 @@ async fn main() -> Result<()> {
         max_body_bytes = config.max_body_bytes,
         auth_services = ?config.auth_services,
         auth_header = %config.auth_header,
+        public_services = ?config.public_services,
         user_auth_services = ?config.user_auth_services,
         user_auth_service = %config.user_auth_service,
         rate_limits = ?config.rate_limits,

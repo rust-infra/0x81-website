@@ -161,12 +161,16 @@ println!("{}", response.reply);
 ## 通过 micro-gateway 调用
 
 网关对外统一 `POST /api/v1`，服务名与方法名通过 `Micro-Service` /
-`Micro-Method` header 传递，body 与响应均为 JSON（proto3 JSON，camelCase）：
+`Micro-Method` header 传递，body 与响应均为 JSON（proto3 JSON，camelCase）。
+compose 默认把 `agent-api` 放入 `GATEWAY_USER_AUTH_SERVICES`，因此经网关调用必须
+携带用户 JWT（`Authorization: Bearer <JWT>`）；网关校验后剥离该 header 并注入
+`X-User-*`，`agent-api` 本身仍不直接验签：
 
 ```bash
 curl -sS -X POST http://127.0.0.1:18081/api/v1 \
   -H 'Micro-Service: agent-api' \
   -H 'Micro-Method: AgentService.Run' \
+  -H 'Authorization: Bearer <JWT>' \
   -H 'Content-Type: application/json' \
   -d '{"sessionId":"demo","message":"hello"}'
 ```

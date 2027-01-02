@@ -239,21 +239,23 @@ async fn create_deck(&self, ctx: Context, req: CreateDeckRequest) -> MicroResult
 
 **网关配置**（见 §7.2）：
 
-- `GATEWAY_AUTH_SERVICES`：需要鉴权的目标服务列表，逗号分隔，默认 `micro-admin-backend`；置空表示关闭网关鉴权。
+- `GATEWAY_AUTH_SERVICES`：需要管理端令牌鉴权的目标服务列表，逗号分隔，默认 `micro-admin-backend`；置空只是不再校验管理令牌，未列入任何名单的服务仍被默认拒绝。
 - `GATEWAY_AUTH_HEADER`：鉴权头名，默认 `X-Admin-Token`。
 - `GATEWAY_AUTH_TOKEN`：共享的管理令牌；`GATEWAY_AUTH_SERVICES` 非空时必填，为空则对受保护服务 fail closed（返回 503）。
+- `GATEWAY_USER_AUTH_SERVICES`：需要用户 JWT 的服务列表（见 `micro-auth` 设计）。
+- `GATEWAY_PUBLIC_SERVICES`：显式允许匿名访问的服务列表，默认空；鉴权名单优先。
 
 **校验流程**（`micro-gateway/src/lib.rs` 的 `forward`）：
 
-1. 先解析 `Micro-Service`（含 `X-Micro-Service` 别名）和 `Micro-Method`（或 `Micro-Endpoint`），校验 `Content-Type: application/json`（否则 415），再判断目标服务是否在 `GATEWAY_AUTH_SERVICES` 中；必须用解析后的服务名做大小写不敏感判断，避免通过别名或大小写绕过。请求体上限由 `GATEWAY_MAX_BODY_BYTES` 控制（默认 16 MiB）。
+1. 先解析 `Micro-Service`（含 `X-Micro-Service` 别名）和 `Micro-Method`（或 `Micro-Endpoint`），检查目标服务是否列入任一策略名单；未列入 `GATEWAY_AUTH_SERVICES` / `GATEWAY_USER_AUTH_SERVICES` / `GATEWAY_PUBLIC_SERVICES` 的服务返回 403。必须用解析后的服务名做大小写不敏感判断，避免通过别名或大小写绕过。通过策略检查后再校验 `Content-Type: application/json`（否则 415）。请求体上限由 `GATEWAY_MAX_BODY_BYTES` 控制（默认 16 MiB）。
 2. 受保护服务：
    - 配置的 token 为空 → HTTP 503 + `Micro-Error`（`code: 503`，`detail` 本地化，如“网关未配置管理令牌”）；
    - 请求头缺失、为空或与配置不一致 → HTTP 401 + `Micro-Error`（`code: 401`，`detail` 本地化，如“管理员令牌无效”）；
    - 比较使用常量时间比较（`subtle`），不记录 token 值；多值 header 一律拒绝。
 3. 校验通过后照常转发，`X-Admin-Token` 仍保留在 `Context` metadata 中（admin 的 HTTP 下载端点不经网关，自行校验同一个 token）。
-4. 未列入 `GATEWAY_AUTH_SERVICES` 的服务（如 `agent-api`）行为不变。
+4. 未列入 `GATEWAY_AUTH_SERVICES` 的服务不再默认放行：只有列入 `GATEWAY_USER_AUTH_SERVICES`（如 `agent-api`、职演、InkSpeak）或 `GATEWAY_PUBLIC_SERVICES` 才会转发，否则返回 403；`micro-auth-backend` 等内部服务不在名单中。
 
-用户 JWT 鉴权使用另一组配置（`GATEWAY_USER_AUTH_SERVICES` / `GATEWAY_USER_AUTH_SERVICE`，见 [micro-auth 设计](2027-01-02-micro-auth-backend-design.md)），按服务列表独立生效，不影响管理端 `X-Admin-Token` 校验。
+用户 JWT 鉴权使用另一组配置（`GATEWAY_USER_AUTH_SERVICES` / `GATEWAY_USER_AUTH_SERVICE`，见 [micro-auth 设计](2027-01-02-micro-auth-backend-design.md)），与 `GATEWAY_AUTH_SERVICES` 可同时生效；同一服务同时列入鉴权名单与 `GATEWAY_PUBLIC_SERVICES` 时鉴权名单优先。
 
 网关自身的 401/503 响应读取 `Accept-Language`，只维护中英文两条文案，不引入完整 i18n 框架。
 
@@ -392,10 +394,11 @@ Accept-Language: zh-CN
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `GATEWAY_AUTH_SERVICES` | `micro-admin-backend` | 需要鉴权的服务名列表，逗号分隔；置空关闭鉴权 |
+| `GATEWAY_AUTH_SERVICES` | `micro-admin-backend` | 需要管理端令牌的服务名列表，逗号分隔；置空不再校验管理令牌，但未列入其它名单的服务仍返回 403 |
 | `GATEWAY_AUTH_HEADER` | `X-Admin-Token` | 鉴权头名 |
 | `GATEWAY_AUTH_TOKEN` | 无（列表非空时必填；为空对受保护服务返回 503） | 管理令牌；compose 中映射 `AUTH_ADMIN_TOKEN` |
-| `GATEWAY_USER_AUTH_SERVICES` | 代码默认空；compose 默认 `micro-rehearse-backend,micro-inkspeak-backend` | 需要用户 JWT 校验的服务名列表 |
+| `GATEWAY_USER_AUTH_SERVICES` | 代码默认空；compose 默认 `micro-rehearse-backend,micro-inkspeak-backend,agent-api` | 需要用户 JWT 校验的服务名列表 |
+| `GATEWAY_PUBLIC_SERVICES` | 空 | 显式允许匿名访问的服务列表；默认拒绝未列名服务 |
 | `GATEWAY_USER_AUTH_SERVICE` | `micro-auth-backend` | 用户 JWT 校验服务名 |
 | `GATEWAY_MAX_BODY_BYTES` | `16777216`（16 MiB） | 请求体上限；超过返回 413 |
 | `GATEWAY_LISTEN_ADDR` | `0.0.0.0:8080` | 网关监听地址 |
@@ -403,7 +406,7 @@ Accept-Language: zh-CN
 ### 7.3 compose 与 Caddy
 
 - `docker-compose.yml` / `docker-compose.prod.yml` 新增 `micro-admin-backend`：生产不发布宿主端口（本地 dev 映射 `4325:4325`），加入现有 bridge 网络，挂载共享数据卷，配置 `/health` healthcheck；依赖 `moyan-postgres`、`rehearse-db-init` 与 `micro-rehearse-backend`（healthy）。
-- `micro-gateway` 配置 `GATEWAY_AUTH_SERVICES=micro-admin-backend`、`GATEWAY_AUTH_TOKEN=${AUTH_ADMIN_TOKEN:?}`、`GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend,micro-inkspeak-backend}`、`GATEWAY_USER_AUTH_SERVICE=${GATEWAY_USER_AUTH_SERVICE:-micro-auth-backend}`；依赖 `agent-api`、`micro-auth-backend`、`micro-admin-backend`、`micro-inkspeak-backend`。
+- `micro-gateway` 配置 `GATEWAY_AUTH_SERVICES=micro-admin-backend`、`GATEWAY_AUTH_TOKEN=${AUTH_ADMIN_TOKEN:?}`、`GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend,micro-inkspeak-backend,agent-api}`、`GATEWAY_PUBLIC_SERVICES=${GATEWAY_PUBLIC_SERVICES:-}`、`GATEWAY_USER_AUTH_SERVICE=${GATEWAY_USER_AUTH_SERVICE:-micro-auth-backend}`；依赖 `agent-api`、`micro-auth-backend`、`micro-admin-backend`、`micro-inkspeak-backend`。
 - 数据库统一实例、库名隔离：`moyan-postgres` 上 `moyan` 库由 `moyan-backend` 迁移管理，`rehearse` 库由 `rehearse-db-init` 幂等创建、`micro-rehearse-backend` 启动时执行 sqlx 迁移。`micro-admin-backend` 用 `ADMIN_MOYAN_DATABASE_URL` / `ADMIN_REHEARSE_DATABASE_URL` 连接两个库，不执行 DDL。Go `rehearse-backend` 不再部署，`rehearse-data` 卷移除。
 - 共享音频缓存：`moyan-backend` 与 `micro-admin-backend` 都挂载 `${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z`（dev 与 prod 一致），分别设置 `PODCAST_CACHE_DIR=/data/podcast` 与 `ADMIN_CACHE_DIR=/data/podcast`（共享 `/data/podcast`）。
 - `moyan-admin/Caddyfile`：`/api/admin/files/*` → `micro-admin-backend:4325`（置于 `/api/*` 之前）；其余 `/api/*` → `micro-gateway:8080`；`moyan-admin/vite.config.ts` 本地代理同规则；旧的 `/api/admin/settings/rehearse*` 分流已删除。
@@ -415,7 +418,7 @@ Accept-Language: zh-CN
 以下阶段均已在 2027-01-02 落地：
 
 1. ✅ **契约**：已写 `proto/common/v1/result.proto` 与 `proto/admin/v1/*.proto`，接 `micro-build` + `build.rs`，更新 `AGENTS.md` 与 `Cargo.toml`。
-2. ✅ **网关鉴权**：`micro-gateway` 已加 `GATEWAY_AUTH_*` 与 `forward` 前置校验，测试覆盖缺 token 401、错 token 401、未配置 503、别名/大小写不可绕过、`agent-api` 不受影响、`Accept-Language` 本地化、重复 header 拒绝、自定义 header 名等。
+2. ✅ **网关鉴权**：`micro-gateway` 已加 `GATEWAY_AUTH_*`、`GATEWAY_USER_AUTH_SERVICES`、`GATEWAY_PUBLIC_SERVICES` 与 `forward` 前置校验，默认拒绝未列名服务；测试覆盖默认拒绝 403、缺 token 401、错 token 401、未配置 503、别名/大小写不可绕过、策略优先级、`micro-auth-backend` 不暴露、`Accept-Language` 本地化、重复 header 拒绝、自定义 header 名等。
 3. ✅ **骨架**：`config`、`domain::{errors,i18n}`、`repository`（`PostgresStore` 双连接池 + `MemoryStore`）、`handler`、`server` 已落地；测试用 memory registry/transport。
 4. ✅ **只读切流**：`ListDecks`、`ListCards`、`ListUsers`、`GetUser`、`Get*Settings`、`ListConfigs`、`ListJobs`、`GetJob` 等已完成并经网关联调；前端改 `microCall` + camelCase；Caddy/Vite 指向网关。
 5. ✅ **写接口**：deck/card CRUD、用户修改、设置更新（Coach 为局部更新）、config upsert/delete、词库导入导出已完成。

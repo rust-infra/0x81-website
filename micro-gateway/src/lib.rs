@@ -6,7 +6,8 @@
 //! the request JSON is forwarded unchanged through the configured
 //! [`rust_micro::transport::Transport`] (the gRPC transport by default) and the
 //! backend's JSON response is returned unchanged. Internal services own the
-//! JSON encoding and decoding.
+//! JSON encoding and decoding. Services are denied by default and must be
+//! explicitly listed in the admin-token, user-JWT, or public allowlist.
 
 #![forbid(unsafe_code)]
 
@@ -52,6 +53,7 @@ pub struct Gateway {
     auth_services: Vec<String>,
     auth_header: String,
     auth_token: String,
+    public_services: Vec<String>,
     user_auth_services: Vec<String>,
     user_auth_service: String,
     rate_limiter: RateLimiter,
@@ -67,6 +69,7 @@ impl Gateway {
             auth_services: Vec::new(),
             auth_header: DEFAULT_AUTH_HEADER.to_owned(),
             auth_token: String::new(),
+            public_services: Vec::new(),
             user_auth_services: Vec::new(),
             user_auth_service: DEFAULT_USER_AUTH_SERVICE.to_owned(),
             rate_limiter: RateLimiter::default(),
@@ -84,7 +87,7 @@ impl Gateway {
     ///
     /// A service listed here is rejected with 503 when `token` is empty, and
     /// with 401 when the configured header is missing, repeated, or does not
-    /// match. Unlisted services are forwarded unchanged.
+    /// match. Services not listed in any allowlist are rejected with 403.
     #[must_use]
     pub fn with_auth(
         mut self,
@@ -105,6 +108,19 @@ impl Gateway {
             header.trim().to_owned()
         };
         self.auth_token = token.into();
+        self
+    }
+
+    /// Allows `services` without gateway authentication.
+    ///
+    /// A service that also appears in an auth allowlist still requires that
+    /// authentication. Services absent from all allowlists are rejected.
+    #[must_use]
+    pub fn with_public_services(
+        mut self,
+        services: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.public_services = normalize_services(services);
         self
     }
 
@@ -165,6 +181,10 @@ async fn forward(State(gateway): State<Gateway>, headers: HeaderMap, body: Bytes
             "missing Micro-Method header",
         ));
     };
+    let identity = match gateway.authorize(&headers, service).await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
     if !is_json_content_type(&headers) {
         return error_response(&Error::new(
             GATEWAY_ID,
@@ -173,10 +193,6 @@ async fn forward(State(gateway): State<Gateway>, headers: HeaderMap, body: Bytes
             "Unsupported Media Type",
         ));
     }
-    let identity = match gateway.authorize(&headers, service).await {
-        Ok(identity) => identity,
-        Err(response) => return response,
-    };
     let context = context_from_headers(&headers, identity.as_ref());
     match gateway
         .rate_limiter
@@ -217,17 +233,32 @@ impl Gateway {
             .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
     }
 
+    fn is_public_service(&self, service: &str) -> bool {
+        self.public_services
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
+    }
+
     async fn authorize(
         &self,
         headers: &HeaderMap,
         service: &str,
     ) -> Result<Option<VerifiedUser>, Response> {
         let locale = auth_locale(headers);
-        if self
+        let requires_admin_auth = self
             .auth_services
             .iter()
-            .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
-        {
+            .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()));
+        let requires_user_auth = self.requires_user_auth(service);
+        if !requires_admin_auth && !requires_user_auth && !self.is_public_service(service) {
+            tracing::warn!(
+                service,
+                "gateway denied service without an allowlist policy"
+            );
+            return Err(auth_error(AuthFailure::ServiceNotAllowed, locale));
+        }
+
+        if requires_admin_auth {
             if self.auth_token.is_empty() {
                 tracing::warn!(service, "gateway auth token is not configured");
                 return Err(auth_error(AuthFailure::NotConfigured, locale));
@@ -246,7 +277,7 @@ impl Gateway {
             }
         }
 
-        if !self.requires_user_auth(service) {
+        if !requires_user_auth {
             return Ok(None);
         }
 
@@ -335,6 +366,7 @@ enum AuthFailure {
     NotConfigured,
     InvalidUserToken,
     AuthServiceUnavailable,
+    ServiceNotAllowed,
 }
 
 fn auth_error(failure: AuthFailure, locale: AuthLocale) -> Response {
@@ -343,6 +375,7 @@ fn auth_error(failure: AuthFailure, locale: AuthLocale) -> Response {
         AuthFailure::NotConfigured | AuthFailure::AuthServiceUnavailable => {
             (503, "Service Unavailable")
         }
+        AuthFailure::ServiceNotAllowed => (403, "Forbidden"),
     };
     error_response(&Error::new(
         GATEWAY_ID,
@@ -381,6 +414,8 @@ fn auth_message(failure: AuthFailure, locale: AuthLocale) -> &'static str {
         (AuthFailure::InvalidUserToken, AuthLocale::ZhCn) => "用户令牌无效",
         (AuthFailure::AuthServiceUnavailable, AuthLocale::En) => "auth service unavailable",
         (AuthFailure::AuthServiceUnavailable, AuthLocale::ZhCn) => "认证服务不可用",
+        (AuthFailure::ServiceNotAllowed, AuthLocale::En) => "service is not allowed",
+        (AuthFailure::ServiceNotAllowed, AuthLocale::ZhCn) => "网关未放行该服务",
     }
 }
 

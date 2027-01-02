@@ -39,8 +39,13 @@ async fn gateway_with(service_name: &str, handler: Arc<dyn Handler>) -> (Server,
     (server, Gateway::new(client))
 }
 
-async fn echo_gateway() -> (Server, Gateway) {
+async fn raw_echo_gateway() -> (Server, Gateway) {
     gateway_with("echo", echo_handler()).await
+}
+
+async fn echo_gateway() -> (Server, Gateway) {
+    let (server, gateway) = raw_echo_gateway().await;
+    (server, gateway.with_public_services(["echo"]))
 }
 
 fn echo_handler() -> Arc<dyn Handler> {
@@ -160,6 +165,7 @@ async fn returns_the_backend_json_verbatim() {
         move |_ctx, _body| async move { Ok(Bytes::from_static(raw)) },
     ));
     let (server, gateway) = gateway_with("echo", handler).await;
+    let gateway = gateway.with_public_services(["echo"]);
     let response = gateway
         .router()
         .oneshot(
@@ -227,8 +233,75 @@ async fn requires_service_and_method_headers() {
 }
 
 #[tokio::test]
-async fn reports_an_unknown_service() {
+async fn default_gateway_denies_unlisted_services() {
+    let (server, gateway) = raw_echo_gateway().await;
+    let response = gateway
+        .router()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1")
+                .header("Micro-Service", "echo")
+                .header("Micro-Method", "Echo.Call")
+                .body(Body::from("{}"))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let body = response_json(response).await;
+    assert_eq!(body["code"], 403);
+    assert_eq!(body["status"], "Forbidden");
+    assert_eq!(body["detail"], "service is not allowed");
+    server.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn default_denial_localizes_and_cannot_be_bypassed_with_aliases() {
+    let (server, gateway) = raw_echo_gateway().await;
+    let app = gateway.router();
+
+    for header in ["Micro-Service", "X-Micro-Service"] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1")
+                    .header(header, "ECHO")
+                    .header("Micro-Method", "Echo.Call")
+                    .header("Content-Type", "application/json")
+                    .body(Body::from("{}"))
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1")
+                .header("Micro-Service", "echo")
+                .header("Micro-Method", "Echo.Call")
+                .header("Content-Type", "application/json")
+                .header("Accept-Language", "zh-CN")
+                .body(Body::from("{}"))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response_json(response).await["detail"], "网关未放行该服务");
+    server.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn reports_an_unknown_allowed_service() {
     let (server, gateway) = echo_gateway().await;
+    let gateway = gateway.with_public_services(["echo", "missing"]);
     let response = gateway
         .router()
         .oneshot(
@@ -324,7 +397,7 @@ async fn rejects_non_json_content_types() {
 }
 
 async fn auth_gateway(services: &[&str], token: &str) -> (Server, Gateway) {
-    let (server, gateway) = echo_gateway().await;
+    let (server, gateway) = raw_echo_gateway().await;
     (
         server,
         gateway.with_auth(
@@ -436,14 +509,27 @@ async fn auth_cannot_be_bypassed_with_service_alias_or_case() {
 }
 
 #[tokio::test]
-async fn auth_leaves_unlisted_services_open() {
+async fn auth_leaves_unlisted_services_denied() {
     let (server, gateway) = auth_gateway(&["micro-admin-backend"], "secret").await;
     let response = gateway
         .router()
         .oneshot(auth_request("echo", "Echo.Call", None))
         .await
         .expect("response");
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    server.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn auth_list_takes_precedence_over_public_services() {
+    let (server, gateway) = echo_gateway().await;
+    let gateway = gateway.with_auth(["echo"], "X-Admin-Token", "secret");
+    let response = gateway
+        .router()
+        .oneshot(auth_request("echo", "Echo.Call", None))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     server.stop().await.expect("stop");
 }
 
@@ -762,15 +848,64 @@ async fn user_auth_maps_auth_service_failure_to_503() {
 }
 
 #[tokio::test]
-async fn user_auth_leaves_unlisted_services_open() {
-    let (server, gateway) = echo_gateway().await;
+async fn user_auth_leaves_unlisted_services_denied() {
+    let (server, gateway) = raw_echo_gateway().await;
     let gateway = gateway.with_user_auth(["micro-rehearse-backend"], "micro-auth-backend");
     let response = gateway
         .router()
         .oneshot(user_auth_request("echo", None))
         .await
         .expect("response");
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    server.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn user_auth_list_takes_precedence_over_public_services() {
+    let (server, gateway) = echo_gateway().await;
+    let gateway = gateway.with_user_auth(["echo"], "micro-auth-backend");
+    let response = gateway
+        .router()
+        .oneshot(user_auth_request("echo", None))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    server.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn production_allowlist_does_not_expose_internal_services() {
+    let (server, gateway) = raw_echo_gateway().await;
+    let gateway = gateway
+        .with_auth(["micro-admin-backend"], "X-Admin-Token", "secret")
+        .with_user_auth(
+            [
+                "micro-rehearse-backend",
+                "micro-inkspeak-backend",
+                "agent-api",
+            ],
+            "micro-auth-backend",
+        );
+    let app = gateway.router();
+
+    for service in ["micro-auth-backend", "micro-gateway", "echo"] {
+        let response = app
+            .clone()
+            .oneshot(auth_request(service, "Echo.Call", Some("secret")))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    let response = app
+        .oneshot(auth_request("agent-api", "AgentService.Run", None))
+        .await
+        .expect("agent auth response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response_json(response).await["detail"],
+        "invalid user token"
+    );
     server.stop().await.expect("stop");
 }
 

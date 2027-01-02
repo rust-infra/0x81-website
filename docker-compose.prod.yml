@@ -359,6 +359,8 @@ services:
   micro-gateway:
     # HTTP → gRPC 协议网关：ANY /api/v1 按 Micro-Service / Micro-Method
     # header 把请求经 rust-micro gRPC transport 转发给注册中心里的服务。
+    # 默认拒绝未配置策略的服务：管理端走 X-Admin-Token，用户服务走 JWT，
+    # 仅显式列入 GATEWAY_PUBLIC_SERVICES 的服务允许匿名访问。
     # 对外由 website-rs 的 api.0x81.uk（通用）与 agent.0x81.uk（Agent 别名）
     # 路由到这里（容器内 :8080）。
     image: ghcr.io/rust-infra/0x81-website-micro-gateway:${IMAGE_TAG:?IMAGE_TAG is required}
@@ -370,7 +372,8 @@ services:
       - GATEWAY_AUTH_SERVICES=${GATEWAY_AUTH_SERVICES:-micro-admin-backend}
       - GATEWAY_AUTH_HEADER=${GATEWAY_AUTH_HEADER:-X-Admin-Token}
       - GATEWAY_AUTH_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
-      - GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend,micro-inkspeak-backend}
+      - GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend,micro-inkspeak-backend,agent-api}
+      - GATEWAY_PUBLIC_SERVICES=${GATEWAY_PUBLIC_SERVICES:-}
       - GATEWAY_USER_AUTH_SERVICE=${GATEWAY_USER_AUTH_SERVICE:-micro-auth-backend}
       - GATEWAY_REDIS_URL=${GATEWAY_REDIS_URL:-redis://micro-redis:6379/0}
       - GATEWAY_RATE_LIMITS=${GATEWAY_RATE_LIMITS:-micro-inkspeak-backend:PodcastService.GenerateCourseTranslations:6:60,micro-rehearse-backend:PodcastService.GenerateTranslations:6:60,micro-rehearse-backend:CoachService.Translate:60:60}

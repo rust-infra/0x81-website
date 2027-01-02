@@ -91,10 +91,11 @@ rust-micro 业务后端（内部服务，不再校验 token，只读身份头）
 
 ### 3.3 `micro-gateway`
 
+- 网关默认拒绝未配置策略的服务（403）：目标服务必须列入 `GATEWAY_AUTH_SERVICES`、`GATEWAY_USER_AUTH_SERVICES` 或 `GATEWAY_PUBLIC_SERVICES` 之一；`micro-auth-backend` 自身不列入，不能经 `api.0x81.uk` 访问内部 RPC。
 - 管理端服务（`GATEWAY_AUTH_SERVICES`）继续做 `X-Admin-Token` 静态令牌校验。
 - 用户侧服务（`GATEWAY_USER_AUTH_SERVICES`）要求 `Authorization: Bearer <JWT>`，调用 `micro-auth-backend` 的 `AuthService.VerifyToken` 校验；失败统一返回 HTTP 401/503 + `Micro-Error`。
 - 校验通过后剥离客户端传入的 `X-User-*` 伪造头，再注入 `X-User-Id` / `X-User-Status` / `X-User-Email` / `X-User-Name`；不读取 `AUTH_JWT_SECRET`、不本地验签。
-- 透传 `Accept-Language`；用户鉴权通过后从 `Context` metadata 中移除 `Authorization` 与客户端伪造的 `X-User-*`，不把用户 token 转发给后端（未启用用户鉴权的服务仍按原样透传）。
+- 透传 `Accept-Language`；用户鉴权通过后从 `Context` metadata 中移除 `Authorization` 与客户端伪造的 `X-User-*`，不把用户 token 转发给后端；鉴权名单优先于 `GATEWAY_PUBLIC_SERVICES`，显式公开服务按原样透传。
 
 ### 3.4 登录后的学习域初始化
 
@@ -212,7 +213,7 @@ message HealthResponse {
 
 ## 6. 错误与 401 语义
 
-- 用户侧 RPC 鉴权失败由网关统一返回 HTTP 401/503 + `Micro-Error`（`detail` 按 `Accept-Language` 本地化，默认英文）；RPC 业务服务不再自行返回鉴权 401。网关按 `GATEWAY_USER_AUTH_SERVICES` 逐服务判断；未列出的服务不受用户鉴权影响。
+- 用户侧 RPC 鉴权失败由网关统一返回 HTTP 401/503 + `Micro-Error`（`detail` 按 `Accept-Language` 本地化，默认英文）；RPC 业务服务不再自行返回鉴权 401。网关默认拒绝未列名服务（403）；服务列入 `GATEWAY_USER_AUTH_SERVICES` 才要求用户 JWT，列入 `GATEWAY_PUBLIC_SERVICES` 才允许匿名访问，鉴权名单优先。
 - `moyan-backend` 与 `micro-rehearse-backend` 的直连 HTTP 层保留各产品自己的 401 JSON（`{success:false,error:{code:401,message}}` / 旧 REST 形状），但 token 校验统一调用 auth 的 `/internal/auth/verify`；auth 不可达时返回 503，不 fail open。
 - 业务 RPC 缺少网关注入的 `X-User-Id` 时按内部错误（HTTP 500 / `rust_micro::Error` internal）处理，不当作“匿名用户”放行；`micro-rehearse-backend` 的 `WhoAmI` 等只返回网关注入的身份字段。
 - 客户端语义不变：收到 401 清 token 并跳登录。
@@ -236,7 +237,8 @@ message HealthResponse {
 | `MICRO_REGISTRY` / `MICRO_TRANSPORT` / `MICRO_SERVER_ADDRESS` | `micro-auth-backend` | 默认 `mdns` / `grpc`；compose 设 `MICRO_SERVER_ADDRESS=0.0.0.0:0` |
 | `AUTH_SERVICE_URL` | `moyan-backend`、`micro-rehearse-backend` HTTP 兼容层 | `http://micro-auth-backend:4326`；用于调用 `/internal/auth/verify`（网关走 registry，不读该变量） |
 | `MOYAN_INTERNAL_TOKEN` | `moyan-backend` | `/internal/users/ensure` 的共享令牌；compose 复用 `AUTH_ADMIN_TOKEN` |
-| `GATEWAY_USER_AUTH_SERVICES` | `micro-gateway` | 需要用户 JWT 校验的服务列表；代码默认空，compose 默认 `micro-rehearse-backend,micro-inkspeak-backend` |
+| `GATEWAY_USER_AUTH_SERVICES` | `micro-gateway` | 需要用户 JWT 校验的服务列表；代码默认空，compose 默认 `micro-rehearse-backend,micro-inkspeak-backend,agent-api` |
+| `GATEWAY_PUBLIC_SERVICES` | `micro-gateway` | 显式允许匿名访问的服务列表；默认空，未列名服务返回 403 |
 | `GATEWAY_USER_AUTH_SERVICE` | `micro-gateway` | 校验服务名，默认 `micro-auth-backend` |
 | `PROXY_UPSTREAM_AUTH` | `website-rs` / compose | `micro-auth-backend`（`auth.0x81.uk` 映射到 4326） |
 | `VITE_AUTH_URL` | `moyan-web` 本地开发 | 如 `http://127.0.0.1:4329`；生产同源留空，由 Caddy `/api/auth/*` 分流 |
@@ -244,7 +246,7 @@ message HealthResponse {
 - compose 新增 `micro-auth-backend`：容器内监听 `4326`；本地 dev 映射 `4329:4326`，生产不发布宿主端口。`website-rs` 的 `PROXY_UPSTREAM_AUTH` 已切到 `micro-auth-backend`。
 - `moyan-web`、`rehearse-web` 的 Caddy 都把 `/api/auth/*` 反代到 `micro-auth-backend:4326`；`rehearse-app` 未配置 `AUTH_URL` 时本地回落 `http://<host>:4329`。
 - `moyan-backend` 已删除 `/api/auth/*`、`/api/admin/*`、`JWT_SECRET` / `AUTH_JWT_SECRET` 与 `jsonwebtoken` 依赖，改为 `AUTH_SERVICE_URL` + `MOYAN_INTERNAL_TOKEN`；`micro-rehearse-backend` 不持有 `AUTH_JWT_SECRET`。
-- 网关只新增用户鉴权服务列表与身份头配置，不读取 `AUTH_JWT_SECRET`；`micro-gateway` 默认 `GATEWAY_USER_AUTH_SERVICES` 为空，compose 设为 `micro-rehearse-backend,micro-inkspeak-backend`。
+- 网关只新增用户鉴权服务列表与身份头配置，不读取 `AUTH_JWT_SECRET`；`micro-gateway` 默认 `GATEWAY_USER_AUTH_SERVICES` 为空，compose 设为 `micro-rehearse-backend,micro-inkspeak-backend,agent-api`，并默认拒绝未列名服务。
 
 ## 8. 实施阶段
 

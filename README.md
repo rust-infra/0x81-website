@@ -16,10 +16,12 @@ Host 分流网关 + 多个产品站点与服务：
 | `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/v1` → `micro-gateway:8080`，`/api/rehearse/*` → `micro-rehearse-backend:4324`，`/api/auth/*` → `micro-auth-backend:4326`，其余路径是 Expo Web 产物（Telegram Mini App）。设计见 `docs/superpowers/specs/2027-01-02-micro-rehearse-backend-design.md` |
 | `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
 | `prometheus.0x81.uk` | `prometheus` | 监控查询 UI（Prometheus 自带页面，容器内 HTTP `:9090`，不对外发布宿主机端口）。抓取 `website-rs:9100`；UI 经 `website-rs` 反代，**必须套 Cloudflare Access** |
-| `api.0x81.uk` | `micro-gateway` | **通用 API 公网入口**。`ANY /api/v1` 按 `Micro-Service` / `Micro-Method` header 路由到 compose 内的 rust-micro 服务（`micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`、`agent-api` 等），按服务列表完成鉴权与限流。不发布宿主机端口 |
-| `agent.0x81.uk` | `micro-gateway` → `agent-api` | **Agent API**。`micro-gateway` 暴露 HTTP `ANY /api/v1`（`Micro-Service` / `Micro-Method` header 路由），经 rust-micro gRPC transport 转发给 `agent-api`（Tact agent，内部 `:4325`）。两者都不发布宿主机端口 |
+| `api.0x81.uk` | `micro-gateway` | **通用 API 公网入口**。`ANY /api/v1` 按 `Micro-Service` / `Micro-Method` header 路由；**默认拒绝未配置策略的服务（403）**，仅放行 `GATEWAY_AUTH_SERVICES` / `GATEWAY_USER_AUTH_SERVICES` / `GATEWAY_PUBLIC_SERVICES` 中的服务，并执行鉴权与限流。不发布宿主机端口 |
+| `agent.0x81.uk` | `micro-gateway` → `agent-api` | **Agent API**。`micro-gateway` 暴露 HTTP `ANY /api/v1`，要求用户 JWT 后经 rust-micro gRPC transport 转发给 `agent-api`（Tact agent，内部 `:4325`）。两者都不发布宿主机端口 |
 
 ## 架构
+
+可视化架构图见 [`docs/architecture.svg`](docs/architecture.svg)。
 
 ```text
 Internet / 浏览器 / App / Telegram Mini App
@@ -49,11 +51,13 @@ API 请求路径：
   admin-moyan Caddy /api/*
   rehearse-web Caddy /api/v1
         └──► micro-gateway :8080（按 Micro-Service / Micro-Method 路由）
+               ├─ 未列入任何策略名单 → 403（默认拒绝）
                ├─ 管理端 X-Admin-Token 校验 → micro-admin-backend（RPC + :4325 音频下载）
                ├─ 用户 JWT：调 micro-auth-backend VerifyToken → 注入 X-User-* → micro-rehearse-backend（RPC + :4324 兼容 HTTP）
                ├─ 用户 JWT：调 micro-auth-backend VerifyToken → 注入 X-User-* → micro-inkspeak-backend（RPC + :4330 兼容 HTTP）
+               ├─ 用户 JWT：调 micro-auth-backend VerifyToken → 注入 X-User-* → agent-api :4325（Tact agent，gRPC transport）
                ├─ 限流：Redis 固定窗口，按 (Micro-Service, Micro-Method, userId) 计数
-               └─ Agent → agent-api :4325（Tact agent，gRPC transport）
+               └─ 显式 GATEWAY_PUBLIC_SERVICES → 匿名转发（默认空）
 
 持久层
   ├─ Postgres moyan-postgres
@@ -507,6 +511,13 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   `AgentService.Run` / `AgentService.StreamRun` / `AgentService.CancelRun` /
   `AgentService.CompactSession`）。领域错误通过 200 JSON 的 `common.v1.Result result` 返回；
   传输、编解码等框架错误映射为 `Micro-Error` JSON 与对应 HTTP 状态码。
+- 网关鉴权采用**默认拒绝（fail closed）**：目标服务必须显式列入
+  `GATEWAY_AUTH_SERVICES`（管理端 `X-Admin-Token`）、`GATEWAY_USER_AUTH_SERVICES`
+  （用户 Bearer JWT，经 `micro-auth-backend` 校验后注入 `X-User-*`）或
+  `GATEWAY_PUBLIC_SERVICES`（匿名放行）；未列入任何名单返回 `403`，鉴权名单优先于公开名单。
+  compose 默认只放行 `micro-admin-backend`、`micro-rehearse-backend`、
+  `micro-inkspeak-backend` 与 `agent-api`（均需对应凭据）；`micro-auth-backend`、
+  `micro-gateway` 等内部服务未列入，不能经公网入口访问。`GATEWAY_PUBLIC_SERVICES` 默认空。
 - 网关限流：`GATEWAY_RATE_LIMITS` 使用 `service:method:limit:window_secs[:user_id]` 规则，支持 `*` 通配；Redis（`GATEWAY_REDIS_URL` → compose `micro-redis`）用原子脚本按 `(Micro-Service, Micro-Method, userId)` 计数，超限返回 HTTP 429 + `Retry-After`，Redis 不可用时命中规则的请求返回 503。
 - 当前 `micro-gateway` 只支持 unary 转发；`AgentService.StreamRun` 是服务端流，暂不能通过
   `/api/v1` 调用（需直连 rust-micro gRPC）。`StreamRun` 的领域错误在终止 `RunEvent` 的
@@ -551,7 +562,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 - `website-rs`：8 个路由/缓存/请求 Host 测试；它是全部流量的入口，`resolve_upstream`
   出错**不会报错**，只会静默把请求丢到占位路由。
 - `agent-api`：14 个 JSON/protobuf/`common.v1.Result`/流式/真实 gRPC transport 测试。
-- `micro-gateway`：含路由、鉴权、身份注入与限流测试。
+- `micro-gateway`：含默认拒绝、策略优先级、路由、鉴权、身份注入与限流测试。
 - `micro-gateway` 的 Redis 共享计数测试可通过 `GATEWAY_TEST_REDIS_URL=redis://127.0.0.1:56379/0` 启用（未设置时跳过）。
 - `micro-inkspeak-backend`：RPC 端到端测试（词库/学习、设置、教练、YouTube/课程播客）。
 
