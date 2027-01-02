@@ -8,8 +8,12 @@ export default defineConfig({
   server: {
     port: 5001,
     proxy: {
+      "/api/admin/files": {
+        target: "http://localhost:4325",
+        changeOrigin: true,
+      },
       "/api": {
-        target: "http://localhost:4323",
+        target: "http://localhost:8080",
         changeOrigin: true,
       },
     },

@@ -23,17 +23,33 @@ use axum::{
     routing::{any, get},
 };
 use rust_micro::{Context, Error, client::Client, codec::CONTENT_TYPE_JSON};
+use serde::Deserialize;
+use subtle::ConstantTimeEq;
 
 /// Default request body limit applied to `/api/v1` (16 MiB).
 pub const DEFAULT_MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 const GATEWAY_ID: &str = "micro-gateway";
+const DEFAULT_AUTH_HEADER: &str = "X-Admin-Token";
+const DEFAULT_USER_AUTH_SERVICE: &str = "micro-auth-backend";
+const USER_AUTH_ENDPOINT: &str = "AuthService.VerifyToken";
+
+#[derive(Clone, Copy)]
+enum AuthLocale {
+    En,
+    ZhCn,
+}
 
 /// HTTP gateway that forwards `/api/v1` requests to rust-micro services.
 #[derive(Clone)]
 pub struct Gateway {
     client: Client,
     max_body_bytes: usize,
+    auth_services: Vec<String>,
+    auth_header: String,
+    auth_token: String,
+    user_auth_services: Vec<String>,
+    user_auth_service: String,
 }
 
 impl Gateway {
@@ -43,6 +59,11 @@ impl Gateway {
         Self {
             client,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            auth_services: Vec::new(),
+            auth_header: DEFAULT_AUTH_HEADER.to_owned(),
+            auth_token: String::new(),
+            user_auth_services: Vec::new(),
+            user_auth_service: DEFAULT_USER_AUTH_SERVICE.to_owned(),
         }
     }
 
@@ -50,6 +71,55 @@ impl Gateway {
     #[must_use]
     pub fn with_max_body_bytes(mut self, max_body_bytes: usize) -> Self {
         self.max_body_bytes = max_body_bytes;
+        self
+    }
+
+    /// Enables header-token auth for `services`.
+    ///
+    /// A service listed here is rejected with 503 when `token` is empty, and
+    /// with 401 when the configured header is missing, repeated, or does not
+    /// match. Unlisted services are forwarded unchanged.
+    #[must_use]
+    pub fn with_auth(
+        mut self,
+        services: impl IntoIterator<Item = impl Into<String>>,
+        header: impl Into<String>,
+        token: impl Into<String>,
+    ) -> Self {
+        self.auth_services = services
+            .into_iter()
+            .map(Into::into)
+            .map(|service| service.trim().to_ascii_lowercase())
+            .filter(|service| !service.is_empty())
+            .collect();
+        let header = header.into();
+        self.auth_header = if header.trim().is_empty() {
+            DEFAULT_AUTH_HEADER.to_owned()
+        } else {
+            header.trim().to_owned()
+        };
+        self.auth_token = token.into();
+        self
+    }
+
+    /// Enables user JWT auth for `services` through `auth_service`.
+    ///
+    /// Listed services must carry `Authorization: Bearer <token>`. The
+    /// gateway calls `<auth_service>` `AuthService.VerifyToken`, rejects
+    /// invalid tokens with 401, and maps auth-service failures to 503.
+    #[must_use]
+    pub fn with_user_auth(
+        mut self,
+        services: impl IntoIterator<Item = impl Into<String>>,
+        auth_service: impl Into<String>,
+    ) -> Self {
+        self.user_auth_services = normalize_services(services);
+        let auth_service = auth_service.into();
+        self.user_auth_service = if auth_service.trim().is_empty() {
+            DEFAULT_USER_AUTH_SERVICE.to_owned()
+        } else {
+            auth_service.trim().to_owned()
+        };
         self
     }
 
@@ -90,8 +160,11 @@ async fn forward(State(gateway): State<Gateway>, headers: HeaderMap, body: Bytes
             "Unsupported Media Type",
         ));
     }
-
-    let context = context_from_headers(&headers);
+    let identity = match gateway.authorize(&headers, service).await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let context = context_from_headers(&headers, identity.as_ref());
     match gateway
         .client
         .call_raw(&context, service, endpoint, body, CONTENT_TYPE_JSON)
@@ -100,6 +173,203 @@ async fn forward(State(gateway): State<Gateway>, headers: HeaderMap, body: Bytes
         Ok(body) => json_response(StatusCode::OK, body),
         Err(error) => error_response(&error),
     }
+}
+
+impl Gateway {
+    fn requires_user_auth(&self, service: &str) -> bool {
+        self.user_auth_services
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
+    }
+
+    async fn authorize(
+        &self,
+        headers: &HeaderMap,
+        service: &str,
+    ) -> Result<Option<VerifiedUser>, Response> {
+        let locale = auth_locale(headers);
+        if self
+            .auth_services
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
+        {
+            if self.auth_token.is_empty() {
+                tracing::warn!(service, "gateway auth token is not configured");
+                return Err(auth_error(AuthFailure::NotConfigured, locale));
+            }
+            let values: Vec<&HeaderValue> =
+                headers.get_all(self.auth_header.as_str()).iter().collect();
+            let provided = match values.as_slice() {
+                [value] => value.to_str().ok().filter(|token| !token.is_empty()),
+                _ => None,
+            };
+            let matches = provided
+                .is_some_and(|token| token.as_bytes().ct_eq(self.auth_token.as_bytes()).into());
+            if !matches {
+                tracing::warn!(service, "gateway auth rejected");
+                return Err(auth_error(AuthFailure::InvalidToken, locale));
+            }
+        }
+
+        if !self.requires_user_auth(service) {
+            return Ok(None);
+        }
+
+        let Some(token) = bearer_token(headers) else {
+            tracing::warn!(service, "gateway user auth rejected: missing bearer token");
+            return Err(auth_error(AuthFailure::InvalidUserToken, locale));
+        };
+        let request_body = serde_json::to_vec(&serde_json::json!({ "token": token }))
+            .map(Bytes::from)
+            .map_err(|_| auth_error(AuthFailure::AuthServiceUnavailable, locale))?;
+        let context = Context::new(rust_micro::util::unique_id(""));
+        let raw = match self
+            .client
+            .call_raw(
+                &context,
+                &self.user_auth_service,
+                USER_AUTH_ENDPOINT,
+                request_body,
+                CONTENT_TYPE_JSON,
+            )
+            .await
+        {
+            Ok(raw) => raw,
+            Err(error) if error.code == 401 => {
+                tracing::warn!(service, "gateway user auth rejected");
+                return Err(auth_error(AuthFailure::InvalidUserToken, locale));
+            }
+            Err(error) => {
+                tracing::warn!(
+                    service,
+                    auth_service = %self.user_auth_service,
+                    error = %error,
+                    "gateway user auth service failed"
+                );
+                return Err(auth_error(AuthFailure::AuthServiceUnavailable, locale));
+            }
+        };
+        let claims: VerifyTokenResponse = serde_json::from_slice(&raw).map_err(|error| {
+            tracing::warn!(
+                service,
+                auth_service = %self.user_auth_service,
+                error = %error,
+                "gateway user auth service returned invalid JSON"
+            );
+            auth_error(AuthFailure::AuthServiceUnavailable, locale)
+        })?;
+        let user_id = claims.user_id.trim();
+        if user_id.is_empty() {
+            tracing::warn!(service, "gateway user auth service returned empty user id");
+            return Err(auth_error(AuthFailure::AuthServiceUnavailable, locale));
+        }
+        if !claims.status.eq_ignore_ascii_case("active") {
+            tracing::warn!(service, status = %claims.status, "gateway user auth rejected inactive account");
+            return Err(auth_error(AuthFailure::InvalidUserToken, locale));
+        }
+        Ok(Some(VerifiedUser {
+            user_id: user_id.to_owned(),
+            status: claims.status,
+            email: claims.email,
+            name: claims.name,
+        }))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VerifyTokenResponse {
+    user_id: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    status: String,
+}
+
+struct VerifiedUser {
+    user_id: String,
+    status: String,
+    email: String,
+    name: String,
+}
+
+enum AuthFailure {
+    InvalidToken,
+    NotConfigured,
+    InvalidUserToken,
+    AuthServiceUnavailable,
+}
+
+fn auth_error(failure: AuthFailure, locale: AuthLocale) -> Response {
+    let (code, status) = match failure {
+        AuthFailure::InvalidToken | AuthFailure::InvalidUserToken => (401, "Unauthorized"),
+        AuthFailure::NotConfigured | AuthFailure::AuthServiceUnavailable => {
+            (503, "Service Unavailable")
+        }
+    };
+    error_response(&Error::new(
+        GATEWAY_ID,
+        code,
+        auth_message(failure, locale),
+        status,
+    ))
+}
+
+fn auth_locale(headers: &HeaderMap) -> AuthLocale {
+    let Some(raw) = headers
+        .get("accept-language")
+        .and_then(|value| value.to_str().ok())
+    else {
+        return AuthLocale::En;
+    };
+    for part in raw.split(',') {
+        let tag = part.split(';').next().unwrap_or("").trim();
+        if tag.eq_ignore_ascii_case("zh") || tag.to_ascii_lowercase().starts_with("zh-") {
+            return AuthLocale::ZhCn;
+        }
+        if tag.eq_ignore_ascii_case("en") || tag.to_ascii_lowercase().starts_with("en-") {
+            return AuthLocale::En;
+        }
+    }
+    AuthLocale::En
+}
+
+fn auth_message(failure: AuthFailure, locale: AuthLocale) -> &'static str {
+    match (failure, locale) {
+        (AuthFailure::InvalidToken, AuthLocale::En) => "invalid admin token",
+        (AuthFailure::InvalidToken, AuthLocale::ZhCn) => "管理员令牌无效",
+        (AuthFailure::NotConfigured, AuthLocale::En) => "gateway auth token is not configured",
+        (AuthFailure::NotConfigured, AuthLocale::ZhCn) => "网关未配置管理令牌",
+        (AuthFailure::InvalidUserToken, AuthLocale::En) => "invalid user token",
+        (AuthFailure::InvalidUserToken, AuthLocale::ZhCn) => "用户令牌无效",
+        (AuthFailure::AuthServiceUnavailable, AuthLocale::En) => "auth service unavailable",
+        (AuthFailure::AuthServiceUnavailable, AuthLocale::ZhCn) => "认证服务不可用",
+    }
+}
+
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    let values: Vec<&HeaderValue> = headers.get_all("authorization").iter().collect();
+    let [value] = values.as_slice() else {
+        return None;
+    };
+    let raw = value.to_str().ok()?.trim();
+    let (scheme, token) = raw.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+    let token = token.trim();
+    (!token.is_empty()).then_some(token)
+}
+
+fn normalize_services(services: impl IntoIterator<Item = impl Into<String>>) -> Vec<String> {
+    services
+        .into_iter()
+        .map(Into::into)
+        .map(|service| service.trim().to_ascii_lowercase())
+        .filter(|service| !service.is_empty())
+        .collect()
 }
 
 fn route_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -119,7 +389,7 @@ fn is_json_content_type(headers: &HeaderMap) -> bool {
         .is_some_and(|media_type| media_type.trim().eq_ignore_ascii_case(CONTENT_TYPE_JSON))
 }
 
-fn context_from_headers(headers: &HeaderMap) -> Context {
+fn context_from_headers(headers: &HeaderMap, identity: Option<&VerifiedUser>) -> Context {
     let id = headers
         .get("Micro-Id")
         .and_then(|value| value.to_str().ok())
@@ -130,8 +400,24 @@ fn context_from_headers(headers: &HeaderMap) -> Context {
         if is_hop_by_hop(name.as_str()) {
             continue;
         }
+        if name.as_str().to_ascii_lowercase().starts_with("x-user-") {
+            continue;
+        }
+        if identity.is_some() && name.as_str().eq_ignore_ascii_case("authorization") {
+            continue;
+        }
         if let Ok(value) = value.to_str() {
             context.set_value(name.as_str(), value);
+        }
+    }
+    if let Some(identity) = identity {
+        context.set_value("X-User-Id", identity.user_id.as_str());
+        context.set_value("X-User-Status", identity.status.as_str());
+        if !identity.email.is_empty() {
+            context.set_value("X-User-Email", identity.email.as_str());
+        }
+        if !identity.name.is_empty() {
+            context.set_value("X-User-Name", identity.name.as_str());
         }
     }
     context
@@ -186,7 +472,7 @@ mod tests {
         headers.insert("Host", HeaderValue::from_static("gateway.test"));
         headers.insert("Content-Length", HeaderValue::from_static("5"));
 
-        let context = context_from_headers(&headers);
+        let context = context_from_headers(&headers, None);
         assert_eq!(context.id(), "req-1");
         assert_eq!(context.value("Micro-Id"), Some("req-1"));
         assert_eq!(context.value("X-Trace-Id"), Some("trace-1"));
@@ -199,9 +485,30 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert("X-Trace-Id", HeaderValue::from_static("trace-1"));
 
-        let context = context_from_headers(&headers);
+        let context = context_from_headers(&headers, None);
         assert!(!context.id().is_empty());
         assert_eq!(context.value("X-Trace-Id"), Some("trace-1"));
+    }
+
+    #[test]
+    fn context_strips_client_identity_headers_and_injects_verified_identity() {
+        let mut headers = HeaderMap::new();
+        headers.insert("X-User-Id", HeaderValue::from_static("attacker"));
+        headers.insert("X-User-Status", HeaderValue::from_static("active"));
+        headers.insert("Authorization", HeaderValue::from_static("Bearer token"));
+        let identity = VerifiedUser {
+            user_id: "user-1".to_owned(),
+            status: "active".to_owned(),
+            email: "user@example.com".to_owned(),
+            name: "User One".to_owned(),
+        };
+
+        let context = context_from_headers(&headers, Some(&identity));
+        assert_eq!(context.value("X-User-Id"), Some("user-1"));
+        assert_eq!(context.value("X-User-Status"), Some("active"));
+        assert_eq!(context.value("X-User-Email"), Some("user@example.com"));
+        assert_eq!(context.value("X-User-Name"), Some("User One"));
+        assert_eq!(context.value("Authorization"), None);
     }
 
     #[test]

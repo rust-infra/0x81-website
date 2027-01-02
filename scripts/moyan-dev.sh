@@ -9,8 +9,9 @@
 #   ./scripts/moyan-dev.sh logs <backend|web|admin>
 #
 # 说明：旧 Expo App（moyan-app）已归档到 archive/，InkSpeak App 现为 inkspeak-app（Flutter）。
-# 后端由 docker compose 的 moyan-backend（Dockerfile full stage）运行，容器内自带
-# yt-dlp / libsqlite3 / glibc，不需要在宿主机安装；前端与后台仍是本机 vite dev。
+# 后端与认证/管理微服务由 docker compose 运行（moyan-backend / micro-auth-backend /
+# micro-gateway / micro-admin-backend），容器内自带 yt-dlp / libsqlite3 / glibc；
+# 前端与后台仍是本机 vite dev。
 #
 # 设计要点（都是踩过坑换来的，改之前先看一眼）：
 #   1. 健康检查一律 `curl --noproxy '*'`：本机开着系统代理，代理会把 localhost 目标
@@ -73,7 +74,7 @@ svc_dir() {
 }
 svc_cmd() {
   case "$1" in
-    backend) echo "docker compose up -d --build moyan-backend" ;;
+    backend) echo "docker compose up -d --build moyan-backend micro-auth-backend micro-gateway micro-admin-backend" ;;
     web|admin) echo "npm run dev" ;;
   esac
 }
@@ -275,8 +276,14 @@ start_backend() {
   [ -f "$ROOT/.env" ] || { err "缺少仓库根 .env（需 AUTH_JWT_SECRET / AUTH_ADMIN_TOKEN）"; return 1; }
 
   if backend_in_docker; then
+    info "backend 已在 Docker 运行；确保 micro 服务与最新配置已启动（必要时重建）"
+    if ! compose_backend up -d --build moyan-backend micro-auth-backend micro-gateway micro-admin-backend; then
+      err "micro 服务启动/重建失败"
+      return 1
+    fi
     ok "$(svc_desc backend) 已在 Docker 运行（容器 $(backend_container_id | cut -c1-12)）"
-    return 0
+    wait_ready backend
+    return $?
   fi
 
   # 端口若被宿主机上的旧后端（launchd/dev-run.sh）占着，compose 会绑定失败，
@@ -289,8 +296,8 @@ start_backend() {
     return 1
   fi
 
-  info "$(svc_desc backend) 启动中（docker compose up -d --build moyan-backend）"
-  if ! compose_backend up -d --build moyan-backend; then
+  info "$(svc_desc backend) 启动中（docker compose up -d --build moyan-backend micro-auth-backend micro-gateway micro-admin-backend）"
+  if ! compose_backend up -d --build moyan-backend micro-auth-backend micro-gateway micro-admin-backend; then
     err "$(svc_desc backend) Docker 构建/启动失败"
     return 1
   fi
@@ -389,8 +396,8 @@ cmd_status() {
 stop_backend() {
   rm -f "$PID_DIR/backend.pid"
   if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-    compose_backend stop moyan-backend >/dev/null 2>&1 || true
-    ok "backend 已停止（Docker 容器已停）"
+    compose_backend stop moyan-backend micro-auth-backend micro-gateway micro-admin-backend >/dev/null 2>&1 || true
+    ok "backend 与 micro 服务已停止（Docker 容器已停）"
   else
     dim "  Docker 未运行，跳过 backend 容器停止"
   fi

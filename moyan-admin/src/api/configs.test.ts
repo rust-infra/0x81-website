@@ -2,12 +2,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { deleteConfig, getConfig, listConfigs, upsertConfig } from "./admin";
 import { setAdminToken } from "./client";
 
-function jsonResponse(data: unknown) {
-  return new Response(JSON.stringify({ success: true, data }), {
+function rpcResponse(payload: unknown) {
+  return new Response(JSON.stringify(payload), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
 }
+
+const WIRE_ENTRY = {
+  key: "feature.rollout",
+  valueJson: JSON.stringify({ enabled: true, ratio: 0.25 }),
+  updatedAt: "2026-12-27T00:00:00Z",
+};
 
 const SAMPLE = {
   key: "feature.rollout",
@@ -21,57 +27,66 @@ describe("admin configs api", () => {
     sessionStorage.clear();
   });
 
-  it("lists key/value configs", async () => {
+  it("lists configs and decodes JSON values", async () => {
     setAdminToken("t");
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(jsonResponse({ items: [SAMPLE], total: 1 }));
+      .mockResolvedValue(rpcResponse({ items: [WIRE_ENTRY], total: "1" }));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await listConfigs();
 
     expect(result).toEqual({ items: [SAMPLE], total: 1 });
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/admin/configs");
-    expect(new Headers(fetchMock.mock.calls[0][1].headers).get("X-Admin-Token")).toBe("t");
-  });
-
-  it("gets a config using an encoded key", async () => {
-    setAdminToken("t");
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(SAMPLE));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const result = await getConfig("feature.rollout");
-
-    expect(result).toEqual(SAMPLE);
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      "/api/admin/configs/feature.rollout",
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1");
+    expect(new Headers(init.headers).get("Micro-Method")).toBe(
+      "ConfigService.ListConfigs",
     );
   });
 
-  it("PUTs a JSON value wrapped as { value }", async () => {
+  it("gets and upserts a config through ConfigService", async () => {
     setAdminToken("t");
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(SAMPLE));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(rpcResponse({ entry: WIRE_ENTRY }))
+      .mockResolvedValueOnce(rpcResponse({ entry: WIRE_ENTRY }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await upsertConfig("feature.rollout", SAMPLE.value);
+    await expect(getConfig("feature.rollout")).resolves.toEqual(SAMPLE);
+    await expect(
+      upsertConfig("feature.rollout", SAMPLE.value),
+    ).resolves.toEqual(SAMPLE);
 
-    expect(result).toEqual(SAMPLE);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/admin/configs/feature.rollout");
-    expect(init.method).toBe("PUT");
-    expect(JSON.parse(init.body as string)).toEqual({ value: SAMPLE.value });
-    expect(new Headers(init.headers).get("X-Admin-Token")).toBe("t");
+    const [, getInit] = fetchMock.mock.calls[0];
+    expect(new Headers(getInit.headers).get("Micro-Method")).toBe(
+      "ConfigService.GetConfig",
+    );
+    expect(JSON.parse(getInit.body as string)).toEqual({
+      key: "feature.rollout",
+    });
+    const [, upsertInit] = fetchMock.mock.calls[1];
+    expect(new Headers(upsertInit.headers).get("Micro-Method")).toBe(
+      "ConfigService.UpsertConfig",
+    );
+    expect(JSON.parse(upsertInit.body as string)).toEqual({
+      key: "feature.rollout",
+      valueJson: JSON.stringify(SAMPLE.value),
+    });
   });
 
-  it("DELETEs a config", async () => {
+  it("deletes a config through ConfigService", async () => {
     setAdminToken("t");
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(null));
+    const fetchMock = vi.fn().mockResolvedValue(rpcResponse({}));
     vi.stubGlobal("fetch", fetchMock);
 
     await deleteConfig("feature.rollout");
 
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/admin/configs/feature.rollout");
-    expect(init.method).toBe("DELETE");
+    const [, init] = fetchMock.mock.calls[0];
+    expect(new Headers(init.headers).get("Micro-Method")).toBe(
+      "ConfigService.DeleteConfig",
+    );
+    expect(JSON.parse(init.body as string)).toEqual({
+      key: "feature.rollout",
+    });
   });
 });

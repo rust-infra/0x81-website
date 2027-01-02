@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package rehearse.v1;
+
+import "common/v1/result.proto";
+
+service PodcastService {
+  rpc GetTranslations(PodcastTranslationsRequest) returns (PodcastTranslationsResponse);
+  rpc GenerateTranslations(PodcastTranslationsRequest) returns (PodcastTranslationsResponse);
+  rpc CreateClip(PodcastClipCreateRequest) returns (PodcastClipCreateResponse);
+  rpc GetClip(PodcastClipGetRequest) returns (PodcastClipGetResponse);
+}
+
+message PodcastTurn {
+  string speaker = 1;
+  string text = 2;
+}
+
+message PodcastTranslationsRequest {
+  string episode_id = 1;
+  string source_hash = 2;
+  string title = 3;
+  repeated PodcastTurn turns = 4;
+}
+
+message PodcastTranslation {
+  int32 turn_index = 1;
+  string speaker = 2;
+  string source_text = 3;
+  string translation = 4;
+}
+
+message PodcastTranslationsResponse {
+  string episode_id = 1;
+  string source_hash = 2;
+  repeated PodcastTranslation translations = 3;
+  bool cached = 4;
+  common.v1.Result result = 100;
+}
+
+message PodcastClipCreateRequest {
+  string text = 1;
+  optional string voice = 2;
+  optional bool enqueue = 3;
+}
+
+message PodcastClipCreateResponse {
+  string key = 1;
+  string status = 2;
+  string url = 3;
+  string error = 4;
+  optional int32 queue_position = 5;
+  string version = 6;
+  common.v1.Result result = 100;
+}
+
+message PodcastClipGetRequest {
+  string key = 1;
+}
+
+message PodcastClipGetResponse {
+  string key = 1;
+  string status = 2;
+  string url = 3;
+  string error = 4;
+  optional int32 queue_position = 5;
+  string version = 6;
+  common.v1.Result result = 100;
+}

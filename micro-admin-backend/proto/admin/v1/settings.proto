@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package admin.v1;
+
+import "common/v1/result.proto";
+import "admin/v1/model.proto";
+
+service SettingsService {
+  rpc GetLlmSettings(GetLlmSettingsRequest) returns (LlmSettingsResponse);
+  rpc UpdateLlmSettings(UpdateLlmSettingsRequest) returns (LlmSettingsResponse);
+  rpc GetCoachSettings(GetCoachSettingsRequest) returns (CoachSettingsResponse);
+  rpc UpdateCoachSettings(UpdateCoachSettingsRequest) returns (CoachSettingsResponse);
+  rpc GetSttSettings(GetSttSettingsRequest) returns (SttSettingsResponse);
+  rpc UpdateSttSettings(UpdateSttSettingsRequest) returns (SttSettingsResponse);
+  rpc GetTtsSettings(GetTtsSettingsRequest) returns (TtsSettingsResponse);
+  rpc UpdateTtsSettings(UpdateTtsSettingsRequest) returns (TtsSettingsResponse);
+  rpc GetPodcastSettings(GetPodcastSettingsRequest) returns (PodcastSettingsResponse);
+  rpc UpdatePodcastSettings(UpdatePodcastSettingsRequest) returns (PodcastSettingsResponse);
+}
+
+message GetLlmSettingsRequest {}
+
+message UpdateLlmSettingsRequest {
+  optional string base_url = 1;
+  optional string api_key = 2;
+  optional string model = 3;
+  optional float temperature = 4;
+  bool clear_api_key = 5;
+}
+
+message LlmSettingsResponse {
+  LlmSettings settings = 1;
+  common.v1.Result result = 100;
+}
+
+message GetCoachSettingsRequest {}
+
+message UpdateCoachSettingsRequest {
+  optional uint32 daily_turn_limit = 1;
+  optional bool enabled = 2;
+}
+
+message CoachSettingsResponse {
+  uint32 daily_turn_limit = 1;
+  bool enabled = 2;
+  common.v1.Result result = 100;
+}
+
+message GetSttSettingsRequest {}
+
+message UpdateSttSettingsRequest {
+  optional string provider = 1;
+  optional bool enabled = 2;
+  optional string api_key = 3;
+  optional string base_url = 4;
+  optional string model = 5;
+  bool clear_api_key = 6;
+}
+
+message SttSettingsResponse {
+  SttSettings settings = 1;
+  common.v1.Result result = 100;
+}
+
+message GetTtsSettingsRequest {}
+
+message UpdateTtsSettingsRequest {
+  optional string provider = 1;
+  optional bool enabled = 2;
+  optional string api_key = 3;
+  optional string base_url = 4;
+  optional string model = 5;
+  optional string voice = 6;
+  bool clear_api_key = 7;
+}
+
+message TtsSettingsResponse {
+  TtsSettings settings = 1;
+  common.v1.Result result = 100;
+}
+
+message GetPodcastSettingsRequest {}
+
+message UpdatePodcastSettingsRequest {
+  optional bool app_enabled = 1;
+  optional bool web_enabled = 2;
+  optional string youtube_api_key = 3;
+}
+
+message PodcastSettingsResponse {
+  PodcastConfig settings = 1;
+  common.v1.Result result = 100;
+}

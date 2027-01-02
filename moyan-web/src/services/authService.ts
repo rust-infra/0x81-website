@@ -1,6 +1,6 @@
 // Google OAuth + Auth State Management
 
-import { API_BASE, hasBackend } from "./backendMode";
+import { AUTH_BASE, hasBackend } from "./backendMode";
 
 export interface User {
   id: string;
@@ -334,7 +334,7 @@ async function loginWithKimiViaBackend(
 
 /** device_authorization 也交给后端代发，浏览器不再直连 auth.kimi.com。 */
 async function requestBackendDeviceAuth(): Promise<KimiDeviceAuth> {
-  const res = await fetch(`${API_BASE}/api/auth/kimi/device`, {
+  const res = await fetch(`${AUTH_BASE}/api/auth/kimi/device`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ device_id: getKimiDeviceId() }),
@@ -353,7 +353,7 @@ async function requestBackendDeviceAuth(): Promise<KimiDeviceAuth> {
 async function pollBackendKimiToken(
   deviceCode: string
 ): Promise<{ token: string; user: User } | null> {
-  const res = await fetch(`${API_BASE}/api/auth/kimi/token`, {
+  const res = await fetch(`${AUTH_BASE}/api/auth/kimi/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -416,7 +416,7 @@ async function loginWithKimiLocally(
 // ========== Rust Backend API (可选) ==========
 
 export async function loginWithRustBackend(code: string): Promise<User> {
-  const res = await fetch(`${API_BASE}/api/auth/google/callback?code=${code}`);
+  const res = await fetch(`${AUTH_BASE}/api/auth/google/callback?code=${code}`);
   if (!res.ok) throw new Error("Backend authentication failed");
 
   const data = await res.json();
@@ -437,7 +437,7 @@ export async function getUserFromRustBackend(): Promise<User | null> {
   if (!token) return null;
 
   try {
-    const res = await fetch(`${API_BASE}/api/auth/me`, {
+  const res = await fetch(`${AUTH_BASE}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return null;
@@ -480,7 +480,7 @@ export async function loginWithTelegram(initData: string): Promise<User> {
   if (!hasBackend()) {
     throw new Error("后端未配置（未开启服务端模式），Telegram 登录不可用");
   }
-  const res = await fetch(`${API_BASE}/api/auth/telegram`, {
+  const res = await fetch(`${AUTH_BASE}/api/auth/telegram`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ init_data: initData }),

@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package admin.v1;
+
+import "common/v1/result.proto";
+import "admin/v1/model.proto";
+
+service RehearseSettingsService {
+  rpc GetSettings(GetRehearseSettingsRequest) returns (RehearseSettingsResponse);
+  rpc UpdateSettings(UpdateRehearseSettingsRequest) returns (RehearseSettingsResponse);
+}
+
+message GetRehearseSettingsRequest {}
+
+message UpdateRehearseSettingsRequest {
+  optional uint32 daily_turn_limit = 1;
+  optional bool enabled = 2;
+  optional string base_url = 3;
+  optional string api_key = 4;
+  optional string model = 5;
+  optional float temperature = 6;
+  bool clear_api_key = 7;
+}
+
+message RehearseSettingsResponse {
+  RehearseSettings settings = 1;
+  common.v1.Result result = 100;
+}

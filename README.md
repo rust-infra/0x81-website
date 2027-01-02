@@ -11,9 +11,9 @@ Host 分流网关 + 多个产品站点与服务：
 | `memory.0x81.uk` | `memory-web` | **auto-memory-rs 产品落地页**。本地优先的 Rust 知识库，Obsidian Markdown 经 SQLite 与 MCP 提供给 AI Agent（`memory-web/`，Astro 静态站，端口 `4327`） |
 | `inkspeak.0x81.uk` | `inkspeak-web` | **InkSpeak 产品落地页**。暖纸 / 暮色双主题、中英双语，含可交互三轮口语样本（`inkspeak-web/`，Astro 静态站，端口 `4328`） |
 | `moyan.0x81.uk` | `moyan-web` | 墨言（词汇 / 打字训练） |
-| `admin-moyan.0x81.uk` | `moyan-admin` | 墨言管理后台（网关也认旧名 `admin.moyan.0x81.uk`，两者都路由到 5001；**旧名已无 DNS 记录**，实测见「管理后台的域名与 TLS」） |
-| `auth.0x81.uk` | `moyan-backend` | **统一登录入口**。跨产品的能力域名，直连后端 `:4323`（不经前端）。与 `moyan.0x81.uk` 现在指向同一个后端，但语义不同——前者是「登录」这个能力，后者是墨言这个产品。客户端只认前者，所以将来 auth 抽成独立服务时只改网关一条路由，App 不用发版。设计见 `docs/superpowers/specs/2026-10-02-gateway-auth-design.md` |
-| `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/rehearse/*` 反代到 `rehearse-backend:4324`，其余路径是 Expo Web 产物（Telegram Mini App）。App 的生产 `API_URL` 仍是它，路径不变，设计见 `docs/superpowers/specs/2026-10-02-rehearse-design.md` |
+| `admin-moyan.0x81.uk` | `moyan-admin` | 墨言 / 职演管理后台（`:5001`；`/api/admin/files/*` → `micro-admin-backend:4325`，其余 `/api/*` → `micro-gateway:8080`）。旧名 `admin.moyan.0x81.uk` 也路由到 5001 |
+| `auth.0x81.uk` | `micro-auth-backend` | **统一登录 / JWT 入口**。独立 auth 服务直接监听内部 HTTP `:4326`（不经前端）；Google / Kimi / Telegram 登录、`/api/auth/*` 与 `AuthService.VerifyToken` 都在这里。设计见 `docs/superpowers/specs/2027-01-02-micro-auth-backend-design.md` |
+| `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/v1` → `micro-gateway:8080`，`/api/rehearse/*` → `micro-rehearse-backend:4324`，`/api/auth/*` → `micro-auth-backend:4326`，其余路径是 Expo Web 产物（Telegram Mini App）。设计见 `docs/superpowers/specs/2027-01-02-micro-rehearse-backend-design.md` |
 | `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
 | `prometheus.0x81.uk` | `prometheus` | 监控查询 UI（Prometheus 自带页面，容器内 HTTP `:9090`，不对外发布宿主机端口）。抓取 `website-rs:9100`；UI 经 `website-rs` 反代，**必须套 Cloudflare Access** |
 | `agent.0x81.uk` | `micro-gateway` → `agent-api` | **Agent API**。`micro-gateway` 暴露 HTTP `ANY /api/v1`（`Micro-Service` / `Micro-Method` header 路由），经 rust-micro gRPC transport 转发给 `agent-api`（Tact agent，内部 `:4325`）。两者都不发布宿主机端口 |
@@ -32,11 +32,11 @@ website-rs :80/:443     Axum 网关
       ├─ Host: memory.0x81.uk         →  memory-web :4327
       ├─ Host: inkspeak.0x81.uk       →  inkspeak-web :4328
       ├─ Host: moyan.0x81.uk          →  moyan-web :5000（/api → moyan-backend :4323）
-      ├─ Host: admin-moyan.0x81.uk    →  moyan-admin :5001（/api → moyan-backend :4323）
+      ├─ Host: admin-moyan.0x81.uk    →  moyan-admin :5001（/api → micro-gateway :8080；/api/admin/files/* → micro-admin-backend :4325）
       │  （旧名 admin.moyan.0x81.uk 网关也收、同样路由到 5001，但它已无 DNS 记录，
       │    现状见「管理后台的域名与 TLS」）
-      ├─ Host: auth.0x81.uk           →  moyan-backend :4323（统一登录入口，不经前端）
-      ├─ Host: rehearse.0x81.uk       →  rehearse-web :4324（/api → rehearse-backend :4324；其余为 Expo Web / Telegram Mini App）
+      ├─ Host: auth.0x81.uk           →  micro-auth-backend :4326（统一登录入口，不经前端）
+      ├─ Host: rehearse.0x81.uk       →  rehearse-web :4324（/api/v1 → micro-gateway :8080；/api/rehearse/* → micro-rehearse-backend :4324；/api/auth/* → micro-auth-backend :4326）
       ├─ Host: docker.0x81.uk         →  portainer :9000（Docker 管理面板；必须 Cloudflare Access）
       ├─ Host: prometheus.0x81.uk     →  prometheus :9090（监控查询 UI；必须 Cloudflare Access）
       ├─ Host: agent.0x81.uk          →  micro-gateway :8080（/api/v1 → gRPC → agent-api :4325）
@@ -63,10 +63,13 @@ website-rs :80/:443     Axum 网关
 ├── moyan-admin/      # 墨言管理后台（Vite → Caddy :5001）
 ├── moyan-backend/    # 墨言 API（Axum :4323）
 ├── inkspeak-app/     # InkSpeak App（Flutter；iOS / Android）
-├── rehearse-backend/ # 职演 API（Go / gin :4324；SQLite 或 Postgres）
+├── micro-auth-backend/     # 统一登录 / JWT 服务（rust-micro；内部 HTTP :4326）
+├── micro-admin-backend/    # 墨言 / 职演管理端 RPC + 音频附件（rust-micro；内部 HTTP :4325）
+├── micro-rehearse-backend/ # 职演新后端（rust-micro RPC + 内部 HTTP :4324）
+├── rehearse-backend/       # 已退役 Go 实现（仅保留源码回滚，不再部署）
 ├── rehearse-app/     # 职演 App（Expo / React Native；设计稿在 design/）
 ├── agent-api/        # Agent API（rust-micro gRPC transport + Tact agent；内部 :4325）
-├── micro-gateway/    # HTTP /api/v1 → gRPC 协议网关（内部 :8080）
+├── micro-gateway/    # HTTP /api/v1 → gRPC 协议网关（内部 :8080；用户 JWT 由它调 auth 校验并注入身份头）
 ├── monitoring/       # Prometheus 抓取配置
 ├── promo-video/      # 竖版演示视频模板（Remotion + 模拟器录屏）
 ├── archive/          # 已退役项目归档（含旧 Expo 版 moyan-app）
@@ -89,8 +92,8 @@ Compose 环境变量：
 - `PROXY_UPSTREAM_HOST_CRAB=crab-web`
 - `PROXY_UPSTREAM_HOST_MOYAN=moyan-web`
 - `PROXY_UPSTREAM_HOST_MOYAN_ADMIN=moyan-admin`
-- `PROXY_UPSTREAM_AUTH=moyan-backend`（统一登录入口，直连后端）
-- `PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web`（职演 Web/API 入口；容器内部监听 4324，`/api` 再反代到后端）
+- `PROXY_UPSTREAM_AUTH=micro-auth-backend`（统一登录入口，内部 HTTP 4326）
+- `PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web`（职演 Web/API 入口；容器内部监听 4324，`/api/v1` 再反代到 gateway）
 - `PROXY_UPSTREAM_HOST_DOCKER=portainer`（Docker 管理面板；端口写死 9000，不发布宿主机端口）
 - `PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus`（Prometheus UI/API；端口写死 9090，不发布宿主机端口）
 - `METRICS_PORT=9100`（website-rs 的内网 `/metrics` 端口，仅供 Prometheus 抓取）
@@ -103,7 +106,7 @@ Compose 环境变量：
 
 | 能力 | 说明 |
 |------|------|
-| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`inkspeak` → 4328，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4323（直连后端）**，**`rehearse` → 4324（rehearse-web；`/api` 再反代到后端）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`agent` → 8080（micro-gateway → agent-api）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
+| Host 路由 | `0x81.uk` → 4320，`tact` → 4321，`crab` → 4322，`rust-micro` → 4326，`memory` → 4327，`inkspeak` → 4328，`moyan` → 5000，`admin-moyan` → 5001，**`auth` → 4326（micro-auth-backend）**，**`rehearse` → 4324（rehearse-web；内部再分流 gateway / rehearse / auth）**，**`docker` → 9000（portainer，内部 HTTP）**，**`prometheus` → 9090（监控查询 UI）**，**`agent` → 8080（micro-gateway → agent-api）**。**HTTP/1.1 看 `Host` 头、HTTP/2 看 URI authority（h2 没有 `Host` 头）**——只读其一会让整条 HTTPS 流量静默落到本地占位路由（见「细节与约束」） |
 | TLS | rustls 监听 443（`TLS_CERT_PATH` / `TLS_KEY_PATH`，Cloudflare Origin Certificate）；未配置则仅 HTTP |
 | 压缩 | `CompressionLayer` |
 | CORS | `CorsLayer::permissive()` |
@@ -222,37 +225,35 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - 文案在 `src/i18n/{en,zh}.json`，两侧 key 与数组长度必须保持一致
 - 设计说明：`docs/superpowers/specs/2026-12-29-inkspeak-web-design.md`
 
-### `moyan-web` / `moyan-admin` / `moyan-backend`（墨言）
+### `moyan-web` / `moyan-admin` / `moyan-backend` / `micro-admin-backend`（墨言）
 
 - 前端：Vite 构建 + Caddy，主机映射 `5000:5000`，域名 `moyan.0x81.uk`
 - 前端是**服务端为权威**模式：`docker-compose.yml` 给 `moyan-web` 传构建参数 `VITE_SERVER_MODE=1`（判断逻辑集中在 `moyan-web/src/services/backendMode.ts`）。线上是**同源部署**——`VITE_API_URL` 故意留空、请求走相对路径 `/api` 由 Caddy 反代，所以**不能**再用「`VITE_API_URL` 是否为空」判断后端是否可用：那样前端会静默退回 IndexedDB 本地模式，表现是「管理后台导入的词库在 `/decks` 永远看不到」（2026-09-18 踩过）。开关只影响构建产物，改完必须 `docker compose build moyan-web && docker compose up -d moyan-web`（`up -d` 不会重建镜像）。副作用：服务端模式下 `/decks` 等页面要求登录，浏览器里旧的本地牌组/进度不再显示
-- 管理后台：Vite 构建 + Caddy，主机映射 `5001:5001`，域名 **`https://admin-moyan.0x81.uk`**（网关也认旧名 `admin.moyan.0x81.uk`，但该名已无 DNS 记录；现状见「管理后台的域名与 TLS」）；登录页输入 `X-Admin-Token`（Compose 环境变量 **`AUTH_ADMIN_TOKEN`** → 后端 `ADMIN_TOKEN`，与职演共用同一个值）。**这个 token 必须写在服务器根 `.env` 里**，留空则 compose 直接启动失败（`:?`），怎么放见「环境变量（仓库根 `.env`）」
-- 后端：Axum API `:4323`；Caddy 将 `/api/*` 反代到 `moyan-backend`（保留 `/api` 前缀）
+- 管理后台：Vite 构建 + Caddy，主机映射 `5001:5001`，域名 **`https://admin-moyan.0x81.uk`**；登录页输入 `X-Admin-Token`（Compose 环境变量 **`AUTH_ADMIN_TOKEN`**）。管理 RPC 走 `micro-gateway` 的 `POST /api/v1`，前端按 `common.v1.Result.errCode` 判断失败并直接展示后端按 `Accept-Language` 返回的 `message`，不再维护错误码文案表
+- 管理后端：`micro-admin-backend`（Rust + rust-micro，proto-first），同时连接同一 Postgres 实例上的 `moyan` 与 `rehearse` 两个库；提供词库/卡片、用户、设置、配置、YouTube 采集 worker、职演设置与音频下载端点。音频下载为 `GET /api/admin/files/collect-jobs/{id}/audio`，由 `moyan-admin` Caddy 直连内部 HTTP `:4325` 并校验 `X-Admin-Token`
+- 墨言后端：Axum API `:4323`；承载用户侧业务 `/api/*`（词库、同步、设置、播客、教练等）。旧 `/api/admin/*` 与 `/api/auth/*` 已删除：管理走 `micro-admin-backend`，登录走 `micro-auth-backend`。`moyan-backend` 通过 `AUTH_SERVICE_URL` 调 `/internal/auth/verify` 校验用户 token，并暴露内部 `POST /internal/users/ensure`（`MOYAN_INTERNAL_TOKEN` 保护，auth 登录后初始化系统词库）
 - 存储：compose 默认起内置 `moyan-postgres`（`postgres:17-alpine`），`moyan-backend` 默认连它并自动跑 `migrations/postgres/`。生产数据目录绑定宿主机 `/data/postgres_db`（`MOYAN_POSTGRES_DATA_DIR` 可覆盖）；本地 compose 用命名卷 `moyan-postgres-data`。生产必须设置 `MOYAN_POSTGRES_PASSWORD`；外部 Postgres 用 `MOYAN_DATABASE_URL` 覆盖。Postgres 适配器覆盖完整仓库契约：登录、词库/卡片、学习队列、进度、复习、设置、教练额度、通用配置、admin 用户/词库/卡片管理、词库导入、采集任务、旧 `/api/sync` 与打字练习
 - 数据迁移：首次切 Postgres 时设置 `MOYAN_SQLITE_PATH=/data/moyan.db`，进程启动时先跑 Postgres 迁移，再在目标库为空时自动复制旧 SQLite 数据；目标库非空则跳过，迁移失败不会启动服务
 - 本地开发 compose 把 `MOYAN_SQLITE_PATH` 置空，不执行 SQLite→Postgres 启动迁移；迁移逻辑只供生产首次切换时按需启用
-- 后端鉴权：Bearer **JWT（HS256，密钥 `AUTH_JWT_SECRET`，与职演共用）**。⚠️ 这个键**必须**在根 `.env` 里设（`openssl rand -hex 32`）：compose 用 `:?`，漏配会直接报错退出；早先的 `:-change-me-in-production` 回落已删除（2026-11-02，§7.7）。另有非 JWT 的 legacy 兜底认证（`ALLOW_LEGACY_TOKEN_AUTH`）：**默认关闭**；本地 Docker 开发可在根 `.env` 设 `MOYAN_ALLOW_LEGACY_TOKEN_AUTH=1`（compose 映射到容器），手动宿主机 `moyan-backend/dev-run.sh` 也会自动打开——它会把任意 Bearer 值按哈希自动建号放行，线上开着就是无鉴权入口
-- JWT claims 是 `{sub,email,name,status,exp,iat}`。`status` 不是 `active` 的 token 一律 401（2026-11-02 起两个后端都校验）；**升级后没有 `status` 的旧 token 全部失效，已登录用户需要重新登录一次**
-- Google OAuth 生产回调建议设为 `https://moyan.0x81.uk/api/auth/google/callback`（`MOYAN_GOOGLE_REDIRECT_URL`）
+- 后端鉴权：用户 Bearer **JWT（HS256）由 `micro-auth-backend` 唯一签发与校验**，`AUTH_JWT_SECRET` 只注入 auth 服务（`openssl rand -hex 32`；compose 用 `:?`，漏配直接报错退出）。`moyan-backend` 不持有 JWT 密钥与 `jsonwebtoken` 依赖，每个受保护请求调用 `{AUTH_SERVICE_URL}/internal/auth/verify`；`micro-gateway` 对用户 RPC 调 `AuthService.VerifyToken` 后注入 `X-User-*`。另有非 JWT 的 legacy 兜底认证（`ALLOW_LEGACY_TOKEN_AUTH`）：**默认关闭**；本地 Docker 开发可在根 `.env` 设 `MOYAN_ALLOW_LEGACY_TOKEN_AUTH=1`（compose 映射到容器），手动宿主机 `moyan-backend/dev-run.sh` 也会自动打开——它会把无法通过 auth 校验的任意 Bearer 值按哈希自动建号放行，线上开着就是无鉴权入口
+- JWT claims 是 `{sub,email,name,status,exp,iat}`。`status` 不是 `active` 的 token 一律 401（auth 校验、网关、职演兼容层、墨言后端统一生效）；**升级后没有 `status` 的旧 token 全部失效，已登录用户需要重新登录一次**
+- Google OAuth 生产回调设为 `https://auth.0x81.uk/api/auth/google/callback`（`MOYAN_GOOGLE_REDIRECT_URL`；本地默认 `http://localhost:4329/api/auth/google/callback`），由 `micro-auth-backend` 处理
 - CORS 允许来源：`MOYAN_ALLOWED_ORIGINS`（默认含 `https://moyan.0x81.uk` 与 `https://admin-moyan.0x81.uk`，另保留了旧名 `https://admin.moyan.0x81.uk`——旧名已无 DNS，这条留着只是无害的兼容）
 
-### `rehearse-backend` / `rehearse-app`（职演）
+### `micro-rehearse-backend` / `rehearse-app`（职演）
 
 - 定位：职场演练（面试 / 汇报答辩 / 高压对话 / 日常协作）；原生 App + Telegram Mini App（Expo Web），共用一个后端
-- Web / Telegram Mini App：`rehearse-web`（`rehearse-app/Dockerfile.web`，Expo Web 产物 + Caddy）。容器内部监听 **4324**，所以网关的端口表不用改，compose 只把 `PROXY_UPSTREAM_HOST_REHEARSE` 指向它。构建注入的 `API_URL` / `AUTH_URL` 都是 `https://rehearse.0x81.uk`，`/api/auth/*` 由 Caddy 反代到 `moyan-backend:4323`，浏览器侧同源。部署：`docker compose build rehearse-web && docker compose up -d rehearse-web website-rs`——改了网关 env 必须 `up -d`，`restart` 只会用旧值重启
+- Web / Telegram Mini App：`rehearse-web`（`rehearse-app/Dockerfile.web`，Expo Web 产物 + Caddy）。容器内部监听 **4324**，`/api/v1` 反代到 `micro-gateway:8080`，`/api/rehearse/*` 反代到 `micro-rehearse-backend:4324`，`/api/auth/*` 反代到 `micro-auth-backend:4326`。构建注入的 `API_URL` / `AUTH_URL` 都是 `https://rehearse.0x81.uk`，浏览器侧因此同源
 - Telegram 登录：客户端在 `rehearse-app/src/lib/auth.tsx` 检测到 `initData` 后自动调 `POST /api/auth/telegram`，服务端用 `TELEGRAM_BOT_TOKEN` 验 HMAC-SHA256（24h 防重放）。**服务器根 `.env` 必须设 `TELEGRAM_BOT_TOKEN`**（@BotFather → `/newbot`），否则该接口返回 503，Mini App 会退回普通登录页。入口在 @BotFather 的 `/setmenubutton` 或 `/newapp` 填 `https://rehearse.0x81.uk`
-- 后端：**Go（gin）**，`:4324`；自己的三张表 `rehearse_usage` / `rehearse_settings` / `rehearse_user_settings`，**与墨言零共享**
-- 构建方式与两个 Rust 服务不同：Go 编译便宜，compose 直接多阶段构建出成品镜像（`golang:alpine` → `scratch`），不走「CI 出二进制 → release 资产 → `fetch-rust.sh` → 挂载」那一套。镜像里没有 shell，healthcheck 是 `/rehearse -healthcheck`
-- **迁移不在启动路径上**：新库第一次起来必须手动跑一次，否则 `/health` 报 ok、业务接口全是 `no such table`：
-  ```bash
-  docker compose run --rm --entrypoint /migrate rehearse-backend up
-  ```
-- 存储：`REHEARSE_DATABASE_URL` 不设时默认容器内 `sqlite:/data/rehearse.db`（单副本、无托管备份）。多副本或要托管备份时显式给 Postgres pooler DSN（`6543` + `sslmode=require` + `default_query_exec_mode=exec`）
-- 鉴权：与墨言共用 `AUTH_JWT_SECRET` 验签；claims 里 `status` 不是 `active` 一律 401；**代码里没有** `ALLOW_LEGACY_TOKEN_AUTH` 那种兜底
+- 用户后端：`micro-rehearse-backend`（Rust + rust-micro，`/api/v1` RPC + 内部 HTTP `:4324` 兼容层）。列表/配额/回合/复盘/翻译/设置/播客字幕/数字人代理都在这里；错误信息按 `Accept-Language` 返回中文或英文，`common.v1.Result.errCode` 与语言无关
+- 认证：`micro-auth-backend` 是 JWT 唯一归属；网关对 `GATEWAY_USER_AUTH_SERVICES` 调 `AuthService.VerifyToken`，成功后剥离客户端伪造的 `X-User-*` 并注入身份头。旧兼容 HTTP 端点（multipart 上传、视频/海报）在过渡期调用 `AUTH_SERVICE_URL` 的 `/internal/auth/verify`
+- 数据库：统一 Postgres，库名隔离在 `moyan-postgres` 的 `rehearse` 库；`micro-rehearse-backend` 启动时自动跑 sqlx 迁移（`rehearse_usage` / `rehearse_settings` / `rehearse_user_settings` / `rehearse_podcast_translations`）。首次启动由 `rehearse-db-init` 幂等建库
+- Go `rehearse-backend` 已退役，不再由 compose / CI 构建或部署；管理端职演设置由 `micro-admin-backend` 直接读写 `rehearse_settings`
 - LLM 配置：DB 里的 `rehearse_settings` 是权威，`REHEARSE_LLM_BASE_URL` / `_API_KEY` / `_MODEL` 只在 DB 没配时兜底。管理端在 `moyan-admin` 的「职演」卡片里改（LLM 表单保存时**双写**墨言与职演，一边失败不回滚另一边）
-- 用户设置同步：`GET|PUT /api/rehearse/settings`，按 JWT 的 `sub` 隔离；主题 / 界面语言 / 语音偏好跨设备同步，**凭据永不上传**（服务端会拒绝带密钥字段的文档）
-- 管理端分流：`moyan-admin` 的 Caddyfile 把 `/api/admin/settings/rehearse*` 单独反代到 `rehearse-backend:4324`。改了 Caddyfile 必须**重建** `moyan-admin` 镜像，旧镜像会把请求回落成 `index.html`
-- App：`rehearse-app/`，Expo + expo-router，dev client。本地启动 `npm install && npx expo start --dev-client --port 8083`（8081 常被墨言的 Metro 占用）；API 地址从 Metro 的 hostUri 推断到 `:4324`，登录打 `:4323`
+- 用户设置同步：`UserSettingsService.GetSettings` / `UpdateSettings`（旧客户端仍可走 `GET|PUT /api/rehearse/settings`），按 JWT 的 `sub` 隔离；主题 / 界面语言 / 语音偏好跨设备同步，**凭据永不上传**
+- 管理端分流：`moyan-admin` 的 Caddyfile 把 `/api/admin/files/*` 反代到 `micro-admin-backend:4325`，其余 `/api/*` 全部反代到 `micro-gateway:8080`。改了 Caddyfile 必须**重建** `moyan-admin` 镜像
+- App：`rehearse-app/`，Expo + expo-router，dev client。`createCoachApi` 走 `microRequest`（`POST /api/v1`，`Accept-Language` 取当前 UI 语言），UI 内部模型仍是 snake_case，由 `lib/rehearse-wire.ts` 与 proto3 JSON camelCase 互转；multipart 上传与视频/海报继续打到 `/api/rehearse/*`
+- 本地启动：`docker compose up -d micro-auth-backend micro-rehearse-backend micro-gateway micro-admin-backend` 后跑 `npx expo start --dev-client --port 8083`；本地映射端口为业务 `4324`、网关 `8080`、认证 `4329`（容器内 `4326`，避开 `micro-web` 的 4326）、管理端 HTTP `4325`
 - 设计稿与 PRD：`docs/superpowers/specs/2026-10-02-rehearse-design.md`、`2026-10-02-rehearse-prd.md`；UI 稿 `rehearse-app/design/index.html`
 
 ## 生产部署（私有 GHCR 镜像）
@@ -263,9 +264,9 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 ### 镜像与 tag
 
-- 14 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
-  `crab-web`、`micro-web`、`memory-web`、`inkspeak-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`rehearse-backend`、`rehearse-web`、`website-rs`、
-  `agent-api`、`micro-gateway`）。
+- 16 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
+  `crab-web`、`micro-web`、`memory-web`、`inkspeak-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`micro-admin-backend`、`rehearse-web`、`website-rs`、
+  `agent-api`、`micro-gateway`、`micro-auth-backend`、`micro-rehearse-backend`）。
 - 每次构建推不可变 tag **`sha-<完整 commit>`**；推 `v*` tag 时再推一个同名 tag（如 `v0.2.0`）。
   不生成 `latest`，部署只用不可变 tag。
 - 每个镜像写入标准 OCI labels，用来回答「这是哪份代码、什么时候打的」：
@@ -365,8 +366,8 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   scripts/prune-images.sh                                      # 保留 .deploy/current，删旧 tag
   ```
 
-- `rehearse-backend` 启动时会自动应用尚未执行的迁移（迁移失败会直接退出，避免旧 schema 接流量）；
-  新库第一次启动后看容器日志与 `/health` 即可。旧的 `/migrate` 二进制仍保留在镜像里，作为排障/后备入口。
+- `micro-rehearse-backend` 启动时会自动应用 sqlx 迁移（迁移失败会直接退出，避免旧 schema 接流量）；
+  `rehearse-db-init` 负责在 `moyan-postgres` 上幂等创建 `rehearse` 库；`micro-admin-backend` 通过独立连接池直接读写该库。
 
 - 从旧的本地构建部署切换过来：`docker-compose.prod.yml` 与 `docker-compose.yml` 服务名相同
   （Compose 项目名同为目录名），`up -d --remove-orphans` 会替换同名容器；`rehearse-data` 卷、
@@ -488,7 +489,8 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 资产，服务器按 tag 下载后挂载进容器。服务器上没有 cargo / Rust 工具链，`git pull` 也不再搬运
 二进制（历史提交里还有旧的，git 不会回收，也不会自动删除）。
 
-> 职演（`rehearse-backend`）是 Go 服务，**不走这条流程**：compose 直接构建出成品镜像，见上一节。
+> 职演与管理端服务（`micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend`）
+> 都是 Rust 服务，走 GHCR 矩阵；Go `rehearse-backend` 已退役。
 > 网关的新路由（`auth.0x81.uk` / `rehearse.0x81.uk`）只存在于**合并后重新编译**的 `website-rs`
 > 里——服务器上那份 `bin/website-rs` 来自旧 tag 的话，两个域名都会落到本地占位路由
 > （`/` 返回 200 的 `{"status":"ok"}`）。发新 tag 或本地 `PLATFORM=linux/amd64 scripts/build-rust.sh website-rs`
@@ -541,8 +543,8 @@ workflow 的 matrix。
  ├── docker-compose.yml
  ├── scripts/{build-rust.sh, fetch-rust.sh, lib/elf-arch.py}
  ├── .env                       ← 手工放的密钥文件（不进 git、也不进 release），chmod 600
- │      AUTH_ADMIN_TOKEN=…          → 两个后端的 ADMIN_TOKEN（留空则 compose 直接报错退出）
- │      AUTH_JWT_SECRET=…           → 两个后端共用的验签密钥（`:?` 强制，必须 ASCII）
+ │      AUTH_ADMIN_TOKEN=…          → 网关管理令牌 / micro-admin / 内部 users.ensure 共享令牌（留空则 compose 直接报错退出）
+ │      AUTH_JWT_SECRET=…           → micro-auth-backend 独占的 JWT 签发/校验密钥（`:?` 强制，必须 ASCII）
  │      REHEARSE_DATABASE_URL=…     → 留空 = 容器内 SQLite；生产建议 Postgres pooler
  │      REHEARSE_LLM_*              → 职演 LLM 的 env 兜底（权威在 DB 的 rehearse_settings）
  │      GH_TOKEN=（可选）            → 仅 REPO 指向私有仓库时需要（fetch-rust.sh）
@@ -567,24 +569,23 @@ workflow 的 matrix。
                      │                       （本机 MOYAN_DATA_DIR=/data/moyan-data，/data 是 /dev/vdb1）
                      └ healthcheck GET /api/health
 
-   rehearse-backend :4324     多阶段构建的成品镜像（golang:alpine → scratch，容器里没有 shell）
-                     ├ /data              ← rehearse-data 卷（SQLite；用 Postgres 时为空）
-                     └ healthcheck /rehearse -healthcheck（二进制自探）
-                        ⚠️ 新卷第一次起来要先跑一次 /migrate，见「职演」一节
+   micro-auth-backend :4326   Rust + rust-micro；复用 moyan 库的 users 表，唯一持有 AUTH_JWT_SECRET
+   micro-admin-backend :4325  Rust + rust-micro；管理 RPC + 音频附件；同时连 moyan / rehearse 库
+   micro-rehearse-backend :4324 Rust + rust-micro；连 moyan-postgres 的 rehearse 库，启动时 sqlx 迁移
 
    前端 9 个      0xindex:4320 · website:4321 · crab-web:4322 · micro-web:4326 · memory-web:4327 · inkspeak-web:4328 · moyan-web:5000 · moyan-admin:5001 · rehearse-web:4324
                      └ 常规多阶段构建（node 构建 → Caddy 托管 dist），与 Rust 二进制无关
 
  流量：Cloudflare → website-rs:80/443 →（按 Host 反代，规则见上面「架构」）→ 9 个前端
                                                             ├ /api → moyan-backend:4323
-                                                            └ auth.0x81.uk / rehearse.0x81.uk 直连两个后端
+                                                            └ auth.0x81.uk / rehearse.0x81.uk 直连对应后端
 ```
 
 ### 三条常用路径
 
 | 场景 | 命令 | 说明 |
 |------|------|------|
-| **首次部署** | `git clone` → `cp .env.example .env` 后填 `AUTH_ADMIN_TOKEN` / `AUTH_JWT_SECRET`（`chmod 600 .env`）→ `scripts/fetch-rust.sh <tag>` → scp 两个证书文件（见「HTTPS」）→ `docker compose up -d --build` → `docker compose run --rm --entrypoint /migrate rehearse-backend up` → `scripts/check-tls.sh` | 必须先 fetch：否则 compose 会把不存在的 `./bin/<service>` 建成空目录。职演新库不跑 migrate 的表现是 `/health` ok、业务接口全 `no such table`。自检不通过就是证书没就位或没生效。漏写 `AUTH_ADMIN_TOKEN` 的表现是 compose 直接报错退出 |
+| **首次部署** | `git clone` → `cp .env.example .env` 后填 `AUTH_ADMIN_TOKEN` / `AUTH_JWT_SECRET` / `MOYAN_POSTGRES_PASSWORD`（`chmod 600 .env`）→ `scripts/fetch-rust.sh <tag>` → scp 两个证书文件（见「HTTPS」）→ `docker compose up -d --build` → `scripts/check-tls.sh` | 必须先 fetch：否则 compose 会把不存在的 `./bin/<service>` 建成空目录。`rehearse-db-init` 会幂等创建 `rehearse` 库，`micro-rehearse-backend` 启动时自动迁移；自检不通过就是证书没就位或没生效。漏写 `AUTH_ADMIN_TOKEN` 的表现是 compose 直接报错退出 |
 | **日常更新** | `git pull` → `scripts/fetch-rust.sh <tag>` → `docker compose up -d` | 只重启容器、只建 runtime 层；只有改过 Dockerfile 的依赖列表才加 `--build`。证书没换就不用动 |
 | **换证书** | `scp` 新证书到 `<server>:/root/Projects/0x81-website/certs/`（两个文件都换，别只换一个）→ `chmod 600 origin-key.pem` → `docker compose restart website-rs` → `scripts/check-tls.sh` | 证书是纯手工部署件之一（另一个是根 `.env`），不进 git / 不进 release；Cloudflare Origin 证书最长 15 年，无需续期自动化。自检会校验"确实是私钥且与证书配对"，配错文件当场报错 |
 | **回滚** | `scripts/fetch-rust.sh <旧 tag> && docker compose up -d` | 版本锚点是 tag，不用碰 git 历史 |
@@ -773,31 +774,31 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
   `/root/Projects/0x81-website/.env`；`scripts/fetch-rust.sh` 先 `cd` 到仓库根再读同一个文件，
   两处一致。`moyan-backend/.env`、`moyan-web/.env` 等**子目录** `.env` 只服务手动宿主机
   `dev-run.sh` / `vite dev`，compose 完全不看它们（本地 Docker 后端也读根 `.env`）。
-- **前缀按归属分**：`AUTH_*` 是两个后端共用的认证件（`AUTH_JWT_SECRET` / `AUTH_ADMIN_TOKEN`，
-  compose 用 `:?` 强制，缺了直接启动失败）；`MOYAN_*` 只喂墨言；`REHEARSE_*` 只喂职演。
-  compose 里写的是 `JWT_SECRET=${AUTH_JWT_SECRET:?...}` 这种映射，直接写 `JWT_SECRET=` 不会进容器。
-- **`AUTH_JWT_SECRET` 与 `AUTH_ADMIN_TOKEN` 必须 ASCII**，且两个后端读到的必须是同一个值
-  （职演只验签，换值会让所有已发出的 token 立即失效）。旧键名 `MOYAN_JWT_SECRET` / `MOYAN_ADMIN_TOKEN`
-  已在 2026-11-02 改名：服务器 `.env` 里的键要跟着改，**值原样搬**。
+- **前缀按归属分**：`AUTH_*` 是跨产品认证件：`AUTH_JWT_SECRET` 只由 `micro-auth-backend` 读取
+  （签发/校验 JWT），`AUTH_ADMIN_TOKEN` 供网关管理鉴权、`micro-admin-backend` 与内部
+  `/internal/users/ensure` 共享；compose 用 `:?` 强制，缺了直接启动失败。`MOYAN_*` 只喂墨言；
+  `REHEARSE_*` 只喂职演。换 `AUTH_JWT_SECRET` 会让所有已发出的 token 立即失效。
+  旧键名 `MOYAN_JWT_SECRET` / `MOYAN_ADMIN_TOKEN` 已在 2026-11-02 改名：服务器 `.env` 里的键
+  要跟着改，**值原样搬**。
 - **`MOYAN_DATA_DIR` = SQLite 数据目录（宿主侧，挂到容器 `/data`）**：不设 = `./moyan-backend/data`
   （仓库内，dev 默认）；生产建议指到独立数据盘，本机填 `/data/moyan-data`（`/data` 是 `/dev/vdb1`，
   与系统盘 `/dev/vda1` 分开）。⚠️ 改这个键**等于换挂载源**：只有
   `docker compose up -d`（重建容器）才生效，`restart` 只会重新解析**同一个**源路径；
   且必须先把旧的 `moyan.db` 拷进新目录，否则新目录是空库看起来像"数据丢了"。
   校验：`docker exec 0x81-website-moyan-backend-1 stat -c %i /data` 与宿主目标目录 inode 相同。
-- **`REHEARSE_DATABASE_URL` 留空 = 容器内 SQLite**（`sqlite:/data/rehearse.db`，挂 `rehearse-data`
-  卷，单副本、无托管备份）。多副本或要托管备份时填 Postgres pooler DSN（`6543` + `sslmode=require`
-  + `default_query_exec_mode=exec`）。`/health` 里的 `database_defaulted` 能看出是不是在跑默认库。
+- **`REHEARSE_DATABASE_URL` 留空 = compose 自动拼 `moyan-postgres:5432/rehearse`**（复用
+  `MOYAN_POSTGRES_USER` / `MOYAN_POSTGRES_PASSWORD`）。需要外部库时可显式覆盖；首次部署由
+  `rehearse-db-init` 建库，`micro-rehearse-backend` 启动时迁移。
 - **`REHEARSE_LLM_*` 只是兜底**：权威配置在 DB 的 `rehearse_settings`，由管理端「职演」卡片写入。
   DB 里写过 base_url / model 之后，env 的那两项不再生效；`REHEARSE_LLM_API_KEY` 同理。
-- **`REHEARSE_ALLOWED_ORIGINS`**：管理后台调职演接口是跨源的（`admin-moyan.0x81.uk` →
-  `rehearse.0x81.uk`），白名单必须含管理后台域名；默认值已包含。
-- **`AUTH_ADMIN_TOKEN` 不能空**：它是管理后台登录页要填的 `X-Admin-Token`；空值下 compose
+- **`REHEARSE_ALLOWED_ORIGINS`**：仅旧兼容层使用；新管理后台通过网关调用，不再跨源直连职演。
+- **`AUTH_ADMIN_TOKEN` 不能空**：它是管理后台登录页要填的 `X-Admin-Token`，也作为内部
+  `AUTH_MOYAN_INTERNAL_TOKEN` / `MOYAN_INTERNAL_TOKEN` 的默认值；空值下 compose
   直接报错退出（`:?`）。旧版是「空值放行时后端对 `/api/admin/*` 回 503」，2026-11-02 起改成
   启动即失败，避免「后台登录一直 503」这种难查的表现。
-- **后台登不上，先按状态码分流**（不用登服务器，`moyan-backend/src/middleware/admin_auth.rs:7-12`）：
-  `GET /api/admin/ping` 返回 **503** = 容器里 `ADMIN_TOKEN` 是空串（没配）；返回 **401** =
-  已配置但请求头的值不相等。拿到 401 时按顺序怀疑：改完 `.env` 只 `restart` 而没重建容器（值不会
+- **后台登不上，先按状态码分流**（不用登服务器，`micro-gateway` 的鉴权层）：
+  `POST /api/v1`（`Micro-Service: micro-admin-backend`）返回 **503** = 网关未配置管理令牌；返回 **401** =
+  请求头的值与 `AUTH_ADMIN_TOKEN` 不相等。拿到 401 时按顺序怀疑：改完 `.env` 只 `restart` 而没重建容器（值不会
   生效，要 `up -d`）；`.env` 的值带 `\r`（CRLF 文件）/引号/尾随空格——登录页会对**你输入的值**
   `trim()`，带杂质的服务端值永远匹配不上（用 `sed -n 's/^AUTH_ADMIN_TOKEN=//p' .env | od -c` 看）；
   记的串和服务器上的不是同一个；**值含非 ASCII 字符**（如 `£`、中文）——这种最阴：服务端配了、
@@ -845,10 +846,13 @@ docker compose up -d --build
 | `micro-web` | `4326` | rust-micro（也可直接访问） |
 | `memory-web` | `4327` | auto-memory-rs（也可直接访问） |
 | `inkspeak-web` | `4328` | InkSpeak（也可直接访问） |
-| `moyan-backend` | `4323` | 墨言 API（也是统一登录入口 `auth.0x81.uk` 的上游） |
-| `moyan-web` | `5000` | 墨言前端（Caddy；`/api` 反代到 backend） |
-| `moyan-admin` | `5001` | 墨言管理后台（Caddy；`/api` 反代到 backend，职演设置走单独分流） |
-| `rehearse-backend` | `4324` | 职演 API（Go；默认 SQLite，可用 Postgres） |
+| `moyan-backend` | `4323` | 墨言 API |
+| `micro-auth-backend` | `4326`（容器内；本地映射 `4329`） | 统一登录 / JWT 服务（`auth.0x81.uk` 上游） |
+| `micro-rehearse-backend` | `4324`（本地；生产仅 Caddy 反代） | 职演用户侧新后端（RPC + 兼容 HTTP） |
+| `micro-gateway` | `8080`（容器内；本地发布） | HTTP `/api/v1` → rust-micro gRPC 网关 |
+| `moyan-web` | `5000` | 墨言前端（Caddy；`/api` → moyan-backend，`/api/auth/*` → micro-auth-backend） |
+| `moyan-admin` | `5001` | 墨言管理后台（Caddy；`/api` → gateway，`/api/admin/files/*` → micro-admin） |
+| `micro-admin-backend` | `4325`（本地；生产仅 Caddy 反代） | 管理端 RPC + 音频下载 HTTP |
 | `prometheus` | 无（经网关） | 监控查询 UI；经 `prometheus.0x81.uk` → `website-rs` → `prometheus:9090`；抓 `website-rs:9100/metrics` |
 
 本地按 Host 访问时，需把 `0x81.uk` / `tact.0x81.uk` / `crab.0x81.uk` / `rust-micro.0x81.uk` / `memory.0x81.uk` / `inkspeak.0x81.uk` / `moyan.0x81.uk` / `admin-moyan.0x81.uk` / `auth.0x81.uk` / `rehearse.0x81.uk` / `prometheus.0x81.uk` 指到本机（`/etc/hosts` 或本地 DNS）。本地若经 HTTP 访问 Prometheus，在 `.env` 设 `PROMETHEUS_EXTERNAL_URL=http://prometheus.0x81.uk`。
@@ -867,6 +871,11 @@ cd micro-web && npm install && npm run dev
 cd memory-web && npm install && npm run dev
 # 或
 cd inkspeak-web && npm install && npm run dev
+# 墨言前端（本地 .env.local：VITE_API_URL=http://127.0.0.1:4323，
+# VITE_AUTH_URL=http://127.0.0.1:4329，分别指向 moyan-backend 与 micro-auth-backend）
+cd moyan-web && npm install && npm run dev
+# 墨言管理后台（Vite 代理 /api → localhost:8080，/api/admin/files → localhost:4325）
+cd moyan-admin && npm install && npm run dev
 ```
 
 职演 App（Expo dev client；iOS 模拟器 / 真机）：

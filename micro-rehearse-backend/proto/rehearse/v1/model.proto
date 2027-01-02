@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package rehearse.v1;
+
+message Persona {
+  string name = 1;
+  string role = 2;
+  optional string accent = 3;
+  string tone = 4;
+}
+
+message Expression {
+  string text = 1;
+  string translation = 2;
+}
+
+message Turn {
+  string role = 1;
+  string content = 2;
+}
+
+message Scenario {
+  string id = 1;
+  string source = 2;
+  string category = 3;
+  string language = 4;
+  string title = 5;
+  string description = 6;
+  Persona persona = 7;
+  string setting = 8;
+  string opening_line = 9;
+  string opening_line_translation = 10;
+  repeated Expression opening_next_lines = 11;
+  repeated Turn dialogue = 12;
+  repeated string focus_points = 13;
+  string difficulty = 14;
+  uint32 max_turns = 15;
+}
+
+message MaterialContext {
+  string kind = 1;
+  string profile = 2;
+}
+
+message Correction {
+  string original = 1;
+  string corrected = 2;
+  string explanation_zh = 3;
+}
+
+message BetterPhrasing {
+  string original = 1;
+  string natural = 2;
+  string note_zh = 3;
+}
+
+message Feedback {
+  repeated Correction corrections = 1;
+  BetterPhrasing better_phrasing = 2;
+  repeated Expression expressions = 3;
+}

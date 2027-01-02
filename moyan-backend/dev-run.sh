@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # 本地开发启动脚本（不进 Docker）。
-# - 自动加载 .env（PORT/DATABASE_URL/ADMIN_TOKEN 等）
+# - 自动加载 .env（PORT/DATABASE_URL/AUTH_SERVICE_URL 等）
 # - 不导出代理环境变量：出站默认直连；需要代理时用 MOYAN_YTDLP_PROXY / MOYAN_LLM_PROXY / 管理端 job.proxy
 # - 用法: ./dev-run.sh [cargo 参数...]，如 ./dev-run.sh（默认 release 构建）
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# 加载 .env（set -a 让变量同时被 export）
+# 先加载仓库根 .env（compose 用的 AUTH_ADMIN_TOKEN 等），再用本目录 .env 覆盖
+# （set -a 让变量同时被 export）。
+if [ -f ../.env ]; then
+  set -a
+  # shellcheck disable=SC1091
+  source ../.env
+  set +a
+fi
 if [ -f .env ]; then
   set -a
   # shellcheck disable=SC1091
@@ -24,6 +31,12 @@ export ALLOW_LEGACY_TOKEN_AUTH="${ALLOW_LEGACY_TOKEN_AUTH:-1}"
 export DATABASE_BACKEND="${DATABASE_BACKEND:-postgres}"
 export DATABASE_URL="${DATABASE_URL:-postgres://moyan:moyan@127.0.0.1:55432/moyan?sslmode=disable}"
 
+# 用户 JWT 校验改由 micro-auth-backend 负责（本地 compose 映射到 4329）。
+# 若在宿主机手动起本服务，请保持 compose 的 micro-auth-backend 运行。
+export AUTH_SERVICE_URL="${AUTH_SERVICE_URL:-http://127.0.0.1:4329}"
+# 内部接口 /internal/users/ensure 的共享令牌（与 micro-auth 侧一致）。
+export MOYAN_INTERNAL_TOKEN="${MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:-}}"
+
 # 不在进程级导出 http(s)_proxy：reqwest 默认读取 env 代理，代理没开时会
 # 把所有出站请求（DashScope STT、LLM 等）直接搞挂。采集/LLM 需要代理时走
 # 显式配置：MOYAN_YTDLP_PROXY / MOYAN_LLM_PROXY / 管理端 job.proxy。
@@ -33,6 +46,7 @@ export no_proxy="$_DEV_NO_PROXY"
 export NO_PROXY="$_DEV_NO_PROXY"
 
 echo ">>> moyan-backend dev: PORT=${PORT:-4323} DATABASE_BACKEND=${DATABASE_BACKEND} DATABASE_URL=${DATABASE_URL}"
+echo ">>> auth: ${AUTH_SERVICE_URL}"
 echo ">>> proxy: ${MOYAN_YTDLP_PROXY:-（直连，未设 MOYAN_YTDLP_PROXY）}"
 
 exec cargo run --release "$@"

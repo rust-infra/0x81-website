@@ -7,6 +7,9 @@ const DEFAULT_SERVICE_VERSION: &str = "1.0.0";
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_TRANSPORT: &str = "grpc";
 const DEFAULT_MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+const DEFAULT_AUTH_SERVICES: &str = "micro-admin-backend";
+const DEFAULT_AUTH_HEADER: &str = "X-Admin-Token";
+const DEFAULT_USER_AUTH_SERVICE: &str = "micro-auth-backend";
 
 /// Runtime configuration read from `GATEWAY_*` and `MICRO_*` variables.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +24,18 @@ pub struct Config {
     pub max_body_bytes: usize,
     /// rust-micro transport used when `MICRO_TRANSPORT` is unset (`grpc`).
     pub transport: String,
+    /// Service names that require the auth header (`GATEWAY_AUTH_SERVICES`).
+    pub auth_services: Vec<String>,
+    /// Header carrying the shared auth token (`GATEWAY_AUTH_HEADER`).
+    pub auth_header: String,
+    /// Shared auth token (`GATEWAY_AUTH_TOKEN`); empty fails closed for
+    /// protected services.
+    pub auth_token: String,
+    /// Service names that require a user JWT (`GATEWAY_USER_AUTH_SERVICES`).
+    pub user_auth_services: Vec<String>,
+    /// rust-micro service that verifies user JWTs
+    /// (`GATEWAY_USER_AUTH_SERVICE`).
+    pub user_auth_service: String,
 }
 
 /// Configuration parsing failure.
@@ -75,8 +90,52 @@ impl Config {
                 value("GATEWAY_MAX_BODY_BYTES"),
             )?,
             transport: value("MICRO_TRANSPORT").unwrap_or_else(|| DEFAULT_TRANSPORT.to_owned()),
+            auth_services: parse_auth_services(
+                lookup("GATEWAY_AUTH_SERVICES")
+                    .map(|raw| raw.trim().to_owned())
+                    .unwrap_or_else(|| DEFAULT_AUTH_SERVICES.to_owned()),
+            ),
+            auth_header: value("GATEWAY_AUTH_HEADER")
+                .unwrap_or_else(|| DEFAULT_AUTH_HEADER.to_owned()),
+            auth_token: value("GATEWAY_AUTH_TOKEN").unwrap_or_default(),
+            user_auth_services: parse_service_list(
+                lookup("GATEWAY_USER_AUTH_SERVICES").unwrap_or_default(),
+            ),
+            user_auth_service: value("GATEWAY_USER_AUTH_SERVICE")
+                .unwrap_or_else(|| DEFAULT_USER_AUTH_SERVICE.to_owned()),
         })
     }
+
+    /// Reports whether `service` requires the gateway auth header.
+    #[must_use]
+    pub fn requires_auth(&self, service: &str) -> bool {
+        self.auth_services
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
+    }
+
+    /// Reports whether `service` requires user JWT verification.
+    #[must_use]
+    pub fn requires_user_auth(&self, service: &str) -> bool {
+        self.user_auth_services
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
+    }
+}
+
+fn parse_auth_services(raw: String) -> Vec<String> {
+    parse_service_list(raw)
+}
+
+fn parse_service_list(raw: String) -> Vec<String> {
+    let mut services = Vec::new();
+    for part in raw.split(',') {
+        let name = part.trim().to_ascii_lowercase();
+        if !name.is_empty() && !services.contains(&name) {
+            services.push(name);
+        }
+    }
+    services
 }
 
 fn non_empty(value: Option<String>) -> Option<String> {
@@ -112,6 +171,15 @@ mod tests {
         assert_eq!(config.listen_addr, "0.0.0.0:8080");
         assert_eq!(config.max_body_bytes, DEFAULT_MAX_BODY_BYTES);
         assert_eq!(config.transport, "grpc");
+        assert_eq!(config.auth_services, vec!["micro-admin-backend"]);
+        assert_eq!(config.auth_header, "X-Admin-Token");
+        assert_eq!(config.auth_token, "");
+        assert!(config.user_auth_services.is_empty());
+        assert_eq!(config.user_auth_service, "micro-auth-backend");
+        assert!(config.requires_auth("micro-admin-backend"));
+        assert!(config.requires_auth("Micro-Admin-Backend"));
+        assert!(!config.requires_auth("agent-api"));
+        assert!(!config.requires_user_auth("micro-rehearse-backend"));
     }
 
     #[test]
@@ -122,6 +190,11 @@ mod tests {
             "GATEWAY_LISTEN_ADDR" => Some("127.0.0.1:9080".to_owned()),
             "GATEWAY_MAX_BODY_BYTES" => Some("1024".to_owned()),
             "MICRO_TRANSPORT" => Some("http".to_owned()),
+            "GATEWAY_AUTH_SERVICES" => Some(" micro-admin-backend , other , , ".to_owned()),
+            "GATEWAY_AUTH_HEADER" => Some("X-Token".to_owned()),
+            "GATEWAY_AUTH_TOKEN" => Some("secret".to_owned()),
+            "GATEWAY_USER_AUTH_SERVICES" => Some(" micro-rehearse-backend , other , , ".to_owned()),
+            "GATEWAY_USER_AUTH_SERVICE" => Some("auth".to_owned()),
             _ => None,
         })
         .expect("config");
@@ -130,6 +203,26 @@ mod tests {
         assert_eq!(config.listen_addr, "127.0.0.1:9080");
         assert_eq!(config.max_body_bytes, 1024);
         assert_eq!(config.transport, "http");
+        assert_eq!(config.auth_services, vec!["micro-admin-backend", "other"]);
+        assert_eq!(config.auth_header, "X-Token");
+        assert_eq!(config.auth_token, "secret");
+        assert_eq!(
+            config.user_auth_services,
+            vec!["micro-rehearse-backend", "other"]
+        );
+        assert_eq!(config.user_auth_service, "auth");
+        assert!(config.requires_auth("other"));
+        assert!(config.requires_user_auth("micro-rehearse-backend"));
+        assert!(!config.requires_auth("agent-api"));
+    }
+
+    #[test]
+    fn empty_auth_services_disables_gateway_auth() {
+        let config =
+            Config::from_lookup(|name| (name == "GATEWAY_AUTH_SERVICES").then(|| "  ".to_owned()))
+                .expect("config");
+        assert!(config.auth_services.is_empty());
+        assert!(!config.requires_auth("micro-admin-backend"));
     }
 
     #[test]

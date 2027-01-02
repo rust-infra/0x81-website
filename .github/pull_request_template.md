@@ -4,8 +4,9 @@
 
 ## 门禁
 
-- [ ] `rehearse-backend/` 改了 → `cd rehearse-backend && make check`
-- [ ] `rehearse-app/` 改了 → `cd rehearse-app && npm test`（17 个文件 / 75 个测试）
+- [ ] `micro-{gateway,auth,admin,rehearse}-backend/` 改了 → `cd <crate> && cargo test`（与 `rust-checks.yml` 矩阵一致）
+- [ ] `moyan-admin/` 改了 → `cd moyan-admin && npm test && npm run build`
+- [ ] `rehearse-app/` 改了 → `cd rehearse-app && npm test && npm run typecheck`（28 个测试文件）
 - [ ] `website-rs/` 改了 → `scripts/check-rust.sh`
 - [ ] 设计稿跟着改了（换库 / 改路由 / 改契约时**必须**改 `docs/superpowers/specs/`）
 
@@ -21,5 +22,6 @@
 
 ## 契约
 
-- [ ] 如果改了 HTTP 字段/路径：`rehearse-backend/internal/model/*.go` 与
-      `rehearse-app/src/lib/rehearse-types.ts` **两边都改了**（设计稿 §7.6 是改名的权威清单）
+- [ ] 如果改了 RPC 字段/方法：`micro-{admin,rehearse}-backend/proto/**/*.proto` 与
+      `moyan-admin/src/api/admin.ts` / `rehearse-app/src/lib/rehearse-wire.ts` **两边都改了**
+- [ ] 如果改了音频下载或附件路径：同步更新 `moyan-admin/Caddyfile` 与 `micro-admin-backend/src/http.rs`

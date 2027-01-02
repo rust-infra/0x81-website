@@ -1,0 +1,110 @@
+syntax = "proto3";
+
+package rehearse.v1;
+
+import "common/v1/result.proto";
+import "rehearse/v1/model.proto";
+
+service CoachService {
+  rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse);
+  rpc GetQuota(GetQuotaRequest) returns (GetQuotaResponse);
+  rpc Turn(TurnRequest) returns (TurnResponse);
+  rpc Summary(SummaryRequest) returns (SummaryResponse);
+  rpc Translate(TranslateRequest) returns (TranslateResponse);
+  rpc DraftScenario(DraftScenarioRequest) returns (DraftScenarioResponse);
+}
+
+message WhoAmIRequest {}
+
+message WhoAmIResponse {
+  string sub = 1;
+  string email = 2;
+  string name = 3;
+  string status = 4;
+  common.v1.Result result = 100;
+}
+
+message GetQuotaRequest {}
+
+message GetQuotaResponse {
+  uint32 limit = 1;
+  uint32 used = 2;
+  optional uint32 remaining = 3;
+  string resets_at = 4;
+  bool enabled = 5;
+  bool llm_configured = 6;
+  common.v1.Result result = 100;
+}
+
+message TurnRequest {
+  Scenario scenario = 1;
+  optional string scenario_id = 2;
+  repeated Turn history = 3;
+  string user_text = 4;
+  string mode = 5;
+  optional uint32 completed_turns = 6;
+  optional string language = 7;
+  MaterialContext material = 8;
+  optional string scripted_reply = 9;
+}
+
+message TurnResponse {
+  string reply = 1;
+  optional string reply_translation = 2;
+  string mood = 3;
+  uint32 turn_index = 4;
+  bool limit_reached = 5;
+  Feedback feedback = 6;
+  repeated Expression next_lines = 7;
+  common.v1.Result result = 100;
+}
+
+message SummaryRequest {
+  Scenario scenario = 1;
+  optional string scenario_id = 2;
+  repeated Turn history = 3;
+  optional string language = 4;
+  MaterialContext material = 5;
+}
+
+message InterviewFeedback {
+  string star_structure = 1;
+  string quantified_impact = 2;
+  repeated string weak_spots = 3;
+}
+
+message SummaryStats {
+  uint32 turns = 1;
+  uint32 user_chars = 2;
+  uint32 corrections = 3;
+}
+
+message SummaryResponse {
+  string overall_zh = 1;
+  string overall_en = 2;
+  repeated string strengths = 3;
+  repeated string improvements = 4;
+  repeated Expression expressions = 5;
+  SummaryStats stats = 6;
+  InterviewFeedback interview_feedback = 7;
+  common.v1.Result result = 100;
+}
+
+message TranslateRequest {
+  string text = 1;
+}
+
+message TranslateResponse {
+  string translation = 1;
+  common.v1.Result result = 100;
+}
+
+message DraftScenarioRequest {
+  string description = 1;
+  optional string language = 2;
+}
+
+message DraftScenarioResponse {
+  Scenario scenario = 1;
+  common.v1.Result result = 100;
+}

@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package common.v1;
+
+message Result {
+  int32 err_code = 1;
+  string message = 2;
+  map<string, string> fields = 3;
+}

@@ -21,6 +21,7 @@ async function loadModule(env: Record<string, string | undefined>) {
 afterEach(() => {
   const meta = import.meta.env as Record<string, string | undefined>;
   delete meta.VITE_API_URL;
+  delete meta.VITE_AUTH_URL;
   delete meta.VITE_SERVER_MODE;
 });
 
@@ -44,21 +45,33 @@ describe("hasBackend", () => {
   });
 
   it("只配 VITE_API_URL（前端直连独立后端）→ 服务端模式", async () => {
-    const { API_BASE, hasBackend } = await loadModule({
+    const { API_BASE, AUTH_BASE, hasBackend } = await loadModule({
       VITE_SERVER_MODE: undefined,
       VITE_API_URL: "http://127.0.0.1:4323",
     });
     expect(hasBackend()).toBe(true);
     expect(API_BASE).toBe("http://127.0.0.1:4323");
+    expect(AUTH_BASE).toBe("http://127.0.0.1:4323");
+  });
+
+  it("VITE_AUTH_URL 独立指向 micro-auth-backend", async () => {
+    const { API_BASE, AUTH_BASE } = await loadModule({
+      VITE_SERVER_MODE: undefined,
+      VITE_API_URL: "http://127.0.0.1:4323",
+      VITE_AUTH_URL: "http://127.0.0.1:4329",
+    });
+    expect(API_BASE).toBe("http://127.0.0.1:4323");
+    expect(AUTH_BASE).toBe("http://127.0.0.1:4329");
   });
 
   it("两者都没有（vite dev / 测试环境）→ 本地模式，API_BASE 为空", async () => {
     expect(import.meta.env.PROD).toBe(false);
-    const { API_BASE, hasBackend } = await loadModule({
+    const { API_BASE, AUTH_BASE, hasBackend } = await loadModule({
       VITE_SERVER_MODE: undefined,
       VITE_API_URL: undefined,
     });
     expect(hasBackend()).toBe(false);
     expect(API_BASE).toBe("");
+    expect(AUTH_BASE).toBe("");
   });
 });

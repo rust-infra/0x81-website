@@ -20,10 +20,14 @@
  */
 
 const API_URL = import.meta.env.VITE_API_URL || "";
+const AUTH_URL = import.meta.env.VITE_AUTH_URL || "";
 const SERVER_MODE_FLAG = String(import.meta.env.VITE_SERVER_MODE ?? "").toLowerCase();
 
 /** API 前缀。同源部署时为空串，请求保持相对路径（如 `/api/decks`）。 */
 export const API_BASE = API_URL;
+
+/** 认证 API 前缀：独立配 `VITE_AUTH_URL`（本地直连 micro-auth），否则回落到业务前缀（同源 Caddy 分流）。 */
+export const AUTH_BASE = AUTH_URL || API_URL;
 
 /** 是否启用服务端权威模式（词库/进度/设置/同步/播客均以服务端为准）。 */
 export function hasBackend(): boolean {

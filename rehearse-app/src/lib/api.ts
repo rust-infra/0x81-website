@@ -1,9 +1,13 @@
 // 后端 API 客户端（由 moyan-web/src/services/vocabularyApi.ts 移植，
 // localStorage 换成 AsyncStorage；不包含打字相关接口）
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiRequestWithDeps } from './api-client';
-import { getApiBase, getAuthBase } from './config';
-import { translate } from './i18n';
+import {
+  apiRequestWithDeps,
+  microRequestWithDeps,
+  type MicroRequestOptions,
+} from './api-client';
+import { getApiBase, getAuthBase, getMicroBase } from './config';
+import { getCurrentLang, translate } from './i18n';
 import type {
   CardProgress,
   AppConfig,
@@ -25,6 +29,7 @@ import type {
 } from './types';
 
 const API_BASE = getApiBase();
+const MICRO_BASE = getMicroBase();
 /**
  * 登录走**能力域名**（`auth.0x81.uk`），业务走**产品域名**（`rehearse.0x81.uk`）。
  * 两者现在指向同一个后端，但分开之后 auth 抽成独立服务时客户端不用发版。
@@ -55,11 +60,35 @@ export async function apiRequest<T>(
   return apiRequestWithDeps<T>(path, options, {
     baseUrl: API_BASE,
     getToken,
+    getLanguage: getCurrentLang,
     onUnauthorized: () => unauthorizedHandler?.(),
   });
 }
+
+export async function microRequest<T>(
+  service: string,
+  method: string,
+  body?: unknown,
+  options?: MicroRequestOptions
+): Promise<T> {
+  return microRequestWithDeps<T>(
+    service,
+    method,
+    body,
+    {
+      baseUrl: MICRO_BASE,
+      getToken,
+      getLanguage: getCurrentLang,
+      onUnauthorized: () => unauthorizedHandler?.(),
+    },
+    options
+  );
+}
+
 async function publicGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`);
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { 'Accept-Language': getCurrentLang() },
+  });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body?.success) {
     throw new Error(body?.error?.message || translate('requestFailed', { status: res.status }));
@@ -70,7 +99,10 @@ async function publicGet<T>(path: string): Promise<T> {
 async function publicPost<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': getCurrentLang(),
+    },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -210,7 +242,10 @@ export interface KimiDeviceInfo {
 export async function kimiDevice(deviceId: string): Promise<KimiDeviceInfo> {
   const res = await fetch(`${AUTH_BASE}/api/auth/kimi/device`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': getCurrentLang(),
+    },
     body: JSON.stringify({ device_id: deviceId }),
   });
   const body = await res.json().catch(() => ({}));
@@ -233,7 +268,10 @@ export async function kimiTokenPoll(
 > {
   const res = await fetch(`${AUTH_BASE}/api/auth/kimi/token`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': getCurrentLang(),
+    },
     body: JSON.stringify({ device_code: deviceCode, device_id: deviceId }),
   });
   const body = await res.json().catch(() => ({}));
@@ -256,7 +294,10 @@ export async function googleMobileLogin(
 ): Promise<{ token: string; user: User }> {
   const res = await fetch(`${AUTH_BASE}/api/auth/google/mobile`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': getCurrentLang(),
+    },
     body: JSON.stringify({ code }),
   });
   const body = await res.json().catch(() => ({}));
@@ -279,7 +320,10 @@ export async function telegramLogin(
 ): Promise<{ token: string; user: User }> {
   const res = await fetch(`${AUTH_BASE}/api/auth/telegram`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': getCurrentLang(),
+    },
     body: JSON.stringify({ init_data: initData }),
   });
   const body = await res.json().catch(() => ({}));

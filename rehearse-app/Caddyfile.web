@@ -2,20 +2,26 @@
     root * /usr/share/caddy/html
     encode gzip
 
-    # 业务 API。与原生 App 走的是同一条路径，只是多了一跳容器内反代。
+    # micro 协议入口：/api/v1 → micro-gateway（校验 JWT 后调用内部服务）。
+    handle /api/v1 {
+        reverse_proxy micro-gateway:8080
+    }
+
+    # 兼容旧客户端的 REST / multipart / 视频海报端点。新 App 只把无法走 JSON
+    # RPC 的文件端点留在这里。
     handle /api/rehearse/* {
-        reverse_proxy rehearse-backend:4324
+        reverse_proxy micro-rehearse-backend:4324
     }
 
     # 统一登录入口。Web 端把 AUTH_URL 也设成 rehearse.0x81.uk，由这里
-    # 反代到 moyan-backend，浏览器侧因此完全同源，不需要改 CORS。
+    # 反代到独立的 micro-auth-backend，浏览器侧因此完全同源，不需要改 CORS。
     handle /api/auth/* {
-        reverse_proxy moyan-backend:4323
+        reverse_proxy micro-auth-backend:4326
     }
 
     # 运维探针仍然由后端回答（dialect / database_defaulted）。
     handle /health {
-        reverse_proxy rehearse-backend:4324
+        reverse_proxy micro-rehearse-backend:4324
     }
 
     # 其余 /api/* 保持后端的 JSON 404 契约，不能落到 SPA 的 index.html。

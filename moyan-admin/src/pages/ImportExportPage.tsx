@@ -45,6 +45,7 @@ export default function ImportExportPage() {
   const [importing, setImporting] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [importErrors, setImportErrors] = useState<ImportErrorItem[]>([]);
+  const [importErrorMessage, setImportErrorMessage] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -67,6 +68,7 @@ export default function ImportExportPage() {
   const performImport = async (file: File) => {
     setImporting(true);
     setImportErrors([]);
+    setImportErrorMessage(null);
     setImportResult(null);
 
     try {
@@ -77,7 +79,8 @@ export default function ImportExportPage() {
     } catch (err) {
       if (err instanceof ImportValidationError) {
         setImportErrors(err.errors);
-        message.error("导入失败，请修正 Excel 后重试");
+        setImportErrorMessage(err.message);
+        message.error(err.message);
       } else {
         message.error(err instanceof Error ? err.message : "导入失败");
       }
@@ -218,7 +221,10 @@ export default function ImportExportPage() {
               type="error"
               showIcon
               style={{ marginTop: 20 }}
-              message={`导入失败（${importErrors.length} 条错误）`}
+              message={
+                importErrorMessage ??
+                `导入失败（${importErrors.length} 条错误）`
+              }
               description={
                 <>
                   <div>修正 Excel 中对应行列后，重新选择文件导入。</div>

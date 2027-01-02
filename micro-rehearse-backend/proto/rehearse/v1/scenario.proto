@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package rehearse.v1;
+
+import "common/v1/result.proto";
+import "rehearse/v1/model.proto";
+
+service ScenarioService {
+  rpc ListScenarios(ListScenariosRequest) returns (ListScenariosResponse);
+}
+
+message ListScenariosRequest {
+  string language = 1;
+}
+
+message ListScenariosResponse {
+  repeated Scenario scenarios = 1;
+  common.v1.Result result = 100;
+}

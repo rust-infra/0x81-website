@@ -1,8 +1,49 @@
-import { adminFetch } from "./client";
+import {
+  ApiError,
+  downloadAdminFile,
+  microCall,
+  type MicroEnvelope,
+} from "./client";
 
-interface ApiEnvelope<T> {
-  success: boolean;
-  data: T;
+export { filenameFromContentDisposition } from "./client";
+
+type Wire = Record<string, unknown>;
+
+function asRecord(value: unknown): Wire {
+  return value && typeof value === "object" ? (value as Wire) : {};
+}
+
+function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asNullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : fallback;
+  }
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
+function asBoolean(value: unknown, fallback = false): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function compact(record: Wire): Wire {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined),
+  );
 }
 
 export interface PageResult<T> {
@@ -91,138 +132,236 @@ export interface UpdateCardInput {
   examples?: CardExampleInput[];
 }
 
-async function parseEnvelope<T>(res: Response): Promise<T> {
-  const text = await res.text();
-  let body: (ApiEnvelope<T> & { error?: { message?: string } }) | null = null;
-  try {
-    body = text ? (JSON.parse(text) as ApiEnvelope<T> & { error?: { message?: string } }) : null;
-  } catch {
-    body = null;
-  }
-
-  if (!res.ok) {
-    throw new Error(body?.error?.message || text || `请求失败 (${res.status})`);
-  }
-  if (!body?.success) {
-    throw new Error(body?.error?.message || "请求未成功");
-  }
-  return body.data;
+function deckFromWire(value: unknown): Deck {
+  const raw = asRecord(value);
+  return {
+    id: asString(raw.id),
+    owner_user_id: asString(raw.ownerUserId),
+    source_key: asNullableString(raw.sourceKey),
+    name: asString(raw.name),
+    description: asString(raw.description),
+    color: asNullableString(raw.color),
+    version: asNumber(raw.version),
+    sort_order: asNumber(raw.sortOrder),
+    is_active: asBoolean(raw.isActive),
+    card_count: asNumber(raw.cardCount),
+    created_at: asString(raw.createdAt),
+    updated_at: asString(raw.updatedAt),
+  };
 }
 
-function buildQuery(params: Record<string, string | number | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") {
-      search.set(key, String(value));
-    }
+function exampleFromWire(value: unknown): CardExample {
+  const raw = asRecord(value);
+  return {
+    id: asString(raw.id),
+    sentence_en: asString(raw.sentenceEn),
+    translation_zh: asString(raw.translationZh),
+  };
+}
+
+function exampleInputToWire(value: CardExampleInput): Wire {
+  return compact({
+    id: value.id,
+    sentenceEn: value.sentence_en,
+    translationZh: value.translation_zh,
+  });
+}
+
+function exampleInputFromWire(value: unknown): CardExampleInput {
+  const raw = asRecord(value);
+  const id = asNullableString(raw.id);
+  return {
+    ...(id !== null ? { id } : {}),
+    sentence_en: asString(raw.sentenceEn),
+    translation_zh: asString(raw.translationZh),
+  };
+}
+
+function cardFromWire(value: unknown): Card {
+  const raw = asRecord(value);
+  return {
+    id: asString(raw.id),
+    deck_id: asString(raw.deckId),
+    front: asString(raw.front),
+    back: asString(raw.back),
+    pronunciation: asNullableString(raw.pronunciation),
+    tags: asArray<unknown>(raw.tags).filter(
+      (tag): tag is string => typeof tag === "string",
+    ),
+    examples: asArray<unknown>(raw.examples).map(exampleFromWire),
+    created_at: asString(raw.createdAt),
+    updated_at: asString(raw.updatedAt),
+  };
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(
+      ...bytes.subarray(index, index + chunkSize),
+    );
   }
-  const query = search.toString();
-  return query ? `?${query}` : "";
+  return btoa(binary);
+}
+
+function fromBase64(value: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(value);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+async function fileToBase64(file: File): Promise<string> {
+  return toBase64(new Uint8Array(await file.arrayBuffer()));
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function pageQuery(query: ListQuery): Wire {
+  return compact({
+    q: query.q,
+    page: query.page,
+    pageSize: query.page_size,
+  });
 }
 
 export async function pingAdmin(token?: string): Promise<void> {
-  const base = import.meta.env.VITE_API_URL ?? "";
-  const headers = new Headers();
-
-  if (token) {
-    headers.set("X-Admin-Token", token);
-  }
-
-  const res = token
-    ? await fetch(`${base}/api/admin/ping`, { headers })
-    : await adminFetch("/api/admin/ping");
-
-  if (!res.ok) {
-    throw new Error(
-      res.status === 401 ? "无效的管理员令牌" : "管理员验证失败",
-    );
-  }
+  await microCall("AdminService", "Ping", {}, {
+    token,
+    redirectOnUnauthorized: token ? false : undefined,
+  });
 }
 
 export async function listDecks(
   query: ListQuery = {},
 ): Promise<PageResult<Deck>> {
-  const res = await adminFetch(
-    `/api/admin/decks${buildQuery({
-      q: query.q,
-      page: query.page,
-      page_size: query.page_size,
-    })}`,
-  );
-  return parseEnvelope<PageResult<Deck>>(res);
+  const response = await microCall<
+    MicroEnvelope & { items?: unknown; page?: unknown; pageSize?: unknown; total?: unknown }
+  >("VocabularyService", "ListDecks", pageQuery(query));
+  return {
+    items: asArray<unknown>(response.items).map(deckFromWire),
+    page: asNumber(response.page, 1),
+    page_size: asNumber(response.pageSize, 20),
+    total: asNumber(response.total),
+  };
 }
 
 export async function createDeck(input: CreateDeckInput): Promise<Deck> {
-  const res = await adminFetch("/api/admin/decks", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<Deck>(res);
+  const response = await microCall<MicroEnvelope & { deck?: unknown }>(
+    "VocabularyService",
+    "CreateDeck",
+    compact({
+      name: input.name,
+      description: input.description,
+      color: input.color,
+      sourceKey: input.source_key,
+      isActive: input.is_active,
+      sortOrder: input.sort_order,
+    }),
+  );
+  return deckFromWire(response.deck);
 }
 
 export async function updateDeck(
   deckId: string,
   input: UpdateDeckInput,
 ): Promise<Deck> {
-  const res = await adminFetch(`/api/admin/decks/${deckId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<Deck>(res);
+  const response = await microCall<MicroEnvelope & { deck?: unknown }>(
+    "VocabularyService",
+    "UpdateDeck",
+    compact({
+      deckId,
+      name: input.name,
+      description: input.description,
+      color: input.color,
+      sourceKey: input.source_key,
+      isActive: input.is_active,
+      sortOrder: input.sort_order,
+    }),
+  );
+  return deckFromWire(response.deck);
 }
 
 export async function deleteDeck(deckId: string): Promise<void> {
-  const res = await adminFetch(`/api/admin/decks/${deckId}`, {
-    method: "DELETE",
-  });
-  await parseEnvelope<null>(res);
+  await microCall("VocabularyService", "DeleteDeck", { deckId });
 }
 
 export async function listCards(
   deckId: string,
   query: ListQuery = {},
 ): Promise<PageResult<Card>> {
-  const res = await adminFetch(
-    `/api/admin/decks/${deckId}/cards${buildQuery({
-      q: query.q,
-      page: query.page,
-      page_size: query.page_size,
-    })}`,
-  );
-  return parseEnvelope<PageResult<Card>>(res);
+  const response = await microCall<
+    MicroEnvelope & { items?: unknown; page?: unknown; pageSize?: unknown; total?: unknown }
+  >("VocabularyService", "ListCards", {
+    deckId,
+    ...pageQuery(query),
+  });
+  return {
+    items: asArray<unknown>(response.items).map(cardFromWire),
+    page: asNumber(response.page, 1),
+    page_size: asNumber(response.pageSize, 20),
+    total: asNumber(response.total),
+  };
 }
 
 export async function createCard(
   deckId: string,
   input: CreateCardInput,
 ): Promise<Card> {
-  const res = await adminFetch(`/api/admin/decks/${deckId}/cards`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<Card>(res);
+  const response = await microCall<MicroEnvelope & { card?: unknown }>(
+    "VocabularyService",
+    "CreateCard",
+    compact({
+      deckId,
+      front: input.front,
+      back: input.back,
+      pronunciation: input.pronunciation,
+      tags: input.tags,
+      examples: input.examples?.map(exampleInputToWire),
+    }),
+  );
+  return cardFromWire(response.card);
 }
 
 export async function updateCard(
   cardId: string,
   input: UpdateCardInput,
 ): Promise<Card> {
-  const res = await adminFetch(`/api/admin/cards/${cardId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<Card>(res);
+  const response = await microCall<MicroEnvelope & { card?: unknown }>(
+    "VocabularyService",
+    "UpdateCard",
+    compact({
+      cardId,
+      front: input.front,
+      back: input.back,
+      pronunciation: input.pronunciation,
+      tags:
+        input.tags !== undefined
+          ? { items: input.tags }
+          : undefined,
+      examples:
+        input.examples !== undefined
+          ? { items: input.examples.map(exampleInputToWire) }
+          : undefined,
+    }),
+  );
+  return cardFromWire(response.card);
 }
 
 export async function deleteCard(cardId: string): Promise<void> {
-  const res = await adminFetch(`/api/admin/cards/${cardId}`, {
-    method: "DELETE",
-  });
-  await parseEnvelope<null>(res);
+  await microCall("VocabularyService", "DeleteCard", { cardId });
 }
 
 export interface ImportErrorItem {
@@ -243,12 +382,31 @@ export type ImportMode = "merge" | "replace_deck";
 
 export class ImportValidationError extends Error {
   errors: ImportErrorItem[];
+  errCode: number;
+  fields: Record<string, string>;
 
-  constructor(errors: ImportErrorItem[]) {
-    super("导入校验失败");
+  constructor(
+    message: string,
+    errors: ImportErrorItem[],
+    errCode = 42200,
+    fields: Record<string, string> = {},
+  ) {
+    super(message);
     this.name = "ImportValidationError";
     this.errors = errors;
+    this.errCode = errCode;
+    this.fields = fields;
   }
+}
+
+function importErrorFromWire(value: unknown): ImportErrorItem {
+  const raw = asRecord(value);
+  return {
+    sheet: asString(raw.sheet),
+    row: asNumber(raw.row),
+    field: asString(raw.field),
+    message: asString(raw.message),
+  };
 }
 
 export interface AdminUser {
@@ -291,160 +449,178 @@ export interface PatchUserInput {
   role?: AdminUser["role"];
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
-
-async function downloadErrorMessage(res: Response): Promise<string> {
-  const text = await res.text().catch(() => "");
-  if (text) {
-    try {
-      const parsed = JSON.parse(text) as { error?: { message?: string } };
-      if (parsed?.error?.message) {
-        return parsed.error.message;
-      }
-    } catch {
-      // not JSON; fall through to raw text
-    }
-  }
-  return text || `下载失败 (${res.status})`;
-}
-
-/** Read the suggested filename from a Content-Disposition header, if present. */
-export function filenameFromContentDisposition(
-  header: string | null,
-): string | null {
-  if (!header) {
-    return null;
-  }
-  const utf8 = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
-  if (utf8) {
-    try {
-      return decodeURIComponent(utf8[1].trim());
-    } catch {
-      // fall through to plain filename
-    }
-  }
-  const plain = /filename\s*=\s*"([^"]+)"/i.exec(header) ?? /filename\s*=\s*([^;]+)/i.exec(header);
-  return plain ? plain[1].trim() : null;
-}
-
-async function downloadAdminBlob(path: string, filename: string): Promise<void> {
-  const res = await adminFetch(path);
-  if (!res.ok) {
-    throw new Error(await downloadErrorMessage(res));
-  }
-  const blob = await res.blob();
-  const suggested = filenameFromContentDisposition(
-    res.headers.get("content-disposition"),
-  );
-  triggerBlobDownload(blob, suggested || filename);
+function userFromWire(value: unknown): AdminUser {
+  const raw = asRecord(value);
+  return {
+    id: asString(raw.id),
+    email: asString(raw.email),
+    name: asString(raw.name),
+    provider: asString(raw.provider),
+    status: asString(raw.status, "active") as AdminUser["status"],
+    role: asString(raw.role, "user") as AdminUser["role"],
+    created_at: asString(raw.createdAt),
+    last_login_at: asNullableString(raw.lastLoginAt),
+    last_sync_at: asNullableString(raw.lastSyncAt),
+  };
 }
 
 export async function downloadVocabularyTemplate(): Promise<void> {
-  await downloadAdminBlob(
-    "/api/admin/vocabulary/template.xlsx",
-    "vocabulary-template.xlsx",
+  const response = await microCall<
+    MicroEnvelope & { content?: unknown; filename?: unknown; contentType?: unknown }
+  >("VocabularyService", "DownloadTemplate", {});
+  const blob = new Blob([fromBase64(asString(response.content))], {
+    type: asString(response.contentType),
+  });
+  triggerBlobDownload(
+    blob,
+    asString(response.filename, "vocabulary-template.xlsx"),
   );
 }
 
 export async function exportVocabularyExcel(): Promise<void> {
-  await downloadAdminBlob(
-    "/api/admin/vocabulary/export.xlsx",
-    "vocabulary-export.xlsx",
+  const response = await microCall<
+    MicroEnvelope & { content?: unknown; filename?: unknown; contentType?: unknown }
+  >("VocabularyService", "ExportVocabulary", { format: "xlsx" });
+  const blob = new Blob([fromBase64(asString(response.content))], {
+    type: asString(response.contentType),
+  });
+  triggerBlobDownload(
+    blob,
+    asString(response.filename, "vocabulary-export.xlsx"),
   );
 }
 
 export async function exportVocabularyJson(): Promise<void> {
-  const res = await adminFetch("/api/admin/vocabulary/export.json");
-  const data = await parseEnvelope<unknown>(res);
-  const blob = new Blob([JSON.stringify(data, null, 2)], {
-    type: "application/json",
+  const response = await microCall<
+    MicroEnvelope & { content?: unknown; filename?: unknown; contentType?: unknown }
+  >("VocabularyService", "ExportVocabulary", { format: "json" });
+  const blob = new Blob([fromBase64(asString(response.content))], {
+    type: asString(response.contentType, "application/json"),
   });
-  triggerBlobDownload(blob, "vocabulary-export.json");
+  triggerBlobDownload(
+    blob,
+    asString(response.filename, "vocabulary-export.json"),
+  );
 }
 
-/** Download the caption text saved by a collect job (.txt). */
 export async function downloadCollectJobCaptions(jobId: string): Promise<void> {
-  await downloadAdminBlob(
-    `/api/admin/collect/youtube/jobs/${encodeURIComponent(jobId)}/captions`,
-    `${jobId}.txt`,
-  );
+  const response = await microCall<
+    MicroEnvelope & { filename?: unknown; text?: unknown }
+  >("CollectService", "GetJobCaptions", { id: jobId });
+  const blob = new Blob([asString(response.text)], {
+    type: "text/plain;charset=utf-8",
+  });
+  triggerBlobDownload(blob, asString(response.filename, `${jobId}.txt`));
 }
 
-/** Download the audio track of a collect job's video (yt-dlp on the server). */
 export async function downloadCollectJobAudio(jobId: string): Promise<void> {
-  await downloadAdminBlob(
-    `/api/admin/collect/youtube/jobs/${encodeURIComponent(jobId)}/audio`,
-    `${jobId}.m4a`,
-  );
+  const response = await microCall<
+    MicroEnvelope & { filename?: unknown; downloadUrl?: unknown }
+  >("CollectService", "GetJobAudio", { id: jobId });
+  const downloadUrl = asString(response.downloadUrl);
+  const fallback = asString(response.filename, `${jobId}.m4a`);
+  const { blob, filename } = await downloadAdminFile(downloadUrl, fallback);
+  triggerBlobDownload(blob, filename);
 }
 
 export async function importVocabulary(
   file: File,
   mode: ImportMode,
 ): Promise<ImportResult> {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("mode", mode);
-
-  const res = await adminFetch(`/api/admin/vocabulary/import?mode=${mode}`, {
-    method: "POST",
-    body: form,
-  });
-
-  if (!res.ok) {
-    const body = (await res.json()) as {
-      success?: boolean;
-      errors?: ImportErrorItem[];
-      error?: { message?: string };
+  const content = await fileToBase64(file);
+  try {
+    const response = await microCall<
+      MicroEnvelope & { data?: Wire; errors?: unknown }
+    >("VocabularyService", "ImportVocabulary", { content, mode });
+    const data = asRecord(response.data);
+    return {
+      created_decks: asNumber(data.createdDecks),
+      updated_decks: asNumber(data.updatedDecks),
+      created_cards: asNumber(data.createdCards),
+      updated_cards: asNumber(data.updatedCards),
     };
-    if (body.errors?.length) {
-      throw new ImportValidationError(body.errors);
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const payload = asRecord(error.payload);
+      const errors = asArray<unknown>(payload.errors).map(importErrorFromWire);
+      if (errors.length > 0) {
+        throw new ImportValidationError(
+          error.message,
+          errors,
+          error.errCode,
+          error.fields,
+        );
+      }
     }
-    throw new Error(body.error?.message ?? `导入失败 (${res.status})`);
+    throw error;
   }
-
-  return parseEnvelope<ImportResult>(res);
 }
 
 export async function listUsers(
   query: UserListQuery = {},
 ): Promise<PageResult<AdminUser>> {
-  const res = await adminFetch(
-    `/api/admin/users${buildQuery({
+  const response = await microCall<
+    MicroEnvelope & { items?: unknown; page?: unknown; pageSize?: unknown; total?: unknown }
+  >(
+    "UserService",
+    "ListUsers",
+    compact({
       q: query.q,
       page: query.page,
-      page_size: query.page_size,
+      pageSize: query.page_size,
       status: query.status,
       role: query.role,
-    })}`,
+    }),
   );
-  return parseEnvelope<PageResult<AdminUser>>(res);
+  return {
+    items: asArray<unknown>(response.items).map(userFromWire),
+    page: asNumber(response.page, 1),
+    page_size: asNumber(response.pageSize, 20),
+    total: asNumber(response.total),
+  };
 }
 
 export async function getUser(userId: string): Promise<AdminUserDetail> {
-  const res = await adminFetch(`/api/admin/users/${userId}`);
-  return parseEnvelope<AdminUserDetail>(res);
+  const response = await microCall<
+    MicroEnvelope & {
+      user?: unknown;
+      deckSummaries?: unknown;
+      syncSummary?: unknown;
+    }
+  >("UserService", "GetUser", { userId });
+  const syncSummary = asRecord(response.syncSummary);
+  return {
+    user: userFromWire(response.user),
+    deck_summaries: asArray<unknown>(response.deckSummaries).map((value) => {
+      const raw = asRecord(value);
+      return {
+        id: asString(raw.id),
+        name: asString(raw.name),
+        card_count: asNumber(raw.cardCount),
+        is_system: asBoolean(raw.isSystem),
+      };
+    }),
+    sync_summary: {
+      last_sync_at: asNullableString(syncSummary.lastSyncAt),
+      recent_sync_count: asNumber(syncSummary.recentSyncCount),
+    },
+  };
 }
 
 export async function patchUser(
   userId: string,
   input: PatchUserInput,
 ): Promise<AdminUser> {
-  const res = await adminFetch(`/api/admin/users/${userId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<AdminUser>(res);
+  const response = await microCall<MicroEnvelope & { user?: unknown }>(
+    "UserService",
+    "UpdateUser",
+    compact({
+      userId,
+      status: input.status,
+      role: input.role,
+    }),
+  );
+  return userFromWire(response.user);
 }
 
 export interface LlmSettings {
@@ -600,30 +776,6 @@ export interface CoachSettings {
   enabled: boolean;
 }
 
-export async function getCoachSettings(): Promise<CoachSettings> {
-  const res = await adminFetch("/api/admin/settings/coach");
-  return parseEnvelope<CoachSettings>(res);
-}
-
-export async function updateCoachSettings(
-  input: CoachSettings,
-): Promise<CoachSettings> {
-  const res = await adminFetch("/api/admin/settings/coach", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<CoachSettings>(res);
-}
-
-/**
- * 职演（Rehearse）的 LLM 与配额设置。
- *
- * 与墨言那份**不是同一张表**：职演有自己的库（`rehearse_settings`），由
- * `rehearse-backend` 暴露。Caddy 在 `/api/admin/settings/rehearse*` 上做了
- * 路径分流（见 `moyan-admin/Caddyfile`），所以这里仍用相对路径，前端不需要
- * 知道 4323 / 4324 是两个进程。
- */
 export interface RehearseSettings {
   daily_turn_limit: number;
   enabled: boolean;
@@ -634,12 +786,6 @@ export interface RehearseSettings {
   api_key_masked: string | null;
 }
 
-/**
- * **局部更新**：只传要改的字段。
- *
- * ⚠️ 不能整对象回传：后端是 `*T` + 指针判空，没传的字段保持原值；但如果把
- * `daily_turn_limit` 一起传成表单默认值，就等于把配额重置了。
- */
 export interface UpdateRehearseSettingsInput {
   daily_turn_limit?: number;
   enabled?: boolean;
@@ -650,82 +796,280 @@ export interface UpdateRehearseSettingsInput {
   clear_api_key?: boolean;
 }
 
+function llmFromWire(value: unknown): LlmSettings {
+  const raw = asRecord(value);
+  return {
+    base_url: asString(raw.baseUrl),
+    model: asString(raw.model),
+    temperature: asNumber(raw.temperature),
+    api_key_set: asBoolean(raw.apiKeySet),
+    api_key_masked: asNullableString(raw.apiKeyMasked),
+  };
+}
+
+function sttFromWire(value: unknown): SttSettings {
+  const raw = asRecord(value);
+  return {
+    provider: asString(raw.provider),
+    enabled: asBoolean(raw.enabled),
+    model: asString(raw.model),
+    base_url: asString(raw.baseUrl),
+    api_key_set: asBoolean(raw.apiKeySet),
+    api_key_masked: asNullableString(raw.apiKeyMasked),
+    configured: asBoolean(raw.configured),
+  };
+}
+
+function ttsFromWire(value: unknown): TtsSettings {
+  const raw = asRecord(value);
+  return {
+    provider: asString(raw.provider),
+    enabled: asBoolean(raw.enabled),
+    model: asString(raw.model),
+    base_url: asString(raw.baseUrl),
+    voice: asString(raw.voice),
+    api_key_set: asBoolean(raw.apiKeySet),
+    api_key_masked: asNullableString(raw.apiKeyMasked),
+    configured: asBoolean(raw.configured),
+  };
+}
+
+function podcastFromWire(value: unknown): PodcastConfig {
+  const raw = asRecord(value);
+  return {
+    app_enabled: asBoolean(raw.appEnabled),
+    web_enabled: asBoolean(raw.webEnabled),
+    youtube_api_key: asString(raw.youtubeApiKey),
+  };
+}
+
+function draftFromWire(value: unknown): DraftCard {
+  const raw = asRecord(value);
+  return {
+    front: asString(raw.front),
+    back: asString(raw.back),
+    pronunciation: asNullableString(raw.pronunciation),
+    tags: asArray<unknown>(raw.tags).filter(
+      (tag): tag is string => typeof tag === "string",
+    ),
+    examples: asArray<unknown>(raw.examples).map(exampleInputFromWire),
+  };
+}
+
+function draftToWire(value: DraftCard): Wire {
+  return compact({
+    front: value.front,
+    back: value.back,
+    pronunciation: value.pronunciation ?? undefined,
+    tags: value.tags,
+    examples: value.examples?.map(exampleInputToWire),
+  });
+}
+
+function jobListItemFromWire(value: unknown): CollectJobListItem {
+  const raw = asRecord(value);
+  return {
+    id: asString(raw.id),
+    url: asString(raw.url),
+    proxy: asNullableString(raw.proxy),
+    status: asString(raw.status),
+    step: asString(raw.step),
+    error: asNullableString(raw.error),
+    video_id: asNullableString(raw.videoId),
+    title: asNullableString(raw.title),
+    language: asNullableString(raw.language),
+    source_url: asNullableString(raw.sourceUrl),
+    draft_card_count: asNumber(raw.draftCardCount),
+    truncated: asBoolean(raw.truncated),
+    cancel_requested: asBoolean(raw.cancelRequested),
+    created_at: asString(raw.createdAt),
+    updated_at: asString(raw.updatedAt),
+    started_at: asNullableString(raw.startedAt),
+    finished_at: asNullableString(raw.finishedAt),
+    llm_started_at: asNullableString(raw.llmStartedAt),
+    llm_chunk_done: asNumber(raw.llmChunkDone),
+    llm_chunk_total: asNumber(raw.llmChunkTotal),
+  };
+}
+
+function jobFromWire(value: unknown): CollectJob {
+  const raw = asRecord(value);
+  return {
+    ...jobListItemFromWire(raw.item),
+    caption_text: asNullableString(raw.captionText),
+    draft_cards: asArray<unknown>(raw.draftCards).map(draftFromWire),
+  };
+}
+
+export async function getCoachSettings(): Promise<CoachSettings> {
+  const response = await microCall<
+    MicroEnvelope & { dailyTurnLimit?: unknown; enabled?: unknown }
+  >("SettingsService", "GetCoachSettings", {});
+  return {
+    daily_turn_limit: asNumber(response.dailyTurnLimit),
+    enabled: asBoolean(response.enabled, true),
+  };
+}
+
+export async function updateCoachSettings(
+  input: CoachSettings,
+): Promise<CoachSettings> {
+  const response = await microCall<
+    MicroEnvelope & { dailyTurnLimit?: unknown; enabled?: unknown }
+  >("SettingsService", "UpdateCoachSettings", {
+    dailyTurnLimit: input.daily_turn_limit,
+    enabled: input.enabled,
+  });
+  return {
+    daily_turn_limit: asNumber(response.dailyTurnLimit),
+    enabled: asBoolean(response.enabled, true),
+  };
+}
+
+function rehearseFromWire(value: unknown): RehearseSettings {
+  const raw = asRecord(value);
+  return {
+    daily_turn_limit: asNumber(raw.dailyTurnLimit),
+    enabled: asBoolean(raw.enabled),
+    base_url: asString(raw.baseUrl),
+    model: asString(raw.model),
+    temperature: asNumber(raw.temperature),
+    api_key_set: asBoolean(raw.apiKeySet),
+    api_key_masked: asNullableString(raw.apiKeyMasked),
+  };
+}
+
 export async function getRehearseSettings(): Promise<RehearseSettings> {
-  const res = await adminFetch("/api/admin/settings/rehearse");
-  return parseEnvelope<RehearseSettings>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "RehearseSettingsService",
+    "GetSettings",
+    {},
+  );
+  return rehearseFromWire(response.settings);
 }
 
 export async function updateRehearseSettings(
   input: UpdateRehearseSettingsInput,
 ): Promise<RehearseSettings> {
-  const res = await adminFetch("/api/admin/settings/rehearse", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<RehearseSettings>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "RehearseSettingsService",
+    "UpdateSettings",
+    compact({
+      dailyTurnLimit: input.daily_turn_limit,
+      enabled: input.enabled,
+      baseUrl: input.base_url,
+      apiKey: input.api_key,
+      model: input.model,
+      temperature: input.temperature,
+      clearApiKey: input.clear_api_key,
+    }),
+  );
+  return rehearseFromWire(response.settings);
 }
 
 export async function getLlmSettings(): Promise<LlmSettings> {
-  const res = await adminFetch("/api/admin/settings/llm");
-  return parseEnvelope<LlmSettings>(res);
-}export async function updateLlmSettings(
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "SettingsService",
+    "GetLlmSettings",
+    {},
+  );
+  return llmFromWire(response.settings);
+}
+
+export async function updateLlmSettings(
   input: UpdateLlmSettingsInput,
 ): Promise<LlmSettings> {
-  const res = await adminFetch("/api/admin/settings/llm", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<LlmSettings>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "SettingsService",
+    "UpdateLlmSettings",
+    compact({
+      baseUrl: input.base_url,
+      apiKey: input.api_key,
+      model: input.model,
+      temperature: input.temperature,
+      clearApiKey: input.clear_api_key,
+    }),
+  );
+  return llmFromWire(response.settings);
 }
 
 export async function getSttSettings(): Promise<SttSettings> {
-  const res = await adminFetch("/api/admin/settings/stt");
-  return parseEnvelope<SttSettings>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "SettingsService",
+    "GetSttSettings",
+    {},
+  );
+  return sttFromWire(response.settings);
 }
 
 export async function updateSttSettings(
   input: UpdateSttSettingsInput,
 ): Promise<SttSettings> {
-  const res = await adminFetch("/api/admin/settings/stt", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<SttSettings>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "SettingsService",
+    "UpdateSttSettings",
+    compact({
+      provider: input.provider,
+      enabled: input.enabled,
+      apiKey: input.api_key,
+      baseUrl: input.base_url,
+      model: input.model,
+      clearApiKey: input.clear_api_key,
+    }),
+  );
+  return sttFromWire(response.settings);
 }
 
 export async function getTtsSettings(): Promise<TtsSettings> {
-  const res = await adminFetch("/api/admin/settings/tts");
-  return parseEnvelope<TtsSettings>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "SettingsService",
+    "GetTtsSettings",
+    {},
+  );
+  return ttsFromWire(response.settings);
 }
 
 export async function updateTtsSettings(
   input: UpdateTtsSettingsInput,
 ): Promise<TtsSettings> {
-  const res = await adminFetch("/api/admin/settings/tts", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<TtsSettings>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "SettingsService",
+    "UpdateTtsSettings",
+    compact({
+      provider: input.provider,
+      enabled: input.enabled,
+      apiKey: input.api_key,
+      baseUrl: input.base_url,
+      model: input.model,
+      voice: input.voice,
+      clearApiKey: input.clear_api_key,
+    }),
+  );
+  return ttsFromWire(response.settings);
 }
 
 export async function getPodcastConfig(): Promise<PodcastConfig> {
-  const res = await adminFetch("/api/admin/settings/podcast");
-  return parseEnvelope<PodcastConfig>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "SettingsService",
+    "GetPodcastSettings",
+    {},
+  );
+  return podcastFromWire(response.settings);
 }
 
 export async function updatePodcastConfig(
   input: UpdatePodcastConfigInput,
 ): Promise<PodcastConfig> {
-  const res = await adminFetch("/api/admin/settings/podcast", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseEnvelope<PodcastConfig>(res);
+  const response = await microCall<MicroEnvelope & { settings?: unknown }>(
+    "SettingsService",
+    "UpdatePodcastSettings",
+    compact({
+      appEnabled: input.app_enabled,
+      webEnabled: input.web_enabled,
+      youtubeApiKey: input.youtube_api_key,
+    }),
+  );
+  return podcastFromWire(response.settings);
 }
 
 export type JsonValue =
@@ -747,48 +1091,88 @@ export interface ConfigListResult {
   total: number;
 }
 
+function configEntryFromWire(value: unknown): ConfigEntry {
+  const raw = asRecord(value);
+  let parsed: JsonValue = null;
+  try {
+    parsed = JSON.parse(asString(raw.valueJson, "null")) as JsonValue;
+  } catch {
+    parsed = null;
+  }
+  return {
+    key: asString(raw.key),
+    value: parsed,
+    updated_at: asString(raw.updatedAt),
+  };
+}
+
 export async function listConfigs(): Promise<ConfigListResult> {
-  const res = await adminFetch("/api/admin/configs");
-  return parseEnvelope<ConfigListResult>(res);
+  const response = await microCall<
+    MicroEnvelope & { items?: unknown; total?: unknown }
+  >("ConfigService", "ListConfigs", {});
+  return {
+    items: asArray<unknown>(response.items).map(configEntryFromWire),
+    total: asNumber(response.total),
+  };
 }
 
 export async function getConfig(key: string): Promise<ConfigEntry> {
-  const res = await adminFetch(`/api/admin/configs/${encodeURIComponent(key)}`);
-  return parseEnvelope<ConfigEntry>(res);
+  const response = await microCall<MicroEnvelope & { entry?: unknown }>(
+    "ConfigService",
+    "GetConfig",
+    { key },
+  );
+  return configEntryFromWire(response.entry);
 }
 
 export async function upsertConfig(
   key: string,
   value: JsonValue,
 ): Promise<ConfigEntry> {
-  const res = await adminFetch(`/api/admin/configs/${encodeURIComponent(key)}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ value }),
-  });
-  return parseEnvelope<ConfigEntry>(res);
+  const response = await microCall<MicroEnvelope & { entry?: unknown }>(
+    "ConfigService",
+    "UpsertConfig",
+    { key, valueJson: JSON.stringify(value) },
+  );
+  return configEntryFromWire(response.entry);
 }
 
 export async function deleteConfig(key: string): Promise<void> {
-  const res = await adminFetch(`/api/admin/configs/${encodeURIComponent(key)}`, {
-    method: "DELETE",
-  });
-  await parseEnvelope<null>(res);
+  await microCall("ConfigService", "DeleteConfig", { key });
 }
 
 export async function collectYoutubeCaptions(
   url: string,
   proxy?: string,
 ): Promise<YoutubeCaptionsResult> {
-  const res = await adminFetch("/api/admin/collect/youtube/captions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const response = await microCall<
+    MicroEnvelope & {
+      videoId?: unknown;
+      title?: unknown;
+      durationSec?: unknown;
+      language?: unknown;
+      captionText?: unknown;
+      sourceUrl?: unknown;
+    }
+  >(
+    "CollectService",
+    "FetchCaptions",
+    compact({
       url,
       proxy: proxy?.trim() ? proxy.trim() : undefined,
     }),
-  });
-  return parseEnvelope<YoutubeCaptionsResult>(res);
+  );
+  return {
+    video_id: asString(response.videoId),
+    title: asString(response.title),
+    duration_sec:
+      response.durationSec === undefined || response.durationSec === null
+        ? null
+        : asNumber(response.durationSec),
+    language: asString(response.language),
+    caption_text: asString(response.captionText),
+    source_url: asString(response.sourceUrl),
+  };
 }
 
 export async function collectYoutubeExtract(input: {
@@ -797,27 +1181,55 @@ export async function collectYoutubeExtract(input: {
   caption_text: string;
   proxy?: string;
 }): Promise<YoutubeExtractResult> {
-  const res = await adminFetch("/api/admin/collect/youtube/extract", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ...input,
+  const response = await microCall<
+    MicroEnvelope & { draftCards?: unknown; truncated?: unknown }
+  >(
+    "CollectService",
+    "ExtractCards",
+    compact({
+      videoId: input.video_id,
+      title: input.title,
+      captionText: input.caption_text,
       proxy: input.proxy?.trim() ? input.proxy.trim() : undefined,
     }),
-  });
-  return parseEnvelope<YoutubeExtractResult>(res);
+  );
+  return {
+    draft_cards: asArray<unknown>(response.draftCards).map(draftFromWire),
+    truncated: asBoolean(response.truncated),
+  };
+}
+
+function targetToWire(target: CollectImportTarget): Wire {
+  if (target.mode === "create") {
+    return compact({
+      mode: "create",
+      name: target.name,
+      description: target.description,
+      sourceKey: target.source_key,
+    });
+  }
+  return { mode: "merge", deckId: target.deck_id };
 }
 
 export async function collectYoutubeImport(input: {
   target: CollectImportTarget;
   cards: DraftCard[];
 }): Promise<YoutubeImportResult> {
-  const res = await adminFetch("/api/admin/collect/youtube/import", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+  const response = await microCall<
+    MicroEnvelope & {
+      deckId?: unknown;
+      createdCards?: unknown;
+      skippedCards?: unknown;
+    }
+  >("CollectService", "ImportCards", {
+    target: targetToWire(input.target),
+    cards: input.cards.map(draftToWire),
   });
-  return parseEnvelope<YoutubeImportResult>(res);
+  return {
+    deck_id: asString(response.deckId),
+    created_cards: asNumber(response.createdCards),
+    skipped_cards: asNumber(response.skippedCards),
+  };
 }
 
 export async function listCollectJobs(params?: {
@@ -826,53 +1238,73 @@ export async function listCollectJobs(params?: {
   page?: number;
   page_size?: number;
 }): Promise<CollectJobListResult> {
-  const qs = new URLSearchParams();
-  if (params?.q) qs.set("q", params.q);
-  if (params?.status) qs.set("status", params.status);
-  if (params?.page) qs.set("page", String(params.page));
-  if (params?.page_size) qs.set("page_size", String(params.page_size));
-  const suffix = qs.toString() ? `?${qs}` : "";
-  const res = await adminFetch(`/api/admin/collect/youtube/jobs${suffix}`);
-  return parseEnvelope<CollectJobListResult>(res);
+  const response = await microCall<
+    MicroEnvelope & {
+      items?: unknown;
+      total?: unknown;
+      page?: unknown;
+      pageSize?: unknown;
+    }
+  >(
+    "CollectService",
+    "ListJobs",
+    compact({
+      q: params?.q,
+      status: params?.status,
+      page: params?.page,
+      pageSize: params?.page_size,
+    }),
+  );
+  return {
+    items: asArray<unknown>(response.items).map(jobListItemFromWire),
+    total: asNumber(response.total),
+    page: asNumber(response.page, 1),
+    page_size: asNumber(response.pageSize, 20),
+  };
 }
 
 export async function createCollectJob(input: {
   url: string;
   proxy?: string;
 }): Promise<CollectJob> {
-  const res = await adminFetch("/api/admin/collect/youtube/jobs", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const response = await microCall<MicroEnvelope & { job?: unknown }>(
+    "CollectService",
+    "CreateJob",
+    compact({
       url: input.url,
       proxy: input.proxy?.trim() ? input.proxy.trim() : undefined,
     }),
-  });
-  return parseEnvelope<CollectJob>(res);
+  );
+  return jobFromWire(response.job);
 }
 
 export async function getCollectJob(id: string): Promise<CollectJob> {
-  const res = await adminFetch(`/api/admin/collect/youtube/jobs/${id}`);
-  return parseEnvelope<CollectJob>(res);
+  const response = await microCall<MicroEnvelope & { job?: unknown }>(
+    "CollectService",
+    "GetJob",
+    { id },
+  );
+  return jobFromWire(response.job);
 }
 
 export async function deleteCollectJob(id: string): Promise<void> {
-  const res = await adminFetch(`/api/admin/collect/youtube/jobs/${id}`, {
-    method: "DELETE",
-  });
-  await parseEnvelope<{ deleted: boolean }>(res);
+  await microCall("CollectService", "DeleteJob", { id });
 }
 
 export async function pauseCollectJob(id: string): Promise<CollectJob> {
-  const res = await adminFetch(`/api/admin/collect/youtube/jobs/${id}/pause`, {
-    method: "POST",
-  });
-  return parseEnvelope<CollectJob>(res);
+  const response = await microCall<MicroEnvelope & { job?: unknown }>(
+    "CollectService",
+    "PauseJob",
+    { id },
+  );
+  return jobFromWire(response.job);
 }
 
 export async function copyCollectJob(id: string): Promise<CollectJob> {
-  const res = await adminFetch(`/api/admin/collect/youtube/jobs/${id}/copy`, {
-    method: "POST",
-  });
-  return parseEnvelope<CollectJob>(res);
+  const response = await microCall<MicroEnvelope & { job?: unknown }>(
+    "CollectService",
+    "CopyJob",
+    { id },
+  );
+  return jobFromWire(response.job);
 }

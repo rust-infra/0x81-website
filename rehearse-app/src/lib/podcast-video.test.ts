@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ApiRequest } from './api-client';
+import type { MicroRequest, MicroRequestOptions } from './api-client';
 import {
   createPodcastClipApi,
   loadPodcastPoster,
@@ -9,32 +9,49 @@ import {
 } from './podcast-video';
 
 test('podcast clip api posts text and reads status by key', async () => {
-  const calls: Array<{ path: string; options?: RequestInit }> = [];
-  const request = (async (path: string, options?: RequestInit) => {
-    calls.push({ path, options });
-    return path.endsWith('/clips')
+  const calls: Array<{
+    service: string;
+    method: string;
+    body?: unknown;
+    options?: MicroRequestOptions;
+  }> = [];
+  const micro = (async <T>(
+    service: string,
+    method: string,
+    body?: unknown,
+    options?: MicroRequestOptions
+  ) => {
+    calls.push({ service, method, body, options });
+    return method === 'PodcastService.CreateClip'
       ? ({ key: 'abc', status: 'queued' } as PodcastClipStatus)
-      : ({ key: 'abc', status: 'ready', url: '/api/rehearse/podcast/clips/abc/video' } as PodcastClipStatus);
-  }) as ApiRequest;
+      : ({
+          key: 'abc',
+          status: 'ready',
+          url: '/api/rehearse/podcast/clips/abc/video',
+          queuePosition: 2,
+        } as PodcastClipStatus);
+  }) as MicroRequest;
 
-  const api = createPodcastClipApi(request);
+  const api = createPodcastClipApi(micro);
   const created = await api.request('Hello there.');
   assert.equal(created.status, 'queued');
-  assert.equal(calls[0]!.path, '/api/rehearse/podcast/clips');
-  assert.equal(calls[0]!.options?.method, 'POST');
-  assert.deepEqual(JSON.parse(calls[0]!.options?.body as string), {
+  assert.equal(calls[0]!.service, 'micro-rehearse-backend');
+  assert.equal(calls[0]!.method, 'PodcastService.CreateClip');
+  assert.deepEqual(calls[0]!.body, {
     text: 'Hello there.',
   });
 
   await api.request('Do not generate this.', { enqueue: false });
-  assert.deepEqual(JSON.parse(calls[1]!.options?.body as string), {
+  assert.deepEqual(calls[1]!.body, {
     text: 'Do not generate this.',
     enqueue: false,
   });
 
   const status = await api.status('abc');
   assert.equal(status.status, 'ready');
-  assert.equal(calls[2]!.path, '/api/rehearse/podcast/clips/abc');
+  assert.equal(status.queuePosition, 2);
+  assert.equal(calls[2]!.method, 'PodcastService.GetClip');
+  assert.deepEqual(calls[2]!.body, { key: 'abc' });
 });
 
 test('podcast video source needs a ready clip and a token', () => {

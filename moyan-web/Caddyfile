@@ -2,6 +2,11 @@
     root * /usr/share/caddy/html
     encode gzip
 
+    # 统一登录能力已独立到 micro-auth-backend；保留 /api 前缀直接反代。
+    handle /api/auth/* {
+        reverse_proxy micro-auth-backend:4326
+    }
+
     # API 反向代理到后端（保留 /api 前缀，后端路由均挂在 /api 下；
     # 必须放在 SPA 回退之前，否则 try_files 会把 /api/* 重写为 /index.html）
     handle /api/* {

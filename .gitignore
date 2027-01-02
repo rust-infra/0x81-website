@@ -23,6 +23,23 @@ moyan-backend/data/
 rehearse-backend/data/
 x402-gateway/data/
 x402-gateway/target/
+
+# 构建产物与依赖缓存。各子项目自己的 .gitignore 只覆盖自己，
+# 快照/checkpoint 工具可能不读嵌套 .gitignore，会把 GB 级 target/node_modules
+# 当成新文件，导致 checkpoint 被跳过。这里统一锚定为目录模式（只匹配目录，
+# 不匹配同名文件），避免重蹈裸 `data` 的覆辙。
+**/target/
+**/node_modules/
+**/dist/
+**/build/
+**/.astro/
+**/.dart_tool/
+**/.next/
+**/.turbo/
+**/.vite/
+**/.gradle/
+**/Pods/
+**/coverage/
 .env
 /bin/
 

@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package admin.v1;
+
+import "common/v1/result.proto";
+import "admin/v1/model.proto";
+
+service ConfigService {
+  rpc ListConfigs(ListConfigsRequest) returns (ListConfigsResponse);
+  rpc GetConfig(GetConfigRequest) returns (ConfigEntryResponse);
+  rpc UpsertConfig(UpsertConfigRequest) returns (ConfigEntryResponse);
+  rpc DeleteConfig(DeleteConfigRequest) returns (DeleteConfigResponse);
+}
+
+message ListConfigsRequest {}
+
+message ListConfigsResponse {
+  repeated ConfigEntry items = 1;
+  uint64 total = 2;
+  common.v1.Result result = 100;
+}
+
+message GetConfigRequest {
+  string key = 1;
+}
+
+message UpsertConfigRequest {
+  string key = 1;
+  string value_json = 2;
+}
+
+message ConfigEntryResponse {
+  ConfigEntry entry = 1;
+  common.v1.Result result = 100;
+}
+
+message DeleteConfigRequest {
+  string key = 1;
+}
+
+message DeleteConfigResponse {
+  common.v1.Result result = 100;
+}

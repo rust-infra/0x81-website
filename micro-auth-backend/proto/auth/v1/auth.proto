@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package auth.v1;
+
+import "common/v1/result.proto";
+
+service AuthService {
+  rpc VerifyToken(VerifyTokenRequest) returns (VerifyTokenResponse);
+  rpc Health(HealthRequest) returns (HealthResponse);
+}
+
+message VerifyTokenRequest {
+  string token = 1;
+}
+
+message VerifyTokenResponse {
+  string user_id = 1;
+  string email = 2;
+  string name = 3;
+  string status = 4;
+  int64 expires_at = 5;
+  int64 issued_at = 6;
+  common.v1.Result result = 100;
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  string status = 1;
+  string service = 2;
+  string version = 3;
+  common.v1.Result result = 100;
+}

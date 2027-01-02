@@ -2,12 +2,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getRehearseSettings, updateRehearseSettings } from "./admin";
 import { setAdminToken } from "./client";
 
-function jsonResponse(data: unknown) {
-  return new Response(JSON.stringify({ success: true, data }), {
+function rpcResponse(payload: unknown) {
+  return new Response(JSON.stringify(payload), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
 }
+
+const WIRE = {
+  settings: {
+    dailyTurnLimit: 100,
+    enabled: true,
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+    temperature: 0.3,
+    apiKeySet: false,
+    apiKeyMasked: null,
+  },
+};
 
 const SAMPLE = {
   daily_turn_limit: 100,
@@ -25,30 +37,30 @@ describe("rehearse settings api", () => {
     sessionStorage.clear();
   });
 
-  it("GETs /api/admin/settings/rehearse and unwraps the envelope", async () => {
+  it("calls RehearseSettingsService.GetSettings", async () => {
     setAdminToken("t");
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(SAMPLE));
+    const fetchMock = vi.fn().mockResolvedValue(rpcResponse(WIRE));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await getRehearseSettings();
-
-    expect(result).toEqual(SAMPLE);
-    // Caddy 在同一个 origin 上按路径分流到 4324，前端不该出现端口号。
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/admin/settings/rehearse");
+    await expect(getRehearseSettings()).resolves.toEqual(SAMPLE);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1");
+    expect(new Headers(init.headers).get("Micro-Method")).toBe(
+      "RehearseSettingsService.GetSettings",
+    );
   });
 
-  it("PUTs only the provided fields (partial update) with the admin token", async () => {
+  it("sends only provided fields as a partial update", async () => {
     setAdminToken("t");
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(SAMPLE));
+    const fetchMock = vi.fn().mockResolvedValue(rpcResponse(WIRE));
     vi.stubGlobal("fetch", fetchMock);
 
     await updateRehearseSettings({ api_key: "sk-test" });
 
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/admin/settings/rehearse");
-    expect(init.method).toBe("PUT");
-    // 只带 api_key：整对象回传会把没传的 daily_turn_limit 重置掉。
-    expect(JSON.parse(init.body as string)).toEqual({ api_key: "sk-test" });
-    expect(new Headers(init.headers).get("X-Admin-Token")).toBe("t");
+    const [, init] = fetchMock.mock.calls[0];
+    expect(new Headers(init.headers).get("Micro-Method")).toBe(
+      "RehearseSettingsService.UpdateSettings",
+    );
+    expect(JSON.parse(init.body as string)).toEqual({ apiKey: "sk-test" });
   });
 });

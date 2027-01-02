@@ -1,7 +1,6 @@
-pub mod admin;
 pub mod coach;
-pub mod auth;
 pub mod health;
+pub mod internal;
 pub mod podcast;
 pub mod settings;
 pub mod sync;

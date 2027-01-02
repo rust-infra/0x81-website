@@ -1,4 +1,6 @@
-import type { ApiRequest } from './api-client';
+import type { MicroRequest } from './api-client';
+
+const SERVICE = 'micro-rehearse-backend';
 
 export type PodcastClipState =
   | 'missing'
@@ -29,16 +31,40 @@ export interface PodcastClipSource {
   headers: { Authorization: string };
 }
 
-export function createPodcastClipApi(request: ApiRequest): PodcastClipApi {
+function normalizeClip(value: Partial<PodcastClipStatus>): PodcastClipStatus {
+  const clip: PodcastClipStatus = {
+    key: value.key ?? '',
+    status: value.status ?? 'missing',
+  };
+  if (value.url) clip.url = value.url;
+  if (value.error) clip.error = value.error;
+  if (typeof value.queuePosition === 'number') {
+    clip.queuePosition = value.queuePosition;
+  }
+  if (value.version) clip.version = value.version;
+  return clip;
+}
+
+export function createPodcastClipApi(micro: MicroRequest): PodcastClipApi {
   return {
-    request: (text, options) =>
-      request<PodcastClipStatus>('/api/rehearse/podcast/clips', {
-        method: 'POST',
-        body: JSON.stringify({ text, enqueue: options?.enqueue }),
-      }),
-    status: (key) =>
-      request<PodcastClipStatus>(
-        `/api/rehearse/podcast/clips/${encodeURIComponent(key)}`
+    request: async (text, options) => {
+      const body: Record<string, unknown> = { text };
+      if (options?.enqueue !== undefined) body.enqueue = options.enqueue;
+      return normalizeClip(
+        await micro<Partial<PodcastClipStatus>>(
+          SERVICE,
+          'PodcastService.CreateClip',
+          body
+        )
+      );
+    },
+    status: async (key) =>
+      normalizeClip(
+        await micro<Partial<PodcastClipStatus>>(
+          SERVICE,
+          'PodcastService.GetClip',
+          { key }
+        )
       ),
   };
 }

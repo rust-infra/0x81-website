@@ -15,6 +15,15 @@
 - 缺少 `Micro-Service` / `Micro-Method` 时返回结构化 `400`。
 - 后端返回 `Micro-Error` 时，网关把错误码映射为 HTTP 状态码并返回同样的 JSON 错误。
 - 请求体默认上限 16 MiB，可通过 `GATEWAY_MAX_BODY_BYTES` 调整。
+- 按服务鉴权：`GATEWAY_AUTH_SERVICES` 中的服务必须带 `GATEWAY_AUTH_HEADER`
+  （默认 `X-Admin-Token`）且与 `GATEWAY_AUTH_TOKEN` 一致，否则返回 `401`；
+  未配置 token 时对受保护服务返回 `503`（fail closed）。`detail` 按
+  `Accept-Language` 返回中英文；校验通过后 header 仍会转发给内部服务。
+- 用户 JWT：`GATEWAY_USER_AUTH_SERVICES` 中的服务必须带 `Authorization: Bearer <JWT>`；
+  网关调用 `GATEWAY_USER_AUTH_SERVICE`（默认 `micro-auth-backend`）的
+  `AuthService.VerifyToken` 校验，失败统一返回 `401`/`503`。校验通过后网关剥离客户端
+  传入的 `X-User-*` 与 `Authorization`，再注入 `X-User-Id` / `X-User-Status` /
+  `X-User-Email` / `X-User-Name`。网关不持有 `AUTH_JWT_SECRET`，不本地验签。
 - 当前只支持 unary RPC（`Client::call_raw`）；`StreamRun` 等服务端流方法暂不能通过
   `/api/v1` 调用，需要直连 rust-micro gRPC。
 - 内部服务的领域错误（例如 `common.v1.Result`）由服务放在 200 JSON 响应体中，网关原样返回；
@@ -59,6 +68,11 @@ curl -sS -X POST http://127.0.0.1:8080/api/v1 \
 | `GATEWAY_SERVICE_VERSION` | `1.0.0` | 网关注册版本 |
 | `GATEWAY_LISTEN_ADDR` | `0.0.0.0:8080` | HTTP 监听地址 |
 | `GATEWAY_MAX_BODY_BYTES` | `16777216` | 请求体上限（字节） |
+| `GATEWAY_AUTH_SERVICES` | `micro-admin-backend` | 需要鉴权的服务名，逗号分隔；置空关闭网关鉴权 |
+| `GATEWAY_AUTH_HEADER` | `X-Admin-Token` | 鉴权头名 |
+| `GATEWAY_AUTH_TOKEN` | 无（列表非空时必填） | 共享鉴权 token；为空时受保护服务返回 `503` |
+| `GATEWAY_USER_AUTH_SERVICES` | 空 | 需要用户 JWT 的服务名，逗号分隔，如 `micro-rehearse-backend` |
+| `GATEWAY_USER_AUTH_SERVICE` | `micro-auth-backend` | 提供 `AuthService.VerifyToken` 的认证服务名 |
 | `MICRO_TRANSPORT` | `grpc` | 网关对内的 rust-micro transport |
 | `MICRO_REGISTRY` | 由 rust-micro 决定（mDNS） | 服务发现，如 `mdns` / `etcd` / `consul` |
 
@@ -77,4 +91,4 @@ curl -sS -X POST http://127.0.0.1:8080/api/v1 \
 cargo test
 ```
 
-`tests/gateway.rs` 使用真实 `GrpcTransport`、内存 registry 和后端 `Server` 覆盖 JSON 原样转发、响应原样返回、header 路由、别名、错误映射、body 上限与 `/health`。
+`tests/gateway.rs` 使用真实 `GrpcTransport`、内存 registry 和后端 `Server` 覆盖 JSON 原样转发、响应原样返回、header 路由、别名、错误映射、body 上限、管理端静态令牌鉴权、用户 JWT 鉴权与 `X-User-*` 注入/伪造头剥离（401/503/别名绕过/语言本地化）与 `/health`。

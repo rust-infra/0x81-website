@@ -1,9 +1,9 @@
-import { apiRequest } from './api';
+import { apiRequest, microRequest } from './api';
 import { createCoachApi } from './rehearse-api';
 import { createPodcastClipApi } from './podcast-video';
 
-export const coachApi = createCoachApi(apiRequest);
-export const podcastClipApi = createPodcastClipApi(apiRequest);
+export const coachApi = createCoachApi(microRequest, apiRequest);
+export const podcastClipApi = createPodcastClipApi(microRequest);
 export const getCoachQuota = coachApi.getQuota;
 export const listCoachScenarios = coachApi.listScenarios;
 export const draftCoachScenario = coachApi.draftScenario;

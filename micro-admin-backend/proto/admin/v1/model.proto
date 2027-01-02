@@ -1,0 +1,185 @@
+syntax = "proto3";
+
+package admin.v1;
+
+message CardExample {
+  string id = 1;
+  string sentence_en = 2;
+  string translation_zh = 3;
+}
+
+message CardExampleInput {
+  optional string id = 1;
+  string sentence_en = 2;
+  string translation_zh = 3;
+}
+
+message StringList {
+  repeated string items = 1;
+}
+
+message CardExampleList {
+  repeated CardExampleInput items = 1;
+}
+
+message Deck {
+  string id = 1;
+  string owner_user_id = 2;
+  optional string source_key = 3;
+  string name = 4;
+  string description = 5;
+  optional string color = 6;
+  int32 version = 7;
+  int32 sort_order = 8;
+  bool is_active = 9;
+  uint64 card_count = 10;
+  string created_at = 11;
+  string updated_at = 12;
+}
+
+message Card {
+  string id = 1;
+  string deck_id = 2;
+  string front = 3;
+  string back = 4;
+  optional string pronunciation = 5;
+  repeated string tags = 6;
+  repeated CardExample examples = 7;
+  string created_at = 8;
+  string updated_at = 9;
+}
+
+message ImportErrorItem {
+  string sheet = 1;
+  uint32 row = 2;
+  string field = 3;
+  string message = 4;
+}
+
+message ImportResult {
+  uint32 created_decks = 1;
+  uint32 updated_decks = 2;
+  uint32 created_cards = 3;
+  uint32 updated_cards = 4;
+}
+
+message AdminUser {
+  string id = 1;
+  string email = 2;
+  string name = 3;
+  string provider = 4;
+  string status = 5;
+  string role = 6;
+  string created_at = 7;
+  optional string last_login_at = 8;
+  optional string last_sync_at = 9;
+}
+
+message AdminDeckSummary {
+  string id = 1;
+  string name = 2;
+  uint64 card_count = 3;
+  bool is_system = 4;
+}
+
+message AdminSyncSummary {
+  optional string last_sync_at = 1;
+  uint64 recent_sync_count = 2;
+}
+
+message LlmSettings {
+  string base_url = 1;
+  string model = 2;
+  float temperature = 3;
+  bool api_key_set = 4;
+  optional string api_key_masked = 5;
+}
+
+message SttSettings {
+  string provider = 1;
+  bool enabled = 2;
+  string model = 3;
+  string base_url = 4;
+  bool api_key_set = 5;
+  optional string api_key_masked = 6;
+  bool configured = 7;
+}
+
+message TtsSettings {
+  string provider = 1;
+  bool enabled = 2;
+  string model = 3;
+  string base_url = 4;
+  string voice = 5;
+  bool api_key_set = 6;
+  optional string api_key_masked = 7;
+  bool configured = 8;
+}
+
+message PodcastConfig {
+  bool app_enabled = 1;
+  bool web_enabled = 2;
+  string youtube_api_key = 3;
+}
+
+message RehearseSettings {
+  uint32 daily_turn_limit = 1;
+  bool enabled = 2;
+  string base_url = 3;
+  string model = 4;
+  float temperature = 5;
+  bool api_key_set = 6;
+  optional string api_key_masked = 7;
+}
+
+message ConfigEntry {
+  string key = 1;
+  // JSON-encoded arbitrary value. The JSON API exposes this as `value`.
+  string value_json = 2;
+  string updated_at = 3;
+}
+
+message DraftCard {
+  string front = 1;
+  string back = 2;
+  optional string pronunciation = 3;
+  repeated string tags = 4;
+  repeated CardExampleInput examples = 5;
+}
+
+message CollectImportTarget {
+  string mode = 1;
+  optional string name = 2;
+  optional string description = 3;
+  optional string source_key = 4;
+  optional string deck_id = 5;
+}
+
+message CollectJobListItem {
+  string id = 1;
+  string url = 2;
+  optional string proxy = 3;
+  string status = 4;
+  string step = 5;
+  optional string error = 6;
+  optional string video_id = 7;
+  optional string title = 8;
+  optional string language = 9;
+  optional string source_url = 10;
+  uint64 draft_card_count = 11;
+  bool truncated = 12;
+  bool cancel_requested = 13;
+  string created_at = 14;
+  string updated_at = 15;
+  optional string started_at = 16;
+  optional string finished_at = 17;
+  optional string llm_started_at = 18;
+  uint32 llm_chunk_done = 19;
+  uint32 llm_chunk_total = 20;
+}
+
+message CollectJob {
+  CollectJobListItem item = 1;
+  optional string caption_text = 2;
+  repeated DraftCard draft_cards = 3;
+}

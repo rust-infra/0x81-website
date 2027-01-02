@@ -2,19 +2,17 @@
     root * /usr/share/caddy/html
     encode gzip
 
-    # 职演（Rehearse）的设置接口走**路径分流**（§6.4）：管理端只有一个 LLM
-    # 表单，保存时双写两个后端——墨言那份走下面的 /api/*，职演那份走这里。
-    #
-    # ⚠️ 必须放在 `handle /api/*` **之前**：Caddy 的 handle 按书写顺序匹配，
-    # 放后面就永远轮不到，表现是「后台的职演区块一直 404」。
-    handle /api/admin/settings/rehearse* {
-        reverse_proxy rehearse-backend:4324
+    # 音频下载走 micro-admin-backend 的内部 HTTP 端点（需要 X-Admin-Token）。
+    # 必须放在 `/api/*` 之前。
+    handle /api/admin/files/* {
+        reverse_proxy micro-admin-backend:4325
     }
 
-    # API 反向代理到后端（必须放在 SPA 回退之前，
+    # 所有管理 API 都走 micro-gateway 的微服务协议。
+    # 必须放在 SPA 回退之前，
     # 否则 try_files 会把 /api/* 重写为 /index.html）
     handle /api/* {
-        reverse_proxy moyan-backend:4323
+        reverse_proxy micro-gateway:8080
     }
 
     # SPA 路由回退（仅非 /api 路径）

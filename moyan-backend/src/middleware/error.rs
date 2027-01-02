@@ -4,8 +4,10 @@ use axum::{
     response::{IntoResponse, Json, Response},
 };
 use serde_json::json;
+use std::sync::Arc;
 use tracing::error;
 
+use crate::middleware::auth::TokenVerifier;
 use crate::models::ImportErrorItem;
 use crate::repositories::RepositoryError;
 use crate::services::Services;
@@ -14,15 +16,9 @@ use crate::services::Services;
 #[derive(Clone)]
 pub struct AppState {
     pub services: Services,
-    pub jwt_secret: String,
-    pub google_client_id: String,
-    pub google_client_secret: String,
-    pub google_redirect_url: String,
-    pub google_mobile_client_id: String,
-    pub google_mobile_client_secret: String,
-    pub google_mobile_redirect_url: String,
-    pub admin_token: String,
-    pub telegram_bot_token: String,
+    pub auth_verifier: Arc<dyn TokenVerifier>,
+    /// Shared secret guarding `/internal/*` endpoints (mapped from `AUTH_ADMIN_TOKEN`).
+    pub internal_token: String,
     /// 是否允许非 JWT 的 legacy token 兜底认证（仅开发；线上必须为 false）。
     /// 详见 `middleware::auth::legacy_token_auth_allowed`。
     pub allow_legacy_token_auth: bool,

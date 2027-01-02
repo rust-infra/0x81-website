@@ -5,8 +5,9 @@ use axum::{
     routing::get,
 };
 use std::net::SocketAddr;
+use std::sync::Arc;
 use tower_http::{compression::CompressionLayer, cors::CorsLayer, trace::TraceLayer};
-use tracing::{Level, info, warn};
+use tracing::{Level, info};
 use tracing_subscriber::FmtSubscriber;
 
 mod controllers;
@@ -18,7 +19,7 @@ mod services;
 
 use crate::middleware::error::AppState;
 use crate::repositories::repository_from_env;
-use crate::routes::{admin, auth, coach, health, podcast, settings, sync, typing, vocabulary};
+use crate::routes::{coach, health, internal, podcast, settings, sync, typing, vocabulary};
 use crate::services::Services;
 
 fn parse_allowed_origins() -> Vec<HeaderValue> {
@@ -56,12 +57,11 @@ fn build_app(state: AppState) -> Router {
             ACCEPT,
             HeaderName::from_static("x-requested-with"),
             HeaderName::from_static("x-client-id"),
-            HeaderName::from_static("x-admin-token"),
         ])
         .allow_credentials(true);
 
     Router::new()
-        .nest("/api/auth", auth::routes())
+        .nest("/internal", internal::routes())
         .route("/api/settings", settings::router())
         .route("/api/settings/", settings::router())
         .nest("/api/sync", sync::routes())
@@ -71,7 +71,6 @@ fn build_app(state: AppState) -> Router {
         .nest("/api/type", typing::routes())
         .nest("/api/health", health::routes())
         .nest("/api/coach", coach::routes())
-        .nest("/api/admin", admin::routes())
         .route("/", get(root_handler))
         .layer(Extension(state.clone()))
         .layer(CompressionLayer::new())
@@ -143,31 +142,16 @@ mod tests {
         Ok(())
     }
 
-    /// 与 `test_state()` 的 `jwt_secret` 配对的真 JWT。
+    /// Token accepted by `TestTokenVerifier` (replaces signed JWTs in tests).
     ///
-    /// 这些路由测试原本发的是非 JWT 的 `Bearer test-token`——那是 legacy 兜底路径
-    /// 才认的值。`allow_legacy_token_auth` 默认关闭后（见 `middleware::auth`）它们
-    /// 全部 401；改成签一个真的 HS256 token，测试才走线上真实的鉴权路径。
+    /// Production verifies tokens through `micro-auth-backend`; tests use the
+    /// in-process verifier to keep them deterministic.
     fn test_bearer() -> String {
         test_bearer_for("test-user")
     }
 
     fn test_bearer_for(sub: &str) -> String {
-        use crate::middleware::auth::Claims;
-        let claims = Claims {
-            sub: sub.to_string(),
-            email: "test@example.com".to_string(),
-            name: "Test User".to_string(),
-            status: "active".to_string(),
-            exp: 4_102_444_800, // 2100-01-01，测试用的长期有效值
-            iat: 0,
-        };
-        jsonwebtoken::encode(
-            &jsonwebtoken::Header::default(),
-            &claims,
-            &jsonwebtoken::EncodingKey::from_secret(b"test-secret"),
-        )
-        .expect("encode test JWT")
+        crate::middleware::auth::test_token(sub)
     }
 
     /// 预建一个测试用户并返回它的 id。
@@ -193,15 +177,8 @@ mod tests {
     fn test_state(repository: Arc<SqliteRepositories>) -> AppState {
         AppState {
             services: Services::new(repository),
-            jwt_secret: "test-secret".to_string(),
-            google_client_id: String::new(),
-            google_client_secret: String::new(),
-            google_redirect_url: String::new(),
-            google_mobile_client_id: String::new(),
-            google_mobile_client_secret: String::new(),
-            google_mobile_redirect_url: String::new(),
-            admin_token: String::new(),
-            telegram_bot_token: String::new(),
+            auth_verifier: Arc::new(crate::middleware::auth::TestTokenVerifier),
+            internal_token: "test-internal-token".to_string(),
             allow_legacy_token_auth: false,
         }
     }
@@ -691,325 +668,6 @@ mod tests {
         Ok(())
     }
 
-    /// 管理端配额设置：需要 X-Admin-Token，默认 100，写完能读回。
-    #[tokio::test]
-    async fn admin_coach_settings_require_token_and_round_trip() -> anyhow::Result<()> {
-        let mut state = test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        ));
-        // `check_admin_token` 在 configured 为空时返回 503，所以测试必须显式设置 token
-        state.admin_token = "test-admin-token".to_string();
-        let app = build_app(state);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/settings/coach")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["daily_turn_limit"], 100);
-        assert_eq!(body["data"]["enabled"], true);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/coach")
-                    .header("x-admin-token", "test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"daily_turn_limit":250,"enabled":true}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["daily_turn_limit"], 250);
-
-        // 再读一次，确认真落库
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/settings/coach")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["daily_turn_limit"], 250);
-
-        Ok(())
-    }
-
-    /// 管理端 JSON 配置中心：鉴权、默认 `{}`、CRUD、非法 key 校验与持久化读回。
-    #[tokio::test]
-    async fn admin_configs_require_token_and_round_trip() -> anyhow::Result<()> {
-        let mut state = test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        ));
-        state.admin_token = "test-admin-token".to_string();
-        let app = build_app(state);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/configs")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/configs")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["total"], 0);
-        assert_eq!(body["data"]["items"].as_array().map(Vec::len), Some(0));
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/configs/feature.rollout")
-                    .header("x-admin-token", "test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(
-                        r#"{"value":{"enabled":true,"ratio":0.25}}"#,
-                    ))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["key"], "feature.rollout");
-        assert_eq!(body["data"]["value"]["enabled"], true);
-        assert_eq!(body["data"]["value"]["ratio"], 0.25);
-        assert!(body["data"]["updated_at"].is_string());
-
-        // 未显式传 value 时默认使用 JSON 空对象。
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/configs/ui.banner")
-                    .header("x-admin-token", "test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from("{}"))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["value"], serde_json::json!({}));
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/configs")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["total"], 2);
-        assert_eq!(body["data"]["items"][0]["key"], "feature.rollout");
-        assert_eq!(body["data"]["items"][1]["key"], "ui.banner");
-
-        // 覆盖为数组也可，value 允许任意合法 JSON。
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/configs/feature.rollout")
-                    .header("x-admin-token", "test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"value":[1,2,3]}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["value"], serde_json::json!([1, 2, 3]));
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/configs/feature.rollout")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["value"], serde_json::json!([1, 2, 3]));
-
-        // 非法 key 明确返回 400。
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/configs/bad%20key")
-                    .header("x-admin-token", "test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"value":{}}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("DELETE")
-                    .uri("/api/admin/configs/feature.rollout")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/configs/feature.rollout")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("DELETE")
-                    .uri("/api/admin/configs/feature.rollout")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        Ok(())
-    }
-
-    /// 管理端 STT 设置：需要 X-Admin-Token，默认未配置（provider=aliyun），写完能读回且密钥掩码。
-    #[tokio::test]
-    async fn admin_stt_settings_require_token_and_round_trip() -> anyhow::Result<()> {
-        let mut state = test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        ));
-        state.admin_token = "test-admin-token".to_string();
-        let app = build_app(state);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/settings/stt")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/settings/stt")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["provider"], "aliyun");
-        assert_eq!(body["data"]["enabled"], false);
-        assert_eq!(body["data"]["api_key_set"], false);
-        assert_eq!(body["data"]["configured"], false);
-        assert_eq!(body["data"]["model"], "qwen3-asr-flash");
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/stt")
-                    .header("x-admin-token", "test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"api_key":"sk-test-123456789"}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["api_key_set"], true);
-        assert_eq!(body["data"]["api_key_masked"], "sk-***6789");
-        assert_eq!(body["data"]["configured"], true);
-        assert_eq!(body["data"]["enabled"], false);
-
-        // 配置完整但未启用：enabled 单独更新，configured 保持 true
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/stt")
-                    .header("x-admin-token", "test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"enabled":true}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["configured"], true);
-        assert_eq!(body["data"]["enabled"], true);
-
-        // 读回确认落库
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/settings/stt")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["api_key_set"], true);
-        assert_eq!(body["data"]["enabled"], true);
-
-        // 未知 provider 拒绝
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/stt")
-                    .header("x-admin-token", "test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"provider":"google"}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        Ok(())
-    }
-
     /// 转写接口需要 JWT；未配置 STT 时返回 503（而不是消费配额）。
     #[tokio::test]
     async fn coach_transcribe_requires_auth_and_configured_stt() -> anyhow::Result<()> {
@@ -1095,147 +753,6 @@ mod tests {
             body["error"]["message"],
             "Speech recognition is disabled"
         );
-        Ok(())
-    }
-
-    /// 管理端 TTS 设置：需要 X-Admin-Token，默认未配置（provider=aliyun），写完能读回且密钥掩码。
-    #[tokio::test]
-    async fn admin_tts_settings_require_token_and_round_trip() -> anyhow::Result<()> {
-        let mut state = test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        ));
-        state.admin_token = "tts-test-admin-token".to_string();
-        let app = build_app(state);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/settings/tts")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/settings/tts")
-                    .header("x-admin-token", "tts-test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["provider"], "aliyun");
-        assert_eq!(body["data"]["enabled"], false);
-        assert_eq!(body["data"]["api_key_set"], false);
-        assert_eq!(body["data"]["configured"], false);
-        assert_eq!(body["data"]["model"], "qwen3-tts-flash");
-        assert_eq!(body["data"]["voice"], "Cherry");
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/tts")
-                    .header("x-admin-token", "tts-test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(
-                        r#"{"api_key":"dashscope-test-key-1234567890","voice":"Ethan"}"#,
-                    ))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["api_key_set"], true);
-        assert_eq!(body["data"]["configured"], true);
-        assert_eq!(body["data"]["enabled"], false);
-        assert_eq!(body["data"]["voice"], "Ethan");
-
-        // 配置完整后再显式启用
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/tts")
-                    .header("x-admin-token", "tts-test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"enabled":true}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["configured"], true);
-        assert_eq!(body["data"]["enabled"], true);
-
-        // 读回确认落库
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/settings/tts")
-                    .header("x-admin-token", "tts-test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["api_key_set"], true);
-        assert_eq!(body["data"]["enabled"], true);
-        assert_eq!(body["data"]["voice"], "Ethan");
-
-        // 切到 edge：无需 API Key 也算已配置
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/tts")
-                    .header("x-admin-token", "tts-test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"provider":"edge"}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["provider"], "edge");
-        assert_eq!(body["data"]["configured"], true);
-        assert_eq!(body["data"]["enabled"], true);
-        assert_eq!(body["data"]["voice"], "en-US-AriaNeural");
-
-        // 已配置的 provider 关闭启用标志后仍保留配置，但不再生效
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/tts")
-                    .header("x-admin-token", "tts-test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"enabled":false}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["configured"], true);
-        assert_eq!(body["data"]["enabled"], false);
-
-        // 未知 provider 拒绝
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri("/api/admin/settings/tts")
-                    .header("x-admin-token", "tts-test-admin-token")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"provider":"google"}"#))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         Ok(())
     }
 
@@ -1865,33 +1382,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn google_mobile_login_requires_server_config() -> anyhow::Result<()> {
-        let app = build_app(test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        )));
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/auth/google/mobile")
-                    .header("content-type", "application/json")
-                    .body(Body::from(serde_json::to_vec(&serde_json::json!({
-                        "code": "test-code"
-                    }))?))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let body = read_json(response).await?;
-        assert!(
-            body["error"]["message"]
-                .as_str()
-                .unwrap_or("")
-                .contains("not configured")
-        );
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn podcast_config_returns_feature_flag() -> anyhow::Result<()> {
         let app = build_app(test_state(Arc::new(
             SqliteRepositories::connect("sqlite::memory:").await?,
@@ -2044,185 +1534,6 @@ mod tests {
         Ok(())
     }
 
-    fn collect_job_fixture(status: &str, caption: Option<&str>) -> crate::models::CollectJob {
-        crate::models::CollectJob {
-            id: "cjob_dl".to_string(),
-            url: "https://www.youtube.com/watch?v=LqG1q5NpOBE".to_string(),
-            proxy: None,
-            status: status.to_string(),
-            step: "ready".to_string(),
-            error: None,
-            video_id: Some("LqG1q5NpOBE".to_string()),
-            title: Some("Unit 3: Daily Life".to_string()),
-            language: Some("en".to_string()),
-            source_url: Some("https://www.youtube.com/watch?v=LqG1q5NpOBE".to_string()),
-            caption_text: caption.map(str::to_string),
-            draft_cards: Vec::new(),
-            truncated: false,
-            cancel_requested: false,
-            created_at: "2026-08-01T00:00:00Z".to_string(),
-            updated_at: "2026-08-01T00:00:00Z".to_string(),
-            started_at: Some("2026-08-01T00:00:00Z".to_string()),
-            finished_at: Some("2026-08-01T00:00:00Z".to_string()),
-            llm_started_at: None,
-            llm_chunk_done: 0,
-            llm_chunk_total: 0,
-        }
-    }
-
-    #[tokio::test]
-    async fn collect_job_captions_download_returns_text_attachment() -> anyhow::Result<()> {
-        use crate::repositories::VocabularyRepository;
-
-        let repo = Arc::new(SqliteRepositories::connect("sqlite::memory:").await?);
-        repo.collect_job_insert(&collect_job_fixture("ready", Some("Hello world caption")))
-            .await?;
-        let mut state = test_state(repo);
-        state.admin_token = "test-admin-token".to_string();
-        let app = build_app(state);
-
-        // without admin token: 401
-        let unauthorized = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/collect/youtube/jobs/cjob_dl/captions")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
-
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/collect/youtube/jobs/cjob_dl/captions")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert!(
-            response
-                .headers()
-                .get("content-type")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("")
-                .starts_with("text/plain")
-        );
-        let disposition = response
-            .headers()
-            .get("content-disposition")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_string();
-        assert!(disposition.contains("attachment;"));
-        assert!(disposition.contains("Unit_3_Daily_Life-LqG1q5NpOBE.txt"));
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
-        assert_eq!(bytes.as_ref(), b"Hello world caption");
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn collect_job_captions_download_404_when_missing_or_absent() -> anyhow::Result<()> {
-        use crate::repositories::VocabularyRepository;
-
-        let repo = Arc::new(SqliteRepositories::connect("sqlite::memory:").await?);
-        repo.collect_job_insert(&collect_job_fixture("fetching_captions", None))
-            .await?;
-        let mut state = test_state(repo);
-        state.admin_token = "test-admin-token".to_string();
-        let app = build_app(state);
-
-        let no_caption = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/collect/youtube/jobs/cjob_dl/captions")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(no_caption.status(), StatusCode::NOT_FOUND);
-
-        let missing_job = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/collect/youtube/jobs/nope/captions")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(missing_job.status(), StatusCode::NOT_FOUND);
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn collect_job_audio_download_uses_stub_and_returns_attachment() -> anyhow::Result<()> {
-        use crate::repositories::VocabularyRepository;
-
-        let _guard = TEST_ENV_MUTEX.lock().await;
-        let cache = std::env::temp_dir().join(format!(
-            "moyan-collect-audio-test-{}",
-            uuid::Uuid::new_v4()
-        ));
-        let cache_dir = cache.to_string_lossy().to_string();
-        let _cache_env = EnvGuard::set("PODCAST_CACHE_DIR", &cache_dir);
-        let _stub_env = EnvGuard::set("MOYAN_COLLECT_STUB", "1");
-
-        let repo = Arc::new(SqliteRepositories::connect("sqlite::memory:").await?);
-        repo.collect_job_insert(&collect_job_fixture("ready", Some("hi")))
-            .await?;
-        let mut state = test_state(repo);
-        state.admin_token = "test-admin-token".to_string();
-        let app = build_app(state);
-
-        let make_get = |id: &str| -> anyhow::Result<_> {
-            Ok(app.clone().oneshot(
-                Request::builder()
-                    .uri(format!("/api/admin/collect/youtube/jobs/{id}/audio"))
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            ))
-        };
-
-        let response = make_get("cjob_dl")?.await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response
-                .headers()
-                .get("content-type")
-                .and_then(|v| v.to_str().ok()),
-            Some("audio/mpeg")
-        );
-        let disposition = response
-            .headers()
-            .get("content-disposition")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_string();
-        assert!(disposition.contains("attachment;"));
-        assert!(disposition.contains("Unit_3_Daily_Life-LqG1q5NpOBE.mp3"));
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
-        assert_eq!(bytes.as_ref(), b"stub-audio");
-
-        // Second download hits the shared cache and still succeeds.
-        let second = make_get("cjob_dl")?.await?;
-        assert_eq!(second.status(), StatusCode::OK);
-
-        let missing = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/admin/collect/youtube/jobs/nope/audio")
-                    .header("x-admin-token", "test-admin-token")
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-
-        let _ = std::fs::remove_dir_all(&cache);
-        Ok(())
-    }
-
     /// 设置一个环境变量，测试结束（含 panic）时自动清掉。
     struct EnvGuard {
         key: &'static str,
@@ -2246,426 +1557,69 @@ mod tests {
         }
     }
 
-    fn kimi_test_env(base: &str) -> [EnvGuard; 3] {
-        [
-            EnvGuard::set("MOYAN_KIMI_BASE_URL", base),
-            EnvGuard::set("NO_PROXY", "127.0.0.1,localhost"),
-            EnvGuard::set("no_proxy", "127.0.0.1,localhost"),
-        ]
-    }
-
-    /// 一个假的 Kimi：`/api/oauth/token` 返回给定的授权结果，
-    /// `/api/oauth/userinfo` 按 `verified` 放行或 401。
-    async fn start_kimi_stub(access_token: Option<&str>, verified: bool) -> String {
-        use axum::{
-            Json, Router,
-            routing::{get, post},
-        };
-
-        let token_body = match access_token {
-            Some(token) => serde_json::json!({ "access_token": token, "token_type": "Bearer" }),
-            None => serde_json::json!({ "error": "authorization_pending" }),
-        };
-        let userinfo_body = if verified {
-            serde_json::json!({ "sub": "kimi-user-1", "name": "Kimi User", "email": "k@kimi.user" })
-        } else {
-            serde_json::json!({ "code": "unauthenticated" })
-        };
-
-        let app = Router::new()
-            .route(
-                "/api/oauth/token",
-                post(move || {
-                    let body = token_body.clone();
-                    async move { Json(body) }
-                }),
-            )
-            .route(
-                "/api/oauth/userinfo",
-                get(move || {
-                    let body = userinfo_body.clone();
-                    let status = if verified {
-                        StatusCode::OK
-                    } else {
-                        StatusCode::UNAUTHORIZED
-                    };
-                    async move { (status, Json(body)) }
-                }),
-            );
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind kimi stub");
-        let addr = listener.local_addr().expect("kimi stub addr");
-        tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
-        });
-        format!("http://{addr}")
-    }
-
-    fn kimi_poll_request(device_code: &str) -> anyhow::Result<Request<Body>> {
-        Ok(Request::builder()
-            .method("POST")
-            .uri("/api/auth/kimi/token")
-            .header("content-type", "application/json")
-            .body(Body::from(serde_json::to_vec(
-                &serde_json::json!({ "device_code": device_code, "device_id": "d-1" }),
-            )?))?)
-    }
-
-    /// 假 Kimi，模拟 2026-09-18 的上游故障：`/api/oauth/userinfo` 拒收 Kimi **自家**
-    /// 刚签发的 ES256 token，而 `/api/oauth/token` 的 refresh_token 校验正常
-    /// （由 `refresh_accepted` 决定是否放行）。
-    async fn start_kimi_es256_stub(refresh_accepted: bool, access_token: &str) -> String {
-        use axum::{
-            Json, Router,
-            body::Bytes,
-            routing::{get, post},
-        };
-
-        let access_token = access_token.to_string();
-        let app = Router::new()
-            .route(
-                "/api/oauth/token",
-                post(move |body: Bytes| {
-                    let access_token = access_token.clone();
-                    async move {
-                        // refresh 复核请求 vs. device flow 轮询请求，按 grant_type 区分。
-                        if String::from_utf8_lossy(&body).contains("grant_type=refresh_token") {
-                            let status = if refresh_accepted {
-                                StatusCode::OK
-                            } else {
-                                StatusCode::UNAUTHORIZED
-                            };
-                            let body = if refresh_accepted {
-                                serde_json::json!({
-                                    "access_token": access_token,
-                                    "token_type": "Bearer",
-                                })
-                            } else {
-                                serde_json::json!({ "error": "invalid_grant" })
-                            };
-                            (status, Json(body))
-                        } else {
-                            (
-                                StatusCode::OK,
-                                Json(serde_json::json!({
-                                    "access_token": access_token,
-                                    "refresh_token": "kimi-refresh-token",
-                                    "token_type": "Bearer",
-                                    "expires_in": 900,
-                                    "scope": "kimi-code",
-                                })),
-                            )
-                        }
-                    }
-                }),
-            )
-            .route(
-                "/api/oauth/userinfo",
-                get(|| async {
-                    (
-                        StatusCode::UNAUTHORIZED,
-                        Json(serde_json::json!({
-                            "code": "unauthenticated",
-                            "message": "invalid user token: token signature is invalid: \
-                                        signing method ES256 is invalid",
-                            "details": [{}],
-                        })),
-                    )
-                }),
-            );
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind kimi stub");
-        let addr = listener.local_addr().expect("kimi stub addr");
-        tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
-        });
-        format!("http://{addr}")
-    }
-
-    /// 构造一个 Kimi 形态的 access token（`alg: ES256` + 给定 claims）。
-    /// 签名是假的——我们本地不验签，真实性由 stub 的 refresh 复核代表。
-    fn es256_access_token(sub: &str, iss: &str, token_type: &str) -> String {
-        fn b64url(input: &str) -> String {
-            const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-            let bytes = input.as_bytes();
-            let mut out = String::new();
-            for chunk in bytes.chunks(3) {
-                let b = [
-                    chunk[0],
-                    *chunk.get(1).unwrap_or(&0),
-                    *chunk.get(2).unwrap_or(&0),
-                ];
-                let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-                out.push(TABLE[(n >> 18) as usize & 63] as char);
-                out.push(TABLE[(n >> 12) as usize & 63] as char);
-                if chunk.len() > 1 {
-                    out.push(TABLE[(n >> 6) as usize & 63] as char);
-                }
-                if chunk.len() > 2 {
-                    out.push(TABLE[n as usize & 63] as char);
-                }
-            }
-            out
-        }
-
-        let header = b64url(
-            &serde_json::json!({
-                "alg": "ES256",
-                "kid": "d4cbb48f550952c67a011c2e98dee27fad4325fb",
-                "typ": "JWT",
-            })
-            .to_string(),
-        );
-        let payload = b64url(
-            &serde_json::json!({
-                "client_id": "17e5f671-d194-4dfb-9706-5516cb48c098",
-                "user_id": sub,
-                "scope": "kimi-code",
-                "type": token_type,
-                "iss": iss,
-                "sub": sub,
-                "exp": 4102444800u64,
-                "nbf": 0,
-                "iat": 0,
-                "jti": "j-1",
-            })
-            .to_string(),
-        );
-        format!("{header}.{payload}.c2ln")
-    }
-
-    /// 回归（2026-09-18 上游故障）：Kimi 的 userinfo 拒收自家 ES256 token 时，登录改走
-    /// refresh_token 复核——仍由 Kimi 复核，仍只把**我们自己的** JWT 回给客户端。
     #[tokio::test]
-    async fn kimi_login_falls_back_to_refresh_verification_when_userinfo_rejects_es256()
-    -> anyhow::Result<()> {
-        let _guard = TEST_ENV_MUTEX.lock().await;
-        let kimi_token = es256_access_token("kimi-user-1", "kimi-auth", "access");
-        let base = start_kimi_es256_stub(true, &kimi_token).await;
-        let _env = kimi_test_env(&base);
+    async fn internal_ensure_user_requires_token_and_marks_initialized() -> anyhow::Result<()> {
+        use crate::repositories::VocabularyRepository;
 
-        let app = build_app(test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        )));
-        let response = app.clone().oneshot(kimi_poll_request("dc-es256")?).await?;
-        assert_eq!(response.status(), StatusCode::OK);
+        let repo = Arc::new(SqliteRepositories::connect("sqlite::memory:").await?);
+        let state = test_state(repo.clone());
+        let sub = seed_test_user(&state).await;
+        let app = build_app(state);
+        let body = serde_json::to_vec(&serde_json::json!({ "user_id": sub }))?;
 
-        let body = read_json(response).await?;
-        let token = body["data"]["token"]
-            .as_str()
-            .expect("backend token in response")
-            .to_string();
-        assert!(
-            !body.to_string().contains(&kimi_token),
-            "响应体里不应出现 Kimi 的 access_token"
-        );
-        // 身份取自 token 的 `sub`（userinfo 不可用，只有占位资料）。
-        assert_eq!(body["data"]["user"]["name"], "Kimi User");
-        assert_eq!(body["data"]["user"]["email"], "kimi-use@kimi.user");
-
-        // 回给客户端的必须是我们自己签的 JWT。
-        let me = app
+        let unauthorized = app
+            .clone()
             .oneshot(
                 Request::builder()
-                    .uri("/api/auth/me")
-                    .header("authorization", format!("Bearer {token}"))
-                    .body(Body::empty())?,
+                    .method("POST")
+                    .uri("/internal/users/ensure")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.clone()))?,
             )
             .await?;
-        assert_eq!(me.status(), StatusCode::OK);
-        Ok(())
-    }
+        assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
 
-    /// refresh 兜底**不是**无条件信任：Kimi 不认 refresh_token 时仍然 401。
-    #[tokio::test]
-    async fn kimi_login_still_401_when_refresh_verification_fails() -> anyhow::Result<()> {
-        let _guard = TEST_ENV_MUTEX.lock().await;
-        let kimi_token = es256_access_token("kimi-user-1", "kimi-auth", "access");
-        let base = start_kimi_es256_stub(false, &kimi_token).await;
-        let _env = kimi_test_env(&base);
-
-        let app = build_app(test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        )));
-        let response = app.oneshot(kimi_poll_request("dc-es256-bad")?).await?;
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        Ok(())
-    }
-
-    /// refresh 通过也不代表 claims 可以乱信：issuer / token 类型不对照样拒绝。
-    #[tokio::test]
-    async fn kimi_refresh_fallback_rejects_foreign_issuer_tokens() -> anyhow::Result<()> {
-        let _guard = TEST_ENV_MUTEX.lock().await;
-        let foreign = es256_access_token("kimi-user-1", "evil-issuer", "access");
-        let base = start_kimi_es256_stub(true, &foreign).await;
-        let _env = kimi_test_env(&base);
-
-        let app = build_app(test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        )));
-        let response = app.oneshot(kimi_poll_request("dc-es256-iss")?).await?;
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        Ok(())
-    }
-
-    /// 回归（2026-09-19 事故）：兜底路径**没有**任何资料，不能把已有账号的昵称 /
-    /// 邮箱 / 头像写回占位值。
-    ///
-    /// 事故原样：`find_or_create` 是 upsert，而兜底路径只能用 `Kimi User` /
-    /// `{sub 前 8 字符}@kimi.user` 占位，于是 userinfo 坏着的每一天，每次 Kimi 登录
-    /// 都会把该账号的资料覆盖成占位值——手工改名改不牢。
-    #[tokio::test]
-    async fn kimi_refresh_fallback_keeps_existing_profile() -> anyhow::Result<()> {
-        let _guard = TEST_ENV_MUTEX.lock().await;
-        let kimi_token = es256_access_token("kimi-user-1", "kimi-auth", "access");
-        let base = start_kimi_es256_stub(true, &kimi_token).await;
-        let _env = kimi_test_env(&base);
-
-        let state = test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        ));
-        // 先有一个资料完整的账号（上游正常时登录过 / 用户改过昵称）。
-        state
-            .services
-            .auth
-            .find_or_create_user(crate::models::UserIdentity {
-                provider: "kimi",
-                provider_id: "kimi-user-1",
-                name: "张三",
-                email: "zhangsan@example.com",
-                avatar: Some("https://img.example.com/a.png"),
-            })
-            .await?;
-
-        let app = build_app(state);
-        let response = app.clone().oneshot(kimi_poll_request("dc-es256-keep")?).await?;
-        assert_eq!(response.status(), StatusCode::OK);
-
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["user"]["name"], "张三");
-        assert_eq!(body["data"]["user"]["email"], "zhangsan@example.com");
-        assert_eq!(
-            body["data"]["user"]["avatar"],
-            "https://img.example.com/a.png"
-        );
-        assert_eq!(body["data"]["user"]["provider"], "kimi");
-        Ok(())
-    }
-
-    /// 反向约束：上游恢复、userinfo 又能给出真资料时，仍然要覆盖库里的旧值——不能
-    /// 因为"保护已有资料"就把账号永久钉在占位值上。
-    #[tokio::test]
-    async fn kimi_userinfo_profile_still_overwrites_stored_values() -> anyhow::Result<()> {
-        let _guard = TEST_ENV_MUTEX.lock().await;
-        let base = start_kimi_stub(Some("kimi-access-token"), true).await;
-        let _env = kimi_test_env(&base);
-
-        let state = test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        ));
-        state
-            .services
-            .auth
-            .find_or_create_user(crate::models::UserIdentity {
-                provider: "kimi",
-                provider_id: "kimi-user-1",
-                name: "旧昵称",
-                email: "old@example.com",
-                avatar: None,
-            })
-            .await?;
-
-        let app = build_app(state);
-        let response = app.oneshot(kimi_poll_request("dc-1")?).await?;
-        assert_eq!(response.status(), StatusCode::OK);
-
-        // stub 的 userinfo 返回 name="Kimi User"、email="k@kimi.user"。
-        let body = read_json(response).await?;
-        assert_eq!(body["data"]["user"]["name"], "Kimi User");
-        assert_eq!(body["data"]["user"]["email"], "k@kimi.user");
-        Ok(())
-    }
-
-    /// 现行登录路径：轮询拿到 Kimi 的 access_token 后由**服务端**去 userinfo 复核，
-    /// 只把我们的 JWT 回给客户端——Kimi 的 access_token 不离开服务端。
-    #[tokio::test]
-    async fn kimi_token_poll_returns_our_jwt_and_never_the_kimi_token() -> anyhow::Result<()> {
-        let _guard = TEST_ENV_MUTEX.lock().await;
-        let base = start_kimi_stub(Some("kimi-access-token"), true).await;
-        let _env = kimi_test_env(&base);
-
-        let app = build_app(test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        )));
-        let response = app.clone().oneshot(kimi_poll_request("dc-1")?).await?;
-        let body = read_json(response).await?;
-        let token = body["data"]["token"]
-            .as_str()
-            .expect("backend token in response")
-            .to_string();
-        assert_ne!(
-            token, "kimi-access-token",
-            "不能把 Kimi 的 access_token 当成我们的 JWT 回传"
-        );
-        assert!(
-            !body.to_string().contains("kimi-access-token"),
-            "响应体里不应出现 Kimi 的 access_token"
-        );
-        assert_eq!(body["data"]["user"]["name"], "Kimi User");
-
-        // 这个 token 必须是**我们自己签的**：能过 jwt_middleware。
-        let me = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/auth/me")
-                    .header("authorization", format!("Bearer {token}"))
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(me.status(), StatusCode::OK);
-        Ok(())
-    }
-
-    /// 回归：Kimi 不认的 token（伪造 / 过期）必须 401。
-    ///
-    /// 这条钉住的正是 2026-09-18 的漏洞——原先 `POST /api/auth/kimi` 本地解 JWT 取
-    /// `sub`，自签一个 token 就能冒充任何人。
-    #[tokio::test]
-    async fn kimi_token_poll_rejects_a_token_kimi_would_not_verify() -> anyhow::Result<()> {
-        let _guard = TEST_ENV_MUTEX.lock().await;
-        let base = start_kimi_stub(Some("forged-token"), false).await;
-        let _env = kimi_test_env(&base);
-
-        let app = build_app(test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        )));
-        let response = app.oneshot(kimi_poll_request("dc-2")?).await?;
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        Ok(())
-    }
-
-    /// 旧接口必须保持关闭：它不验签，任何人自签 `sub` 即可接管账号。
-    #[tokio::test]
-    async fn kimi_login_endpoint_is_gone() -> anyhow::Result<()> {
-        let app = build_app(test_state(Arc::new(
-            SqliteRepositories::connect("sqlite::memory:").await?,
-        )));
         let response = app
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/api/auth/kimi")
+                    .uri("/internal/users/ensure")
                     .header("content-type", "application/json")
-                    .body(Body::from(serde_json::to_vec(
-                        &serde_json::json!({ "access_token": "forged" }),
-                    )?))?,
+                    .header("authorization", "Bearer test-internal-token")
+                    .body(Body::from(body))?,
             )
             .await?;
-        assert_eq!(response.status(), StatusCode::GONE);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(
+            repo.get_system_decks_initialized_at(&sub)
+                .await?
+                .is_some()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn legacy_auth_and_admin_routes_are_removed() -> anyhow::Result<()> {
+        let app = build_app(test_state(Arc::new(
+            SqliteRepositories::connect("sqlite::memory:").await?,
+        )));
+
+        for (method, uri) in [
+            ("GET", "/api/auth/me"),
+            ("POST", "/api/auth/kimi"),
+            ("GET", "/api/admin/ping"),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())?,
+                )
+                .await?;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+        }
         Ok(())
     }
 }
@@ -2694,40 +1648,22 @@ async fn main() -> anyhow::Result<()> {
         "Repository initialized"
     );
 
+    let auth_service_url = std::env::var("AUTH_SERVICE_URL")
+        .unwrap_or_else(|_| "http://127.0.0.1:4329".to_string());
+    info!(auth_service = %auth_service_url, "Using auth service");
+
     let state = AppState {
         services: Services::new(repository),
-        jwt_secret: std::env::var("JWT_SECRET")
-            .unwrap_or_else(|_| "moyan-secret-key-change-in-production".to_string()),
-        google_client_id: std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default(),
-        google_client_secret: std::env::var("GOOGLE_CLIENT_SECRET").unwrap_or_default(),
-        google_redirect_url: std::env::var("GOOGLE_REDIRECT_URL")
-            .unwrap_or_else(|_| "http://localhost:4323/api/auth/google/callback".to_string()),
-        google_mobile_client_id: std::env::var("GOOGLE_MOBILE_CLIENT_ID").unwrap_or_default(),
-        google_mobile_client_secret: std::env::var("GOOGLE_MOBILE_CLIENT_SECRET").unwrap_or_default(),
-        google_mobile_redirect_url: std::env::var("GOOGLE_MOBILE_REDIRECT_URL").unwrap_or_default(),
-        admin_token: std::env::var("ADMIN_TOKEN").unwrap_or_default(),
-        telegram_bot_token: std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default(),
+        auth_verifier: Arc::new(crate::middleware::auth::RemoteTokenVerifier::new(
+            auth_service_url,
+        )),
+        internal_token: std::env::var("MOYAN_INTERNAL_TOKEN").unwrap_or_default(),
         // 默认关闭：非 JWT 的 Bearer 值会被拒绝（不能自动建号）。
         // 只有 dev-run.sh 这类本地开发环境才导出 ALLOW_LEGACY_TOKEN_AUTH=1。
         allow_legacy_token_auth: crate::middleware::auth::legacy_token_auth_allowed(
             &std::env::var("ALLOW_LEGACY_TOKEN_AUTH").unwrap_or_default(),
         ),
     };
-
-    match state
-        .services
-        .admin_collect
-        .recover_interrupted_jobs()
-        .await
-    {
-        Ok(recovered) if recovered > 0 => {
-            info!(jobs = recovered, "Resuming interrupted collect jobs");
-        }
-        Ok(_) => {}
-        Err(err) => {
-            warn!("collect job recovery failed: {err:?}");
-        }
-    }
 
     // Build router
     let app = build_app(state);

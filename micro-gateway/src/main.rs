@@ -26,7 +26,17 @@ async fn main() -> Result<()> {
     let transport = micro_config.build_transport()?;
     let client = Client::new(Arc::clone(&registry), Arc::new(RandomSelector), transport)
         .with_options(micro_config.client_options());
-    let gateway = Gateway::new(client).with_max_body_bytes(config.max_body_bytes);
+    let gateway = Gateway::new(client)
+        .with_max_body_bytes(config.max_body_bytes)
+        .with_auth(
+            config.auth_services.clone(),
+            config.auth_header.clone(),
+            config.auth_token.clone(),
+        )
+        .with_user_auth(
+            config.user_auth_services.clone(),
+            config.user_auth_service.clone(),
+        );
     let service = web::Service::new(config.service_name.clone(), gateway.router())
         .with_version(config.service_version.clone())
         .with_registry(Arc::clone(&registry))
@@ -39,6 +49,10 @@ async fn main() -> Result<()> {
         registry = %micro_config.registry,
         transport = %micro_config.transport,
         max_body_bytes = config.max_body_bytes,
+        auth_services = ?config.auth_services,
+        auth_header = %config.auth_header,
+        user_auth_services = ?config.user_auth_services,
+        user_auth_service = %config.user_auth_service,
         "micro gateway listening"
     );
     service.run().await

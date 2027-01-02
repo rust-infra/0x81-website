@@ -258,14 +258,14 @@ fn resolve_upstream(host: &str) -> Option<(&'static str, u16)> {
         "admin-moyan.0x81.uk" | "admin.moyan.0x81.uk" => {
             Some(("PROXY_UPSTREAM_HOST_MOYAN_ADMIN", 5001))
         }
-        // 统一登录入口。它和 `moyan.0x81.uk` 现在指向同一个后端，但两者语义不同：
-        // 前者是「登录」这个跨产品能力的能力域名，后者是墨言这个产品的产品域名。
-        // 客户端（App）只认前者，所以将来 auth 抽成独立服务时，只改这一行，
-        // 所有客户端不用发版。
-        // 设计：docs/superpowers/specs/2026-10-02-gateway-auth-design.md
-        "auth.0x81.uk" => Some(("PROXY_UPSTREAM_AUTH", 4323)),
+        // 统一登录入口，直连独立的 `micro-auth-backend`（内部 HTTP :4326）。
+        // 与 `moyan.0x81.uk`（墨言产品前端）保持分离：前者是跨产品登录能力，
+        // 后者是产品本身。
+        // 设计：docs/superpowers/specs/2027-01-02-micro-auth-backend-design.md
+        "auth.0x81.uk" => Some(("PROXY_UPSTREAM_AUTH", 4326)),
         // 职演（Rehearse）的入口。现在指向 Web 容器 `rehearse-web`，它内部
-        // **也监听 4324**，并把 `/api/rehearse/*` 反代到 `rehearse-backend`。
+        // **也监听 4324**，并把 `/api/v1` 反代到 `micro-gateway`、`/api/rehearse/*`
+        // 反代到 `micro-rehearse-backend`、`/api/auth/*` 反代到 `micro-auth-backend`。
         // 端口保持 4324 是刻意的：这张表的端口写死在二进制里，改端口要发新的
         // Rust tag；让 Web 容器占用同一个端口，就只需要改 compose 里的上游主机名。
         // 现有 App 打的就是它（`API_URL=https://rehearse.0x81.uk`），路径不变。
@@ -607,8 +607,8 @@ mod tests {
                 "PROXY_UPSTREAM_HOST_MOYAN_ADMIN",
                 5001,
             ),
-            // 统一登录入口，直连后端而不是前端
-            ("auth.0x81.uk", "PROXY_UPSTREAM_AUTH", 4323),
+            // 统一登录入口，直连 micro-auth-backend 而不是前端
+            ("auth.0x81.uk", "PROXY_UPSTREAM_AUTH", 4326),
             // 职演入口（rehearse-web，内部监听 4324，/api 再反代到后端）
             ("rehearse.0x81.uk", "PROXY_UPSTREAM_HOST_REHEARSE", 4324),
             // Docker 管理面板（Portainer 内部 HTTP 9000）

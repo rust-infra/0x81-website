@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package admin.v1;
+
+import "common/v1/result.proto";
+import "admin/v1/model.proto";
+
+service CollectService {
+  rpc FetchCaptions(FetchCaptionsRequest) returns (FetchCaptionsResponse);
+  rpc ExtractCards(ExtractCardsRequest) returns (ExtractCardsResponse);
+  rpc ImportCards(ImportCardsRequest) returns (ImportCardsResponse);
+  rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
+  rpc CreateJob(CreateJobRequest) returns (JobResponse);
+  rpc GetJob(GetJobRequest) returns (JobResponse);
+  rpc DeleteJob(DeleteJobRequest) returns (DeleteJobResponse);
+  rpc PauseJob(PauseJobRequest) returns (JobResponse);
+  rpc CopyJob(CopyJobRequest) returns (JobResponse);
+  rpc GetJobCaptions(GetJobCaptionsRequest) returns (GetJobCaptionsResponse);
+  rpc GetJobAudio(GetJobAudioRequest) returns (GetJobAudioResponse);
+}
+
+message FetchCaptionsRequest {
+  string url = 1;
+  optional string proxy = 2;
+}
+
+message FetchCaptionsResponse {
+  string video_id = 1;
+  string title = 2;
+  optional int64 duration_sec = 3;
+  optional string channel = 4;
+  optional string thumbnail = 5;
+  string language = 6;
+  string caption_text = 7;
+  string source_url = 8;
+  common.v1.Result result = 100;
+}
+
+message ExtractCardsRequest {
+  string video_id = 1;
+  string title = 2;
+  string caption_text = 3;
+  optional string proxy = 4;
+}
+
+message ExtractCardsResponse {
+  repeated DraftCard draft_cards = 1;
+  bool truncated = 2;
+  common.v1.Result result = 100;
+}
+
+message ImportCardsRequest {
+  CollectImportTarget target = 1;
+  repeated DraftCard cards = 2;
+}
+
+message ImportCardsResponse {
+  string deck_id = 1;
+  uint64 created_cards = 2;
+  uint64 skipped_cards = 3;
+  common.v1.Result result = 100;
+}
+
+message ListJobsRequest {
+  optional string q = 1;
+  optional string status = 2;
+  uint32 page = 3;
+  uint32 page_size = 4;
+}
+
+message ListJobsResponse {
+  repeated CollectJobListItem items = 1;
+  uint64 total = 2;
+  uint32 page = 3;
+  uint32 page_size = 4;
+  common.v1.Result result = 100;
+}
+
+message CreateJobRequest {
+  string url = 1;
+  optional string proxy = 2;
+}
+
+message GetJobRequest {
+  string id = 1;
+}
+
+message DeleteJobRequest {
+  string id = 1;
+}
+
+message DeleteJobResponse {
+  bool deleted = 1;
+  common.v1.Result result = 100;
+}
+
+message PauseJobRequest {
+  string id = 1;
+}
+
+message CopyJobRequest {
+  string id = 1;
+}
+
+message JobResponse {
+  CollectJob job = 1;
+  common.v1.Result result = 100;
+}
+
+message GetJobCaptionsRequest {
+  string id = 1;
+}
+
+message GetJobCaptionsResponse {
+  string filename = 1;
+  string text = 2;
+  common.v1.Result result = 100;
+}
+
+message GetJobAudioRequest {
+  string id = 1;
+}
+
+message GetJobAudioResponse {
+  string filename = 1;
+  string content_type = 2;
+  string download_url = 3;
+  common.v1.Result result = 100;
+}

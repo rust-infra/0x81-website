@@ -75,9 +75,6 @@ jobs:
             # build step 通过下面的 matrix.service.dockerfile 传入。
             dockerfile: Dockerfile.web
             debian_image: debian:bookworm-slim
-          - name: rehearse-backend
-            context: ./rehearse-backend
-            debian_image: debian:bookworm-slim
           - name: moyan-backend
             context: ./moyan-backend
             debian_image: debian:trixie-slim
@@ -91,6 +88,18 @@ jobs:
             debian_image: debian:trixie-slim
           - name: micro-gateway
             context: ./micro-gateway
+            rust_image: rust:1.99-bookworm
+            debian_image: debian:trixie-slim
+          - name: micro-auth-backend
+            context: ./micro-auth-backend
+            rust_image: rust:1.99-bookworm
+            debian_image: debian:trixie-slim
+          - name: micro-admin-backend
+            context: ./micro-admin-backend
+            rust_image: rust:1.99-bookworm
+            debian_image: debian:trixie-slim
+          - name: micro-rehearse-backend
+            context: ./micro-rehearse-backend
             rust_image: rust:1.99-bookworm
             debian_image: debian:trixie-slim
 

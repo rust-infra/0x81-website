@@ -7,8 +7,8 @@ import {
 } from "./admin";
 import { setAdminToken } from "./client";
 
-function jsonResponse(data: unknown) {
-  return new Response(JSON.stringify({ success: true, data }), {
+function rpcResponse(payload: unknown) {
+  return new Response(JSON.stringify(payload), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
@@ -35,47 +35,78 @@ const TTS = {
   configured: true,
 };
 
+function sttWire(value = STT) {
+  return {
+    settings: {
+      provider: value.provider,
+      enabled: value.enabled,
+      model: value.model,
+      baseUrl: value.base_url,
+      apiKeySet: value.api_key_set,
+      apiKeyMasked: value.api_key_masked,
+      configured: value.configured,
+    },
+  };
+}
+
+function ttsWire(value = TTS) {
+  return {
+    settings: {
+      provider: value.provider,
+      enabled: value.enabled,
+      model: value.model,
+      baseUrl: value.base_url,
+      voice: value.voice,
+      apiKeySet: value.api_key_set,
+      apiKeyMasked: value.api_key_masked,
+      configured: value.configured,
+    },
+  };
+}
+
 describe("admin voice settings api", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     sessionStorage.clear();
   });
 
-  it("GETs STT and TTS settings including enabled", async () => {
+  it("gets STT and TTS settings over SettingsService", async () => {
     setAdminToken("t");
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse(STT))
-      .mockResolvedValueOnce(jsonResponse(TTS));
+      .mockResolvedValueOnce(rpcResponse(sttWire()))
+      .mockResolvedValueOnce(rpcResponse(ttsWire()));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(getSttSettings()).resolves.toEqual(STT);
     await expect(getTtsSettings()).resolves.toEqual(TTS);
 
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/admin/settings/stt");
-    expect(fetchMock.mock.calls[1][0]).toBe("/api/admin/settings/tts");
+    expect(
+      new Headers(fetchMock.mock.calls[0][1].headers).get("Micro-Method"),
+    ).toBe("SettingsService.GetSttSettings");
+    expect(
+      new Headers(fetchMock.mock.calls[1][1].headers).get("Micro-Method"),
+    ).toBe("SettingsService.GetTtsSettings");
   });
 
-  it("PUTs enabled as a partial update", async () => {
+  it("sends camelCase partial updates for enabled", async () => {
     setAdminToken("t");
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ ...STT, enabled: true }))
-      .mockResolvedValueOnce(jsonResponse({ ...TTS, enabled: true }));
+      .mockResolvedValueOnce(rpcResponse(sttWire({ ...STT, enabled: true })))
+      .mockResolvedValueOnce(rpcResponse(ttsWire({ ...TTS, enabled: true })));
     vi.stubGlobal("fetch", fetchMock);
 
     await updateSttSettings({ enabled: true });
     await updateTtsSettings({ enabled: true });
 
-    for (const [index, path] of [
-      [0, "/api/admin/settings/stt"],
-      [1, "/api/admin/settings/tts"],
+    for (const [index, method] of [
+      [0, "SettingsService.UpdateSttSettings"],
+      [1, "SettingsService.UpdateTtsSettings"],
     ] as const) {
-      const [url, init] = fetchMock.mock.calls[index];
-      expect(url).toBe(path);
-      expect(init.method).toBe("PUT");
+      const [, init] = fetchMock.mock.calls[index];
+      expect(new Headers(init.headers).get("Micro-Method")).toBe(method);
       expect(JSON.parse(init.body as string)).toEqual({ enabled: true });
-      expect(new Headers(init.headers).get("X-Admin-Token")).toBe("t");
     }
   });
 });

@@ -1,0 +1,32 @@
+[package]
+name = "micro-rehearse-backend"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Rehearse speaking coach backend built on rust-micro"
+license = "MIT"
+
+[dependencies]
+rust-micro = { git = "https://github.com/rust-infra/rust-micro.git", branch = "main", features = ["grpc", "mdns"] }
+prost = "0.14"
+async-trait = "0.1"
+axum = { version = "0.8", features = ["multipart"] }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+hex = "0.4"
+pdf-extract = "0.12.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "tls-rustls-ring", "chrono", "uuid", "json", "migrate"] }
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[build-dependencies]
+micro-build = { git = "https://github.com/rust-infra/rust-micro.git", branch = "main" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

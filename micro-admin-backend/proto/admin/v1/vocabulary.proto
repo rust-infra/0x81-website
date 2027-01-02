@@ -1,0 +1,136 @@
+syntax = "proto3";
+
+package admin.v1;
+
+import "common/v1/result.proto";
+import "admin/v1/model.proto";
+
+service VocabularyService {
+  rpc ListDecks(ListDecksRequest) returns (ListDecksResponse);
+  rpc CreateDeck(CreateDeckRequest) returns (DeckResponse);
+  rpc UpdateDeck(UpdateDeckRequest) returns (DeckResponse);
+  rpc DeleteDeck(DeleteDeckRequest) returns (DeleteDeckResponse);
+  rpc ListCards(ListCardsRequest) returns (ListCardsResponse);
+  rpc CreateCard(CreateCardRequest) returns (CardResponse);
+  rpc UpdateCard(UpdateCardRequest) returns (CardResponse);
+  rpc DeleteCard(DeleteCardRequest) returns (DeleteCardResponse);
+  rpc DownloadTemplate(DownloadTemplateRequest) returns (FileContentResponse);
+  rpc ExportVocabulary(ExportVocabularyRequest) returns (FileContentResponse);
+  rpc ImportVocabulary(ImportVocabularyRequest) returns (ImportVocabularyResponse);
+}
+
+message ListDecksRequest {
+  optional string q = 1;
+  uint32 page = 2;
+  uint32 page_size = 3;
+}
+
+message ListDecksResponse {
+  repeated Deck items = 1;
+  uint32 page = 2;
+  uint32 page_size = 3;
+  uint64 total = 4;
+  common.v1.Result result = 100;
+}
+
+message CreateDeckRequest {
+  string name = 1;
+  optional string description = 2;
+  optional string color = 3;
+  optional string source_key = 4;
+  optional bool is_active = 5;
+  optional int32 sort_order = 6;
+}
+
+message UpdateDeckRequest {
+  string deck_id = 1;
+  optional string name = 2;
+  optional string description = 3;
+  optional string color = 4;
+  optional string source_key = 5;
+  optional bool is_active = 6;
+  optional int32 sort_order = 7;
+}
+
+message DeleteDeckRequest {
+  string deck_id = 1;
+}
+
+message DeleteDeckResponse {
+  common.v1.Result result = 100;
+}
+
+message DeckResponse {
+  Deck deck = 1;
+  common.v1.Result result = 100;
+}
+
+message ListCardsRequest {
+  string deck_id = 1;
+  optional string q = 2;
+  uint32 page = 3;
+  uint32 page_size = 4;
+}
+
+message ListCardsResponse {
+  repeated Card items = 1;
+  uint32 page = 2;
+  uint32 page_size = 3;
+  uint64 total = 4;
+  common.v1.Result result = 100;
+}
+
+message CreateCardRequest {
+  string deck_id = 1;
+  string front = 2;
+  string back = 3;
+  optional string pronunciation = 4;
+  repeated string tags = 5;
+  repeated CardExampleInput examples = 6;
+}
+
+message UpdateCardRequest {
+  string card_id = 1;
+  optional string front = 2;
+  optional string back = 3;
+  optional string pronunciation = 4;
+  optional StringList tags = 5;
+  optional CardExampleList examples = 6;
+}
+
+message DeleteCardRequest {
+  string card_id = 1;
+}
+
+message DeleteCardResponse {
+  common.v1.Result result = 100;
+}
+
+message CardResponse {
+  Card card = 1;
+  common.v1.Result result = 100;
+}
+
+message DownloadTemplateRequest {}
+
+message ExportVocabularyRequest {
+  string format = 1;
+}
+
+message FileContentResponse {
+  bytes content = 1;
+  string filename = 2;
+  string content_type = 3;
+  common.v1.Result result = 100;
+}
+
+message ImportVocabularyRequest {
+  bytes content = 1;
+  string mode = 2;
+}
+
+message ImportVocabularyResponse {
+  ImportResult data = 1;
+  repeated ImportErrorItem errors = 2;
+  common.v1.Result result = 100;
+}

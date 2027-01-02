@@ -18,6 +18,10 @@ interface I18nContextValue {
 
 let currentLang: Lang = 'zh-CN';
 
+export function getCurrentLang(): Lang {
+  return currentLang;
+}
+
 export function translate(
   key: string,
   params?: Record<string, string | number>

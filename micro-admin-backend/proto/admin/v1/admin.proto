@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package admin.v1;
+
+import "common/v1/result.proto";
+
+service AdminService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {}
+
+message PingResponse {
+  bool ok = 1;
+  common.v1.Result result = 100;
+}

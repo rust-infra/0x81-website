@@ -82,20 +82,19 @@ cd /opt/moyan
 cd /opt/moyan
 
 cat > .env << 'EOF'
-PORT=8080
+PORT=4323
 DATABASE_URL=sqlite:/data/moyan.db
-JWT_SECRET=改成一个随机字符串至少32位
-GOOGLE_CLIENT_ID=你的Google Client ID
-GOOGLE_CLIENT_SECRET=你的Google Client Secret
-GOOGLE_REDIRECT_URL=https://你的域名/api/auth/google/callback
+AUTH_SERVICE_URL=http://micro-auth-backend:4326
+MOYAN_INTERNAL_TOKEN=与 micro-auth-backend 共享的内部令牌
 EOF
 ```
 
-`JWT_SECRET` 生成方法：
+`JWT_SECRET` 只由 `micro-auth-backend` 持有（登录 / Google / Kimi / Telegram 的凭据也在
+`micro-auth-backend` 配置，见仓库根 `.env.example`）。生成方法：
 ```bash
-# 生成一个随机密钥
+# 生成 auth 服务使用的随机密钥
 openssl rand -base64 32
-# 把输出复制到 JWT_SECRET
+# 填到根 .env 的 AUTH_JWT_SECRET
 ```
 
 ### 6. 启动服务
@@ -188,11 +187,12 @@ npm run build
 ### 直接用 IP + 端口（开发测试）
 
 ```bash
-# .env 里的 GOOGLE_REDIRECT_URL 改成 IP
-GOOGLE_REDIRECT_URL=http://你的服务器IP:8080/api/auth/google/callback
+# micro-auth-backend 的 GOOGLE_REDIRECT_URL 改成 IP
+MOYAN_GOOGLE_REDIRECT_URL=http://你的服务器IP:4329/api/auth/google/callback
 
 # 前端 .env
-VITE_API_URL=http://你的服务器IP:8080
+VITE_API_URL=http://你的服务器IP:4323
+VITE_AUTH_URL=http://你的服务器IP:4329
 ```
 
 **注意**：Google OAuth 要求回调地址必须是 HTTPS（或 localhost），IP 地址的 HTTP 回调会被拒绝。建议至少用一个域名 + 免费 SSL。

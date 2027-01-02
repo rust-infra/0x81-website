@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package admin.v1;
+
+import "common/v1/result.proto";
+import "admin/v1/model.proto";
+
+service UserService {
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+  rpc UpdateUser(UpdateUserRequest) returns (UserResponse);
+}
+
+message ListUsersRequest {
+  optional string q = 1;
+  uint32 page = 2;
+  uint32 page_size = 3;
+  optional string status = 4;
+  optional string role = 5;
+}
+
+message ListUsersResponse {
+  repeated AdminUser items = 1;
+  uint32 page = 2;
+  uint32 page_size = 3;
+  uint64 total = 4;
+  common.v1.Result result = 100;
+}
+
+message GetUserRequest {
+  string user_id = 1;
+}
+
+message GetUserResponse {
+  AdminUser user = 1;
+  repeated AdminDeckSummary deck_summaries = 2;
+  AdminSyncSummary sync_summary = 3;
+  common.v1.Result result = 100;
+}
+
+message UpdateUserRequest {
+  string user_id = 1;
+  optional string status = 2;
+  optional string role = 3;
+}
+
+message UserResponse {
+  AdminUser user = 1;
+  common.v1.Result result = 100;
+}

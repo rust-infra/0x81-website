@@ -1,4 +1,4 @@
-import type { ApiRequest } from './api-client';
+import type { ApiRequest, MicroRequest } from './api-client';
 import type { Lang } from './translations';
 import type {
   CoachLanguage,
@@ -16,6 +16,25 @@ import type {
   InterviewTextResult,
   SyncedUserSettings,
 } from './rehearse-types';
+import {
+  fromWirePodcastTranslationsResponse,
+  fromWireQuota,
+  fromWireScenario,
+  fromWireSummaryResponse,
+  fromWireTurnResponse,
+  parseSettingsJson,
+  profileFromWire,
+  toWirePodcastTranslationsRequest,
+  toWireSummaryRequest,
+  toWireTurnRequest,
+  type WirePodcastTranslationsResponse,
+  type WireQuotaResponse,
+  type WireScenario,
+  type WireSummaryResponse,
+  type WireTurnResponse,
+} from './rehearse-wire';
+
+const SERVICE = 'micro-rehearse-backend';
 
 /**
  * 界面语言不是演练语言。界面上只有中文和英文两档，而场景接口只认
@@ -50,63 +69,104 @@ export interface CoachApi {
   putSettings: (doc: SyncedUserSettings) => Promise<SyncedUserSettings>;
 }
 
-export function createCoachApi(request: ApiRequest): CoachApi {
+export function createCoachApi(
+  micro: MicroRequest,
+  upload: ApiRequest
+): CoachApi {
   return {
-    getQuota: () => request<CoachQuotaStatus>('/api/rehearse/quota'),
-    listScenarios: (language) =>
-      request<CoachScenario[]>(
-        `/api/rehearse/scenarios?language=${encodeURIComponent(rehearsalListLanguage(language))}`
+    getQuota: async () =>
+      fromWireQuota(
+        await micro<WireQuotaResponse>(SERVICE, 'CoachService.GetQuota', {})
       ),
-    draftScenario: (description, language) =>
-      request<CoachScenario>('/api/rehearse/scenario/draft', {
-        method: 'POST',
-        body: JSON.stringify({ description, language: rehearsalListLanguage(language) }),
-      }),
-    turn: (body, signal) =>
-      request<CoachTurnResponse>('/api/rehearse/turn', {
-        method: 'POST',
-        body: JSON.stringify(body),
-        signal,
-      }),
-    summary: (body) =>
-      request<CoachSummaryResponse>('/api/rehearse/summary', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }),
-    translateInterpret: (text, signal) =>
-      request<InterpretTranslateResponse>('/api/rehearse/interpret/translate', {
-        method: 'POST',
-        body: JSON.stringify({ text }),
-        signal,
-      }),
-    getPodcastTranslations: (body, signal) =>
-      request<PodcastTranslationsResponse>('/api/rehearse/podcast/translations', {
-        method: 'POST',
-        body: JSON.stringify(body),
-        signal,
-      }),
-    generatePodcastTranslations: (body, signal) =>
-      request<PodcastTranslationsResponse>('/api/rehearse/podcast/translations/generate', {
-        method: 'POST',
-        body: JSON.stringify(body),
-        signal,
-      }),
+    listScenarios: async (language) => {
+      const response = await micro<{ scenarios?: WireScenario[] }>(
+        SERVICE,
+        'ScenarioService.ListScenarios',
+        { language: rehearsalListLanguage(language) }
+      );
+      return (response.scenarios ?? []).map(fromWireScenario);
+    },
+    draftScenario: async (description, language) => {
+      const response = await micro<{ scenario?: WireScenario }>(
+        SERVICE,
+        'CoachService.DraftScenario',
+        { description, language: rehearsalListLanguage(language) }
+      );
+      return fromWireScenario(response.scenario ?? {});
+    },
+    turn: async (body, signal) =>
+      fromWireTurnResponse(
+        await micro<WireTurnResponse>(
+          SERVICE,
+          'CoachService.Turn',
+          toWireTurnRequest(body),
+          { signal }
+        )
+      ),
+    summary: async (body) =>
+      fromWireSummaryResponse(
+        await micro<WireSummaryResponse>(
+          SERVICE,
+          'CoachService.Summary',
+          toWireSummaryRequest(body)
+        )
+      ),
+    translateInterpret: async (text, signal) => {
+      const response = await micro<{ translation?: string }>(
+        SERVICE,
+        'CoachService.Translate',
+        { text },
+        { signal }
+      );
+      return { translation: response.translation ?? '' };
+    },
+    getPodcastTranslations: async (body, signal) =>
+      fromWirePodcastTranslationsResponse(
+        await micro<WirePodcastTranslationsResponse>(
+          SERVICE,
+          'PodcastService.GetTranslations',
+          toWirePodcastTranslationsRequest(body),
+          { signal }
+        )
+      ),
+    generatePodcastTranslations: async (body, signal) =>
+      fromWirePodcastTranslationsResponse(
+        await micro<WirePodcastTranslationsResponse>(
+          SERVICE,
+          'PodcastService.GenerateTranslations',
+          toWirePodcastTranslationsRequest(body),
+          { signal }
+        )
+      ),
     extractInterviewText: (body) =>
-      request<InterviewTextResult>('/api/rehearse/material/text', {
+      upload<InterviewTextResult>('/api/rehearse/material/text', {
         method: 'POST',
         body,
       }),
-    profile: (body) =>
-      request<InterviewProfileResponse>('/api/rehearse/material/profile', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }),
-    // 用户设置文档：全量读写，服务端只校验形状（rehearse-backend/internal/httpapi/user_settings.go）。
-    getSettings: () => request<SyncedUserSettings>('/api/rehearse/settings'),
-    putSettings: (doc) =>
-      request<SyncedUserSettings>('/api/rehearse/settings', {
-        method: 'PUT',
-        body: JSON.stringify(doc),
-      }),
+    profile: async (body) =>
+      profileFromWire(
+        body.kind,
+        await micro<{ kind?: string; profile?: string }>(
+          SERVICE,
+          'MaterialService.Profile',
+          { kind: body.kind, text: body.text }
+        )
+      ),
+    getSettings: async () => {
+      const response = await micro<{ settingsJson?: string }>(
+        SERVICE,
+        'UserSettingsService.GetSettings',
+        {}
+      );
+      return parseSettingsJson(response.settingsJson);
+    },
+    putSettings: async (doc) => {
+      const response = await micro<{ settingsJson?: string }>(
+        SERVICE,
+        'UserSettingsService.UpdateSettings',
+        { settingsJson: JSON.stringify(doc ?? {}) }
+      );
+      return parseSettingsJson(response.settingsJson);
+    },
   };
 }

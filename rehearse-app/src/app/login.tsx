@@ -40,8 +40,8 @@ function randomDeviceId(): string {
  * 有 0x81 账号，要么就是新用户，两条路都指向同一个按钮。
  *
  * ⚠️ 与稿子的一处有意差异：底部多一个「开发：粘贴 token」的**小字链接**。
- * 本地开发没有 Google/Kimi 账号时，这是唯一能进 App 的路（rehearse-backend
- * 只验签、不签发）。它被刻意降级成 11px 的弱化文本，不参与正式登录的层级。
+ * 本地开发没有 Google/Kimi 账号时，可直接粘贴 `micro-auth-backend` 签发的
+ * JWT。它被刻意降级成 11px 的弱化文本，不参与正式登录的层级。
  */
 export default function LoginScreen() {
   const { token, signIn } = useAuth();

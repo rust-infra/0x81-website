@@ -4,13 +4,13 @@
 
 ## 1. 系统上下文
 
-系统由 React 前端、Rust API 和可替换的数据存储组成。后端负责 OAuth 登录、JWT 鉴权、学习数据同步和健康检查。
+系统由 React 前端、Rust API、`micro-auth-backend` 和可替换的数据存储组成。本后端负责词库 / 学习 / 设置 / 播客 / 同步等业务接口与健康检查；登录、JWT 签发与校验由 `micro-auth-backend` 负责，管理后台与采集 worker 由 `micro-admin-backend` 负责。
 
 ```mermaid
 flowchart LR
     Client["React / Android 客户端"] -->|"HTTPS + JSON"| API["Axum API"]
-    API -->|"OAuth"| Google["Google OAuth"]
-    API -->|"Device Flow"| Kimi["Kimi OAuth"]
+    API -->|"POST /internal/auth/verify"| Auth["micro-auth-backend"]
+    Auth -->|"POST /internal/users/ensure"| API
     API --> Repositories["仓库契约"]
     Repositories --> SQLite["SQLite + SQLx"]
     Repositories --> Postgres["Postgres + SQLx"]
@@ -35,9 +35,9 @@ SQLite 是默认存储。启动时通过 `DATABASE_BACKEND` 选择 SQLite、Post
 src/
 ├── main.rs                 配置、仓库初始化、Router 和服务器
 ├── routes/                 HTTP 路由声明和中间件组装
-├── controllers/            HTTP 控制器：认证、同步和健康检查
-├── services/               业务服务：认证用户、学习同步和健康检查
-├── middleware/             JWT 鉴权、共享状态和 HTTP 错误映射
+├── controllers/            HTTP 控制器：业务接口、内部初始化和健康检查
+├── services/               业务服务：词库、学习、设置、播客与同步
+├── middleware/             远程 token 校验、内部令牌、共享状态和 HTTP 错误映射
 ├── models/                 用户、学习数据和 HTTP DTO
 └── repositories/           仓库接口、SQLite/Postgres/MongoDB 实现和后端选择
 ```
@@ -68,7 +68,8 @@ sequenceDiagram
     participant R as Repository
     participant D as Database
     C->>M: Authorization: Bearer token
-    M->>M: 验证签名和有效期
+M->>Auth: POST /internal/auth/verify
+Auth-->>M: userId / status
     M->>H: Claims(user_id)
     H->>S: 业务操作(user_id)
     S->>R: 读取或写入(user_id)
@@ -81,7 +82,7 @@ sequenceDiagram
 
 ### 5.2 学习数据上传
 
-1. JWT middleware 将用户 ID 放入 request extensions。
+1. JWT middleware 调用 `micro-auth-backend` 的 `/internal/auth/verify`，校验通过后将用户 claims 放入 request extensions。
 2. Sync controller 解析 `UploadRequest`，并调用 `SyncService::upload`。
 3. Sync service 生成同步 ID 和时间戳，再调用 `LearningRepository::upload`。
 4. 仓库按 `user_id` 隔离卡组、卡片和复习记录，更新用户的 `last_sync_at`。
@@ -105,7 +106,7 @@ sequenceDiagram
 ### 6.3 Postgres
 
 - 连接时自动执行 `migrations/postgres/` 中的迁移。
-- 实现完整仓库契约：用户登录、系统词库、词库 / 卡片、学习队列、进度、复习日志、每日趋势、设置、教练额度、配置、admin 用户 / 词库 / 卡片管理、词库导入、视频采集任务、旧版学习数据同步、打字练习和健康检查。
+- 实现业务仓库契约：系统词库、词库 / 卡片、学习队列、进度、复习日志、每日趋势、设置、教练额度、配置读取、旧版学习数据同步、打字练习和健康检查（管理端读写与采集任务由 `micro-admin-backend` 直接操作同一库）。
 - 设置 `MOYAN_SQLITE_PATH` 时，启动阶段先执行 Postgres 迁移，再在目标表为空时把旧 SQLite 数据复制到 Postgres；目标库非空时跳过，复制失败则拒绝启动。
 - 连接池禁用 prepared statement 缓存，兼容 Supabase / PgBouncer transaction pooler。
 - 用户登录、系统词库、卡片进度和复习记录使用与 SQLite 相同的唯一约束与 `ON CONFLICT` 语义。
@@ -118,7 +119,9 @@ sequenceDiagram
 | `DATABASE_URL` | `sqlite:data/moyan.db` | SQLite 路径、Postgres DSN 或 MongoDB URI |
 | `MOYAN_SQLITE_PATH` | 空 | 切 Postgres 时用于启动迁移的旧 SQLite 文件路径 |
 | `MONGODB_DATABASE` | `moyan` | MongoDB 数据库名 |
-| `JWT_SECRET` | 仅开发默认值 | JWT 签名密钥，生产环境必须显式配置 |
+| `AUTH_SERVICE_URL` | `http://127.0.0.1:4329` | `micro-auth-backend` 内部 HTTP 地址（compose 默认 `http://micro-auth-backend:4326`） |
+| `MOYAN_INTERNAL_TOKEN` | 空（拒绝内部调用） | `/internal/users/ensure` 共享令牌 |
+| `ALLOW_LEGACY_TOKEN_AUTH` | 关闭 | 仅本地开发允许非 JWT legacy 兜底 |
 | `ALLOWED_ORIGINS` | localhost 地址 | 允许的 CORS origins，逗号分隔 |
 
 SQLite 模式：

@@ -12,13 +12,13 @@
 #   - docker buildx 可用。
 #
 # 用法：
-#   scripts/release-images.sh                        # 全部 14 个服务，tag=sha-<HEAD 完整 commit>
+#   scripts/release-images.sh                        # 全部 16 个服务，tag=sha-<HEAD 完整 commit>
 #   scripts/release-images.sh --tag v0.2.0           # 指定 tag
 #   scripts/release-images.sh --tag sha-abc... website-rs moyan-backend  # 只构建指定服务
 #   scripts/release-images.sh --platform linux/arm64 ...  # 仅当 Dockerfile 已支持该架构
 #   scripts/release-images.sh --dry-run              # 只打印命令，不构建/推送
 #
-# 只指定部分服务适合「补推同一 tag 下遗漏/失败的镜像」；部署前该 tag 的 14 个镜像必须
+# 只指定部分服务适合「补推同一 tag 下遗漏/失败的镜像」；部署前该 tag 的 16 个镜像必须
 # 全部存在于 GHCR（docker-compose.prod.yml 统一用同一个 IMAGE_TAG，pull 会校验）。
 #
 # 镜像命名：ghcr.io/rust-infra/0x81-website-<service>:<tag>
@@ -32,16 +32,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-ALL_SERVICES="website 0xindex crab-web micro-web memory-web inkspeak-web moyan-backend moyan-web moyan-admin rehearse-backend rehearse-web website-rs agent-api micro-gateway"
+ALL_SERVICES="website 0xindex crab-web micro-web memory-web inkspeak-web moyan-backend moyan-web moyan-admin micro-admin-backend rehearse-web website-rs agent-api micro-gateway micro-auth-backend micro-rehearse-backend"
 
 usage() {
     cat <<'EOF'
 用法: scripts/release-images.sh [--tag TAG] [--prefix PREFIX] [--platform PLATFORM] [--dry-run] [service ...]
 
-默认构建全部 14 个服务并推送到 ghcr.io/rust-infra/0x81-website-<service>:sha-<HEAD>。
+默认构建全部 16 个服务并推送到 ghcr.io/rust-infra/0x81-website-<service>:sha-<HEAD>。
 service 可选项：website 0xindex crab-web micro-web memory-web inkspeak-web moyan-backend moyan-web moyan-admin
-                rehearse-backend rehearse-web website-rs agent-api micro-gateway
-只指定部分服务适合补推同一 tag 下遗漏的镜像；部署前该 tag 的 14 个镜像必须齐全。
+                micro-admin-backend rehearse-web website-rs agent-api micro-gateway
+                micro-auth-backend micro-rehearse-backend
+只指定部分服务适合补推同一 tag 下遗漏的镜像；部署前该 tag 的 16 个镜像必须齐全。
 EOF
 }
 
@@ -173,11 +174,6 @@ build_one() {
                 --build-arg "AUTH_URL=$AUTH_URL"
             )
             ;;
-        rehearse-backend)
-            context=./rehearse-backend
-            dockerfile=Dockerfile
-            args+=(--build-arg "GOPROXY=$GOPROXY")
-            ;;
         moyan-backend)
             context=./moyan-backend
             dockerfile=Dockerfile
@@ -194,7 +190,7 @@ build_one() {
                 --build-arg "DEBIAN_IMAGE=$DEBIAN_IMAGE"
             )
             ;;
-        agent-api|micro-gateway)
+        agent-api|micro-gateway|micro-auth-backend|micro-admin-backend|micro-rehearse-backend)
             context="./$svc"
             dockerfile=Dockerfile
             args+=(

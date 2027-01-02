@@ -2,7 +2,9 @@
 
 # 职演 Web / Telegram Mini App 的静态前端。
 #
-# 构建上下文是 `rehearse-app/`，产物由 Caddy 托管，`/api` 反代到两个后端。
+# 构建上下文是 `rehearse-app/`，产物由 Caddy 托管：
+#   /api/v1 → micro-gateway；/api/rehearse/* → micro-rehearse-backend；
+#   /api/auth/* → micro-auth-backend。
 #
 # ⚠️ 本容器**内部也监听 4324**。网关 `website-rs` 的上游端口是写死在
 # `resolve_upstream` 里的（只有主机名能通过环境变量覆盖），所以让本容器占用
@@ -30,7 +32,7 @@ RUN npm config set registry https://registry.npmmirror.com \
 COPY . .
 
 # 构建期注入。线上是同源：API 与 auth 都走 rehearse.0x81.uk，
-# 由 Caddyfile.web 按路径分流到两个后端。
+# 由 Caddyfile.web 按路径分流到 micro-gateway / micro-rehearse / micro-auth。
 ARG API_URL=https://rehearse.0x81.uk
 ARG AUTH_URL=https://rehearse.0x81.uk
 ENV API_URL=${API_URL} AUTH_URL=${AUTH_URL}

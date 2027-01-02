@@ -1,6 +1,7 @@
 name: Rust Checks
 
-# Rust 服务的门禁（`website-rs` / `agent-api` / `micro-gateway`）：
+# Rust 服务的门禁（`website-rs` / `agent-api` / `micro-gateway` /
+# `micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend`）：
 # fmt → clippy -D warnings → test → release build。
 #
 # **为什么需要它**：`docker-build.yml` 只验证镜像能否构建（编得过就行，不看告警）。
@@ -30,12 +31,18 @@ on:
       - "website-rs/**"
       - "agent-api/**"
       - "micro-gateway/**"
+      - "micro-auth-backend/**"
+      - "micro-admin-backend/**"
+      - "micro-rehearse-backend/**"
       - ".github/workflows/rust-checks.yml"
   pull_request:
     paths:
       - "website-rs/**"
       - "agent-api/**"
       - "micro-gateway/**"
+      - "micro-auth-backend/**"
+      - "micro-admin-backend/**"
+      - "micro-rehearse-backend/**"
       - ".github/workflows/rust-checks.yml"
   workflow_dispatch:
 
@@ -49,7 +56,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [website-rs, agent-api, micro-gateway]
+        crate:
+          [
+            website-rs,
+            agent-api,
+            micro-gateway,
+            micro-auth-backend,
+            micro-admin-backend,
+            micro-rehearse-backend,
+          ]
     defaults:
       run:
         working-directory: ${{ matrix.crate }}

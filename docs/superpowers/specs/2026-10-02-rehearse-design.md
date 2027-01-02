@@ -1,7 +1,7 @@
 # Rehearse（职演）独立产品设计
 
 日期：2026-10-02
-状态：待确认
+状态：已实现；后端与鉴权实现已被 2027-01-02 迁移取代（见 `2027-01-02-micro-rehearse-backend-design.md`、`2027-01-02-micro-auth-backend-design.md`、`2027-01-02-micro-admin-backend-design.md`）。本稿的产品范围仍有效；文中 Go `rehearse-backend`、默认 SQLite、各服务自验 token 等实现细节以新设计稿为准。
 上游：`2026-09-27-moyan-ai-speaking-coach-design.md`（现有实现即出自此稿）
 现状锚点：`4aecb07 feat(moyan): AI speaking coach — backend, mobile app, admin settings (#12)`
 

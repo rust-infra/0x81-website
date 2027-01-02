@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package rehearse.v1;
+
+import "common/v1/result.proto";
+
+service UserSettingsService {
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
+}
+
+message GetSettingsRequest {}
+
+message GetSettingsResponse {
+  // JSON object string; `{}` when the user has no stored document.
+  string settings_json = 1;
+  common.v1.Result result = 100;
+}
+
+message UpdateSettingsRequest {
+  // Full replacement document as a JSON object string.
+  string settings_json = 1;
+}
+
+message UpdateSettingsResponse {
+  string settings_json = 1;
+  common.v1.Result result = 100;
+}

@@ -83,6 +83,60 @@ services:
       retries: 10
       start_period: 10s
 
+  rehearse-db-init:
+    image: ${MOYAN_POSTGRES_IMAGE:-postgres:17-alpine}
+    environment:
+      - PGPASSWORD=${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}
+      - PGUSER=${MOYAN_POSTGRES_USER:-moyan}
+      - PGHOST=moyan-postgres
+      - PGDATABASE=postgres
+    command:
+      - sh
+      - -c
+      - >-
+        psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'rehearse'" | grep -q 1 ||
+        psql -c "CREATE DATABASE rehearse"
+    depends_on:
+      moyan-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  micro-auth-backend:
+    # 统一登录 / JWT 签发与校验（内部 HTTP :4326，不发布宿主端口）。
+    image: ghcr.io/rust-infra/0x81-website-micro-auth-backend:${IMAGE_TAG:?IMAGE_TAG is required}
+    environment:
+      - AUTH_SERVICE_NAME=${AUTH_SERVICE_NAME:-micro-auth-backend}
+      - AUTH_SERVICE_VERSION=${AUTH_SERVICE_VERSION:-1.0.0}
+      - AUTH_HTTP_ADDR=0.0.0.0:4326
+      - AUTH_DATABASE_URL=${AUTH_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      - GOOGLE_CLIENT_ID=${MOYAN_GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${MOYAN_GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URL=${MOYAN_GOOGLE_REDIRECT_URL:-https://auth.0x81.uk/api/auth/google/callback}
+      - GOOGLE_MOBILE_CLIENT_ID=${GOOGLE_MOBILE_CLIENT_ID:-}
+      - GOOGLE_MOBILE_CLIENT_SECRET=${GOOGLE_MOBILE_CLIENT_SECRET:-}
+      - GOOGLE_MOBILE_REDIRECT_URL=${GOOGLE_MOBILE_REDIRECT_URL:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - AUTH_KIMI_BASE_URL=${AUTH_KIMI_BASE_URL:-}
+      - MOYAN_KIMI_BASE_URL=${MOYAN_KIMI_BASE_URL:-}
+      - AUTH_MOYAN_INTERNAL_URL=${AUTH_MOYAN_INTERNAL_URL:-http://moyan-backend:4323}
+      - AUTH_MOYAN_INTERNAL_TOKEN=${AUTH_MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
+      - MICRO_TRANSPORT=grpc
+      - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
+      - MICRO_SERVER_ADDRESS=0.0.0.0:0
+      - RUST_LOG=${RUST_LOG:-info}
+    depends_on:
+      moyan-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4326/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
   moyan-backend:
     image: ghcr.io/rust-infra/0x81-website-moyan-backend:${IMAGE_TAG:?IMAGE_TAG is required}
     ports:
@@ -92,13 +146,10 @@ services:
       - DATABASE_BACKEND=${MOYAN_DATABASE_BACKEND:-postgres}
       - DATABASE_URL=${MOYAN_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
       - MOYAN_SQLITE_PATH=${MOYAN_SQLITE_PATH:-}
+      - PODCAST_CACHE_DIR=/data/podcast
       - MONGODB_DATABASE=${MOYAN_MONGODB_DATABASE:-moyan}
-      - JWT_SECRET=${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
-      - GOOGLE_CLIENT_ID=${MOYAN_GOOGLE_CLIENT_ID:-}
-      - GOOGLE_CLIENT_SECRET=${MOYAN_GOOGLE_CLIENT_SECRET:-}
-      - GOOGLE_REDIRECT_URL=${MOYAN_GOOGLE_REDIRECT_URL:-http://localhost:4323/api/auth/google/callback}
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
-      - ADMIN_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
+      - MOYAN_INTERNAL_TOKEN=${MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
       - ALLOWED_ORIGINS=${MOYAN_ALLOWED_ORIGINS:-http://localhost:5000,http://localhost:5001,https://moyan.0x81.uk,https://admin-moyan.0x81.uk,https://admin.moyan.0x81.uk}
       - RUST_LOG=${RUST_LOG:-info}
       - MOYAN_YTDLP_PROXY=${MOYAN_YTDLP_PROXY:-}
@@ -123,12 +174,53 @@ services:
       retries: 3
       start_period: 5s
 
+  micro-admin-backend:
+    # 墨言 / 职演管理端 RPC + 音频附件 HTTP（不发布宿主端口）。
+    image: ghcr.io/rust-infra/0x81-website-micro-admin-backend:${IMAGE_TAG:?IMAGE_TAG is required}
+    environment:
+      - ADMIN_SERVICE_NAME=${ADMIN_SERVICE_NAME:-micro-admin-backend}
+      - ADMIN_SERVICE_VERSION=${ADMIN_SERVICE_VERSION:-1.0.0}
+      - ADMIN_HTTP_ADDR=0.0.0.0:4325
+      - ADMIN_MOYAN_DATABASE_URL=${ADMIN_MOYAN_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
+      - ADMIN_REHEARSE_DATABASE_URL=${ADMIN_REHEARSE_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/rehearse?sslmode=disable}
+      - ADMIN_CACHE_DIR=/data/podcast
+      - ADMIN_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
+      - ADMIN_YTDLP_PATH=yt-dlp
+      - ADMIN_LLM_PROXY=${ADMIN_LLM_PROXY:-}
+      - REHEARSE_LLM_BASE_URL=${REHEARSE_LLM_BASE_URL:-}
+      - REHEARSE_LLM_API_KEY=${REHEARSE_LLM_API_KEY:-}
+      - REHEARSE_LLM_MODEL=${REHEARSE_LLM_MODEL:-}
+      - MICRO_TRANSPORT=grpc
+      - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
+      - MICRO_SERVER_ADDRESS=0.0.0.0:0
+      - RUST_LOG=${RUST_LOG:-info}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      moyan-postgres:
+        condition: service_healthy
+      rehearse-db-init:
+        condition: service_completed_successfully
+      micro-rehearse-backend:
+        condition: service_healthy
+    volumes:
+      - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4325/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
   moyan-web:
     image: ghcr.io/rust-infra/0x81-website-moyan-web:${IMAGE_TAG:?IMAGE_TAG is required}
     ports:
       - "5000:5000"
     depends_on:
       - moyan-backend
+      - micro-auth-backend
     restart: unless-stopped
     logging: *default-logging
 
@@ -137,31 +229,39 @@ services:
     ports:
       - "5001:5001"
     depends_on:
-      - moyan-backend
+      - micro-gateway
+      - micro-admin-backend
     restart: unless-stopped
     logging: *default-logging
 
-  rehearse-backend:
-    image: ghcr.io/rust-infra/0x81-website-rehearse-backend:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "4324:4324"
+  micro-rehearse-backend:
+    # 职演用户侧新后端（内部 RPC + HTTP，不发布宿主端口）。
+    image: ghcr.io/rust-infra/0x81-website-micro-rehearse-backend:${IMAGE_TAG:?IMAGE_TAG is required}
     environment:
-      - PORT=4324
-      - DATABASE_URL=${REHEARSE_DATABASE_URL:-sqlite:/data/rehearse.db}
-      - JWT_SECRET=${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
-      - ADMIN_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
-      - ALLOWED_ORIGINS=${REHEARSE_ALLOWED_ORIGINS:-http://localhost:5000,http://localhost:5001,https://moyan.0x81.uk,https://admin-moyan.0x81.uk,https://admin.moyan.0x81.uk,https://rehearse.0x81.uk}
+      - REHEARSE_SERVICE_NAME=${REHEARSE_SERVICE_NAME:-micro-rehearse-backend}
+      - REHEARSE_SERVICE_VERSION=${REHEARSE_SERVICE_VERSION:-1.0.0}
+      - REHEARSE_HTTP_ADDR=0.0.0.0:4324
+      - REHEARSE_DATABASE_URL=${REHEARSE_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/rehearse?sslmode=disable}
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
       - REHEARSE_LLM_BASE_URL=${REHEARSE_LLM_BASE_URL:-}
       - REHEARSE_LLM_API_KEY=${REHEARSE_LLM_API_KEY:-}
       - REHEARSE_LLM_MODEL=${REHEARSE_LLM_MODEL:-}
       - DIGITAL_HUMAN_URL=${DIGITAL_HUMAN_URL:-}
-      - LOG_LEVEL=${LOG_LEVEL:-info}
-    volumes:
-      - rehearse-data:/data
+      - MICRO_TRANSPORT=grpc
+      - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
+      - MICRO_SERVER_ADDRESS=0.0.0.0:0
+      - RUST_LOG=${RUST_LOG:-info}
+    depends_on:
+      moyan-postgres:
+        condition: service_healthy
+      rehearse-db-init:
+        condition: service_completed_successfully
+      micro-auth-backend:
+        condition: service_started
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
-      test: ["CMD", "/rehearse", "-healthcheck"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:4324/health"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -172,8 +272,9 @@ services:
     ports:
       - "5002:4324"
     depends_on:
-      - rehearse-backend
-      - moyan-backend
+      - micro-rehearse-backend
+      - micro-auth-backend
+      - micro-gateway
     restart: unless-stopped
     logging: *default-logging
 
@@ -215,11 +316,18 @@ services:
       - GATEWAY_SERVICE_VERSION=${GATEWAY_SERVICE_VERSION:-1.0.0}
       - GATEWAY_LISTEN_ADDR=0.0.0.0:8080
       - GATEWAY_MAX_BODY_BYTES=${GATEWAY_MAX_BODY_BYTES:-16777216}
+      - GATEWAY_AUTH_SERVICES=${GATEWAY_AUTH_SERVICES:-micro-admin-backend}
+      - GATEWAY_AUTH_HEADER=${GATEWAY_AUTH_HEADER:-X-Admin-Token}
+      - GATEWAY_AUTH_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
+      - GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend}
+      - GATEWAY_USER_AUTH_SERVICE=${GATEWAY_USER_AUTH_SERVICE:-micro-auth-backend}
       - MICRO_TRANSPORT=grpc
       - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
       - RUST_LOG=${RUST_LOG:-info}
     depends_on:
       - agent-api
+      - micro-auth-backend
+      - micro-admin-backend
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
@@ -278,7 +386,7 @@ services:
       - PROXY_UPSTREAM_HOST_CRAB=crab-web
       - PROXY_UPSTREAM_HOST_MOYAN=moyan-web
       - PROXY_UPSTREAM_HOST_MOYAN_ADMIN=moyan-admin
-      - PROXY_UPSTREAM_AUTH=moyan-backend
+      - PROXY_UPSTREAM_AUTH=micro-auth-backend
       - PROXY_UPSTREAM_HOST_REHEARSE=rehearse-web
       - PROXY_UPSTREAM_HOST_DOCKER=portainer
       - PROXY_UPSTREAM_HOST_PROMETHEUS=prometheus
@@ -303,6 +411,7 @@ services:
       - moyan-admin
       - rehearse-web
       - micro-gateway
+      - micro-auth-backend
       - portainer
       - prometheus
     restart: unless-stopped
@@ -315,6 +424,5 @@ services:
       start_period: 5s
 
 volumes:
-  rehearse-data:
   portainer-data:
   prometheus-data:

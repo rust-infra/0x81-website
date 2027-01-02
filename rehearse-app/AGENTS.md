@@ -33,12 +33,13 @@ include 里**——所以删错一个组件、或改了 props 没跟上，`npm t
 
 ## 几个容易踩的地方
 
-- **业务与认证是两个后端**：业务 `rehearse.0x81.uk`（容器 4324），认证 `auth.0x81.uk`
-  （由 `moyan-backend` 提供，4323）。`lib/config.ts` 里 `getApiBase()` 与 `getAuthBase()`
-  的**回落必须分开写**——照抄墨言那种「登录回落到业务地址」的写法，开发环境登录会打到
-  4324 拿 404，而症状只是「登录没反应」。
-- **线上契约的权威是 `rehearse-backend/internal/model/coach.go`**，不是本目录的类型。
-  字段名对不上时以那份 Go DTO 的 struct tag 为准（设计稿 §7.6 记了每个改名的理由）。
+- **业务、RPC 网关与认证是三个进程**：业务 `/api/rehearse/*` 是
+  `micro-rehearse-backend`（本地 4324），RPC 走 `micro-gateway` 的 `/api/v1`
+  （本地 8080），登录走 `micro-auth-backend`（本地映射 4329 → 容器 4326）。
+  `lib/config.ts` 里 `getApiBase()` / `getMicroBase()` / `getAuthBase()` 的回落必须分开写。
+- **线上契约的权威是 `micro-rehearse-backend/proto/rehearse/v1/*.proto`**。UI 内部仍保持
+  snake_case 类型；请求/响应在 `lib/rehearse-wire.ts` 做 camelCase 协议映射，业务错误由
+  `microRequestWithDeps` 按 `result.errCode` 转成 `ApiError`（`status = errCode / 100`）。
 - **中文演练还没做**（阶段 7）。`language: 'zh-CN'` 现在会拿到 400，预置场景里有 2 个默认
   语言是 `zh-CN`——客户端开始会话时要覆盖成 `en-*`。
 - **Web / Telegram Mini App 走 `npm run build:web`**（`expo export --platform web` +

@@ -1132,7 +1132,9 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "rust-micro",
+ "serde",
  "serde_json",
+ "subtle",
  "tokio",
  "tower",
  "tracing",

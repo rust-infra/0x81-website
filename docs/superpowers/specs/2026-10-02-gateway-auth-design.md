@@ -1,10 +1,12 @@
 # 0x81 统一认证入口设计
 
 日期：2026-10-02
-状态：待确认
+状态：已被 2027-01-02 架构取代（最终实现见 `2027-01-02-micro-auth-backend-design.md` 及配套 admin/rehearse 设计稿；本稿保留历史方案与评审理由）
 关联：`2026-10-02-rehearse-design.md`——本稿是它的前置依赖（Rehearse 的 auth 面由本稿决定）
 
 > **修订记录**：本稿第一版设计的是「网关做认证 + 注入身份头」（下称方案 C）。2026-10-02 评审时改为**方案 A：统一登录入口 + 各服务自己验 token**。方案 C 被否的理由留档在 §2.3——**不要重新提它，除非 §2.3 里列的代价已经被接受**。
+>
+> **2027-01-02 更新（最终实现）**：用户 JWT 已独立到 `micro-auth-backend`（登录与签发归该服务），见 `2027-01-02-micro-auth-backend-design.md`。鉴权收口为「网关 + `micro-auth-backend`」：网关对 `GATEWAY_USER_AUTH_SERVICES` 调用 `AuthService.VerifyToken` 校验 JWT、统一返回 HTTP 401/503，并剥离客户端伪造的 `X-User-*` 后注入 `X-User-Id` / `X-User-Status` / `X-User-Email` / `X-User-Name`；网关不持有 `AUTH_JWT_SECRET`、不本地验签。rust-micro RPC 业务服务不验签、只读身份头；不经网关的直连 HTTP 层（`moyan-backend` 的受保护 `/api/*`、`micro-rehearse-backend` 的旧 REST/multipart/二进制端点）改为调用 `micro-auth-backend` 的 `POST /internal/auth/verify`。登录后 `micro-auth-backend` 通过受共享 token 保护的 `POST /internal/users/ensure` 初始化墨言系统词库。本稿中「不抽独立 auth 服务」「各业务后端各自验 token」的结论不再适用；§2–§7 仅作 2026-10-02 历史方案存档。
 
 ## 1. 目标与范围
 

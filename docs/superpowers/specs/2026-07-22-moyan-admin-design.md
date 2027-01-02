@@ -1,7 +1,7 @@
 # moyan-admin 后台管理系统设计
 
 日期：2026-07-22  
-状态：已确认（待实现计划）
+状态：已实现；管理 API 已于 2027-01-02 迁至 `micro-admin-backend`（经 `micro-gateway` 的 `/api/v1` RPC，见 `2027-01-02-micro-admin-backend-design.md`）。本稿的功能范围仍有效；文中旧 REST `/api/admin/*` 路径与鉴权细节以新设计稿为准。
 
 ## 1. 目标与范围
 
