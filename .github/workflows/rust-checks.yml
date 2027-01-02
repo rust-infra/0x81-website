@@ -12,16 +12,8 @@ name: Rust Checks
 #
 # 顺序与 tact 上的本地推送门禁一致：fmt → clippy → test → release build。
 #
-# ⚠️ **`moyan-backend` 暂未纳入**：它现在过不了这道门禁——
-#      · `cargo fmt --check` 报 **213 处**差异（整个 crate 没跑过 rustfmt）
-#      · `cargo clippy -- -D warnings` 报 **23 个**错误（16 个在 bin target）
-#    这 23 个全是卫生问题，没有正确性 bug：`&PathBuf` 该用 `&Path`(3)、
-#    多余 `return`(2)、无谓 `clone`(2)、`items_after_test_module`(2)、
-#    死字段（`locale` / `username` / `language_code` / `sort` / `order` / `kind`）(6)、
-#    未用变量(2)、`manual_char_comparison`(1)、`too_many_arguments`(2)、
-#    冗余闭包(1)、未用的 `is_terminal`(1)、`len_zero`(1)、`sort_by_key`(1)。
-#    清理是独立的一块活（先 `cargo fmt`，再逐个改 lint），做完把它加进下面的 matrix。
-#    在那之前，往本 workflow 里加 moyan-backend 只会让它一直是红的。
+# `moyan-backend` 不再作为独立服务部署，现已作为 `micro-inkspeak-backend` 的
+# 共享库 crate 参与构建与测试；修改 `moyan-backend/**` 会触发后者的门禁。
 on:
   push:
     branches: [main, develop]
@@ -36,6 +28,7 @@ on:
       - "micro-admin-backend/**"
       - "micro-rehearse-backend/**"
       - "micro-inkspeak-backend/**"
+      - "moyan-backend/**"
       - ".github/workflows/rust-checks.yml"
   pull_request:
     paths:
@@ -46,6 +39,7 @@ on:
       - "micro-admin-backend/**"
       - "micro-rehearse-backend/**"
       - "micro-inkspeak-backend/**"
+      - "moyan-backend/**"
       - ".github/workflows/rust-checks.yml"
   workflow_dispatch:
 

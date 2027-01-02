@@ -4,6 +4,12 @@
 状态：已实现（交互验证与全量测试见文末）
 关联：`2027-01-02-micro-admin-backend-design.md`、`2027-01-02-micro-auth-backend-design.md`、`2027-01-02-micro-rehearse-backend-design.md`、`2026-12-29-inkspeak-web-design.md`
 
+> **2027-01-02 后续迁移更新**：`moyan-web` 已收敛为只保留打字训练
+> （`/type`、`/mistakes`、`/login`），打字 RPC 由 `TypeService` 接入本服务；
+> 现有 `moyan` Postgres 数据保留，`moyan-backend` 不再作为独立服务部署，仅作为本服务
+> 依赖的共享业务库 crate。`/internal/users/ensure` 已迁入本服务，`micro-auth-backend`
+> 的 `AUTH_MOYAN_INTERNAL_URL` 指向 `http://micro-inkspeak-backend:4330`。
+
 ## 1. 目标与范围
 
 ### 1.1 迁移前现状

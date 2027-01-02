@@ -14,6 +14,7 @@ pub struct Config {
     pub http_addr: String,
     pub database_url: Option<String>,
     pub auth_service_url: Option<String>,
+    pub internal_token: Option<String>,
     pub digital_human_url: Option<String>,
     pub transport: String,
 }
@@ -50,6 +51,8 @@ impl Config {
                 .or_else(|| value("MOYAN_DATABASE_URL"))
                 .or_else(|| value("DATABASE_URL")),
             auth_service_url: value("AUTH_SERVICE_URL"),
+            internal_token: value("MOYAN_INTERNAL_TOKEN")
+                .or_else(|| value("INKSPEAK_INTERNAL_TOKEN")),
             digital_human_url: value("DIGITAL_HUMAN_URL"),
             transport: value("MICRO_TRANSPORT").unwrap_or_else(|| DEFAULT_TRANSPORT.to_owned()),
         })
@@ -71,6 +74,7 @@ mod tests {
         let config = Config::from_lookup(|name| match name {
             "INKSPEAK_DATABASE_URL" => Some("postgres://localhost/moyan".to_owned()),
             "INKSPEAK_HTTP_ADDR" => Some("127.0.0.1:4331".to_owned()),
+            "MOYAN_INTERNAL_TOKEN" => Some("internal-secret".to_owned()),
             "DIGITAL_HUMAN_URL" => Some("http://digital-human:8080".to_owned()),
             _ => None,
         })
@@ -85,6 +89,7 @@ mod tests {
             config.digital_human_url.as_deref(),
             Some("http://digital-human:8080")
         );
+        assert_eq!(config.internal_token.as_deref(), Some("internal-secret"));
         assert_eq!(config.transport, "grpc");
     }
 }

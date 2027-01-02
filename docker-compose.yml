@@ -129,7 +129,7 @@ services:
       - AUTH_KIMI_BASE_URL=${AUTH_KIMI_BASE_URL:-}
       - MOYAN_KIMI_BASE_URL=${MOYAN_KIMI_BASE_URL:-}
       # 新用户登录后初始化墨言系统词库（POST /internal/users/ensure）。
-      - AUTH_MOYAN_INTERNAL_URL=${AUTH_MOYAN_INTERNAL_URL:-http://moyan-backend:4323}
+      - AUTH_MOYAN_INTERNAL_URL=${AUTH_MOYAN_INTERNAL_URL:-http://micro-inkspeak-backend:4330}
       - AUTH_MOYAN_INTERNAL_TOKEN=${AUTH_MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
       - MICRO_TRANSPORT=grpc
       - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
@@ -138,92 +138,12 @@ services:
     depends_on:
       moyan-postgres:
         condition: service_healthy
+      micro-inkspeak-backend:
+        condition: service_healthy
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4326/health"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-      start_period: 5s
-
-  moyan-backend:
-    # 本地开发直接用 Dockerfile 的 full stage（多阶段构建，二进制 COPY 进镜像）。
-    # 容器里自带 yt-dlp、libsqlite3 与匹配的 glibc 运行时，不依赖宿主机安装
-    # yt-dlp / cargo，也不需要先跑 scripts/build-rust.sh 生成 ./bin/moyan-backend。
-    # 生产走 docker-compose.prod.yml 的 GHCR 成品镜像，不经过这里。
-    image: 0x81/moyan-backend:local
-    # 本机构建产物，不在 registry；镜像缺失时才构建，避免 compose 尝试 pull。
-    pull_policy: build
-    build:
-      context: ./moyan-backend
-      target: full
-      args:
-        # 默认与 Dockerfile 一致（华为云镜像，amd64）。本地 arm64 Docker
-        # （如 Colima）可用原生镜像覆盖，避免把 Rust 编译放进 QEMU：
-        #   MOYAN_RUST_IMAGE=rust:1.99-bookworm MOYAN_DEBIAN_IMAGE=debian:trixie-slim
-        RUST_IMAGE: ${MOYAN_RUST_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/rust:latest}
-        DEBIAN_IMAGE: ${MOYAN_DEBIAN_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/debian:trixie-slim}
-    ports:
-      - "4323:4323"
-    environment:
-      - PORT=4323
-      - DATABASE_BACKEND=${MOYAN_DATABASE_BACKEND:-postgres}
-      - DATABASE_URL=${MOYAN_DATABASE_URL:-postgres://moyan:${MOYAN_POSTGRES_PASSWORD:-moyan}@moyan-postgres:5432/moyan?sslmode=disable}
-      # 本地开发不走 SQLite→Postgres 启动迁移：始终置空，覆盖宿主 .env 的值。
-      - MOYAN_SQLITE_PATH=
-      - PODCAST_CACHE_DIR=/data/podcast
-      - MONGODB_DATABASE=${MOYAN_MONGODB_DATABASE:-moyan}
-      # 用户 JWT 已收口到 micro-auth-backend：墨言后端不再持有 AUTH_JWT_SECRET，
-      # 每个受保护请求调用 auth 的 /internal/auth/verify。
-      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
-      # 内部接口（/internal/users/ensure）共享令牌；与 micro-auth 的
-      # AUTH_MOYAN_INTERNAL_TOKEN 对应。
-      - MOYAN_INTERNAL_TOKEN=${MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
-      - ALLOWED_ORIGINS=${MOYAN_ALLOWED_ORIGINS:-http://localhost:5000,http://localhost:5001,https://moyan.0x81.uk,https://admin-moyan.0x81.uk,https://admin.moyan.0x81.uk}
-      - RUST_LOG=${RUST_LOG:-info}
-      # 本地开发是否允许 legacy Bearer 自动建号。默认关闭；本地根 .env 设 1 保持
-      # dev-run.sh 原有的开发便利，生产 compose（docker-compose.prod.yml）不传。
-      - ALLOW_LEGACY_TOKEN_AUTH=${MOYAN_ALLOW_LEGACY_TOKEN_AUTH:-}
-      # Data collection (yt-dlp) proxy. **默认不注入代理**：本机没有本地代理
-      # （Clash/socat 均不存在，127.0.0.1:7890 与 host-gateway:17890 都没有监听），
-      # 而宿主可直连 YouTube。此前的默认值 http://host.docker.internal:17890
-      # 指向一个没人监听的端口，导致 yt-dlp 报
-      #   ERROR: Unable to download API page: [Errno 111] Connection refused
-      # （直连则正常）。需要代理时（例如部署到墙内）在仓库根 .env 里显式设置：
-      #   MOYAN_YTDLP_PROXY=http://host.docker.internal:17890
-      # 并在宿主用 socat 把 host-gateway:17890 转发到 127.0.0.1:7890
-      # （host.docker.internal -> host-gateway；127.0.0.1 在容器内是容器自己）。
-      # MOYAN_YTDLP_PROXY 在 normalize_proxy() 里优先级最高；标准变量同时覆盖
-      # reqwest 客户端（Google OAuth 等），所以一并留空。
-      - MOYAN_YTDLP_PROXY=${MOYAN_YTDLP_PROXY:-}
-      - HTTP_PROXY=${HTTP_PROXY:-}
-      - HTTPS_PROXY=${HTTPS_PROXY:-}
-      - ALL_PROXY=${ALL_PROXY:-}
-      # Kimi auth is a direct, China-reachable service. Keep it off the host
-      # proxy so a broken/slow Clash forward cannot turn device auth into 500.
-      - NO_PROXY=auth.kimi.com,${NO_PROXY:-localhost,127.0.0.1,::1,host.docker.internal}
-    extra_hosts:
-      # Maps host.docker.internal to the docker bridge gateway (172.17.0.1).
-      - "host.docker.internal:host-gateway"
-    depends_on:
-      moyan-postgres:
-        condition: service_healthy
-    volumes:
-      # SQLite 数据目录。dev 默认用仓库内的 ./moyan-backend/data（不改 .env 就是它）；
-      # 生产在仓库根 .env 里设 MOYAN_DATA_DIR=/data/moyan-data，把库放到独立数据盘上
-      # （本机 /data 是 /dev/vdb1）。
-      #   改这个键等于换挂载源：必须 `docker compose up -d`（会重建容器）才生效，
-      #   `restart` 只重新解析同一个源路径，不会换目录。
-      #   迁移已有数据：停容器 → 把 moyan.db 拷到新目录 → up -d → 校验容器内
-      #   `stat -c %i /data` 与新目录 inode 相同、行数一致。
-      # :Z relabels the bind mount to container_file_t so the container can
-      # write the SQLite DB on SELinux-enforcing hosts (SQLITE_CANTOPEN otherwise)
-      - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
-    restart: unless-stopped
-    logging: *default-logging
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4323/api/health"]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -261,6 +181,8 @@ services:
         condition: service_completed_successfully
       micro-rehearse-backend:
         condition: service_healthy
+      micro-inkspeak-backend:
+        condition: service_healthy
     volumes:
       - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
     restart: unless-stopped
@@ -277,14 +199,13 @@ services:
       context: ./moyan-web
       args:
         # 显式开启「服务端为权威」模式（见 moyan-web/src/services/backendMode.ts）。
-        # 线上同源部署，VITE_API_URL 故意留空（请求走相对路径 /api，由 Caddy 反代到
-        # moyan-backend），所以不能再用「VITE_API_URL 非空」判断后端可用性 —— 那样
-        # 前端会退回 IndexedDB 本地模式，管理后台导入的词库在 /decks 永远看不见。
+        # 线上同源部署，VITE_API_URL / VITE_MICRO_URL 故意留空（请求走相对路径
+        # /api/v1，由 Caddy 反代到 micro-gateway），所以不能再用 URL 非空判断后端可用性。
         VITE_SERVER_MODE: "1"
     ports:
       - "5000:5000"
     depends_on:
-      - moyan-backend
+      - micro-gateway
       - micro-auth-backend
     restart: unless-stopped
     logging: *default-logging
@@ -350,6 +271,8 @@ services:
       - INKSPEAK_HTTP_ADDR=0.0.0.0:4330
       - INKSPEAK_DATABASE_URL=${INKSPEAK_DATABASE_URL:-postgres://moyan:${MOYAN_POSTGRES_PASSWORD:-moyan}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
       - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
+      # /internal/users/ensure 共享令牌，与 micro-auth 的 AUTH_MOYAN_INTERNAL_TOKEN 对应。
+      - MOYAN_INTERNAL_TOKEN=${MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
       - DIGITAL_HUMAN_URL=${DIGITAL_HUMAN_URL:-}
       - PODCAST_CACHE_DIR=/data/podcast
       - MOYAN_LLM_PROXY=${MOYAN_LLM_PROXY:-}
@@ -362,8 +285,6 @@ services:
     depends_on:
       moyan-postgres:
         condition: service_healthy
-      micro-auth-backend:
-        condition: service_started
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
@@ -521,7 +442,7 @@ services:
   website-rs:
     # 同上：runtime stage 只装 ca-certificates/curl，二进制由 fetch-rust.sh 拉取后挂载。
     image: 0x81/website-rs-runtime:local
-    # 同 moyan-backend：本机构建产物，不来自 registry，故不尝试 pull。
+    # 本机构建产物，不来自 registry，故不尝试 pull。
     pull_policy: build
     build:
       context: ./website-rs

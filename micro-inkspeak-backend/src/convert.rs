@@ -459,6 +459,175 @@ pub fn summary_to_pb(
     }
 }
 
+fn parse_type_time(value: &str, field: &str) -> Result<DateTime<Utc>, ApiError> {
+    DateTime::parse_from_rfc3339(value)
+        .map(|value| value.with_timezone(&Utc))
+        .map_err(|_| {
+            ApiError::bad_request(
+                format!("{field} must be an RFC3339 timestamp"),
+                format!("{field} 必须是 RFC3339 时间"),
+            )
+        })
+}
+
+pub fn type_session_from_pb(
+    value: pb::TypeSession,
+) -> Result<moyan_backend::models::TypeSession, ApiError> {
+    Ok(moyan_backend::models::TypeSession {
+        id: value.id,
+        deck_id: value.deck_id,
+        deck_name: value.deck_name,
+        mode: value.mode,
+        total_cards: value.total_cards,
+        completed: value.completed,
+        skipped: value.skipped,
+        egregious_count: value.egregious_count,
+        avg_accuracy: value.avg_accuracy,
+        avg_wpm: value.avg_wpm,
+        duration_ms: value.duration_ms,
+        created_at: parse_type_time(&value.created_at, "session.created_at")?,
+    })
+}
+
+pub fn type_session_to_pb(value: moyan_backend::models::TypeSession) -> pb::TypeSession {
+    pb::TypeSession {
+        id: value.id,
+        deck_id: value.deck_id,
+        deck_name: value.deck_name,
+        mode: value.mode,
+        total_cards: value.total_cards,
+        completed: value.completed,
+        skipped: value.skipped,
+        egregious_count: value.egregious_count,
+        avg_accuracy: value.avg_accuracy,
+        avg_wpm: value.avg_wpm,
+        duration_ms: value.duration_ms,
+        created_at: rfc3339(value.created_at),
+    }
+}
+
+pub fn type_entry_from_pb(
+    value: pb::TypeEntry,
+) -> Result<moyan_backend::models::TypeEntry, ApiError> {
+    Ok(moyan_backend::models::TypeEntry {
+        id: value.id,
+        card_id: value.card_id,
+        deck_id: value.deck_id,
+        mode: value.mode,
+        correct_chars: value.correct_chars,
+        wrong_chars: value.wrong_chars,
+        accuracy: value.accuracy,
+        wpm: value.wpm,
+        duration_ms: value.duration_ms,
+        egregious: value.egregious,
+        created_at: parse_type_time(&value.created_at, "entry.created_at")?,
+    })
+}
+
+pub fn type_daily_trend_to_pb(value: moyan_backend::models::TypeDailyTrend) -> pb::TypeDailyTrend {
+    pb::TypeDailyTrend {
+        date: value.date,
+        sessions: value.sessions,
+        avg_accuracy: value.avg_accuracy,
+        avg_wpm: value.avg_wpm,
+    }
+}
+
+pub fn type_mastery_to_pb(value: moyan_backend::models::TypeMastery) -> pb::TypeMastery {
+    pb::TypeMastery {
+        card_id: value.card_id,
+        accuracy: value.accuracy,
+        egregious_count: value.egregious_count,
+        score: value.score,
+        last_practiced_at: value.last_practiced_at.map(rfc3339),
+        front: value.front,
+        correct_chars: value.correct_chars,
+        wrong_chars: value.wrong_chars,
+    }
+}
+
+pub fn type_deck_accuracy_to_pb(
+    value: moyan_backend::models::TypeDeckAccuracy,
+) -> pb::TypeDeckAccuracy {
+    pb::TypeDeckAccuracy {
+        deck_id: value.deck_id,
+        accuracy: value.accuracy,
+        correct_chars: value.correct_chars,
+        wrong_chars: value.wrong_chars,
+        entries: value.entries,
+    }
+}
+
+pub fn typed_char_state_to_pb(value: moyan_backend::models::TypedCharState) -> pb::TypedCharState {
+    pb::TypedCharState {
+        state: value.state,
+        input_char: value.input_char,
+    }
+}
+
+fn typed_char_state_from_pb(value: pb::TypedCharState) -> moyan_backend::models::TypedCharState {
+    moyan_backend::models::TypedCharState {
+        state: value.state,
+        input_char: value.input_char,
+    }
+}
+
+pub fn type_resume_to_pb(value: moyan_backend::models::TypeResume) -> pb::TypeResume {
+    pb::TypeResume {
+        deck_id: value.deck_id,
+        deck_name: value.deck_name,
+        mode: value.mode,
+        card_id: value.card_id,
+        target: value.target,
+        char_index: value.char_index,
+        correct_chars: value.correct_chars,
+        wrong_chars: value.wrong_chars,
+        typed_states: value
+            .typed_states
+            .into_iter()
+            .map(typed_char_state_to_pb)
+            .collect(),
+        updated_at: rfc3339(value.updated_at),
+    }
+}
+
+pub fn type_resume_from_pb(
+    value: pb::TypeResume,
+) -> Result<moyan_backend::models::TypeResume, ApiError> {
+    Ok(moyan_backend::models::TypeResume {
+        deck_id: value.deck_id,
+        deck_name: value.deck_name,
+        mode: value.mode,
+        card_id: value.card_id,
+        target: value.target,
+        char_index: value.char_index,
+        correct_chars: value.correct_chars,
+        wrong_chars: value.wrong_chars,
+        typed_states: value
+            .typed_states
+            .into_iter()
+            .map(typed_char_state_from_pb)
+            .collect(),
+        updated_at: parse_type_time(&value.updated_at, "resume.updated_at")?,
+    })
+}
+
+pub fn type_mistake_to_pb(value: moyan_backend::models::TypeMistake) -> pb::TypeMistake {
+    pb::TypeMistake {
+        card_id: value.card_id,
+        deck_id: value.deck_id,
+        wrong_count: value.wrong_count,
+        created_at: rfc3339(value.created_at),
+        last_wrong_at: rfc3339(value.last_wrong_at),
+        card: Some(card_to_pb(value.card)),
+        progress: value.progress.map(progress_to_pb),
+        correct_chars: value.correct_chars,
+        wrong_chars: value.wrong_chars,
+        accuracy: value.accuracy,
+        egregious_count: value.egregious_count,
+    }
+}
+
 pub fn course_request_from_pb(
     request: pb::PodcastTranslationsRequest,
 ) -> PodcastTranslationsRequest {

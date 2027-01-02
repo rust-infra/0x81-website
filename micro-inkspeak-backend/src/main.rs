@@ -52,6 +52,7 @@ async fn main() -> Result<()> {
         version = %config.service_version,
         http_addr = %config.http_addr,
         transport = %config.transport,
+        internal_api = config.internal_token.is_some(),
         "micro-inkspeak-backend starting"
     );
 

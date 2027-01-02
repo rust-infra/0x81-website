@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router';
-import { Home, LibraryBig, BarChart3, Settings } from 'lucide-react';
+import { BookOpen, Keyboard } from 'lucide-react';
 import { t } from '../i18n/translations';
 
 export default function BottomNav() {
@@ -7,10 +7,8 @@ export default function BottomNav() {
   const navigate = useNavigate();
 
   const navItems = [
-    { path: '/', icon: Home, label: t('home.nav.decks') },
-    { path: '/decks', icon: LibraryBig, label: t('decks.title') },
-    { path: '/stats', icon: BarChart3, label: t('stats.title') },
-    { path: '/settings', icon: Settings, label: t('settings.title') },
+    { path: '/type', icon: Keyboard, label: t('type.training') },
+    { path: '/mistakes', icon: BookOpen, label: t('mistakes.title') },
   ];
 
   return (

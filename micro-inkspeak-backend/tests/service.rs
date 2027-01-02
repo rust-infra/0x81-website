@@ -8,7 +8,8 @@ use micro_inkspeak_backend::{
         inkspeak::v1 as pb,
         services::{
             AppConfigServiceClient, CoachServiceClient, HealthServiceClient, PodcastServiceClient,
-            ScenarioServiceClient, UserSettingsServiceClient, VocabularyServiceClient,
+            ScenarioServiceClient, TypeServiceClient, UserSettingsServiceClient,
+            VocabularyServiceClient,
         },
     },
     handler,
@@ -30,6 +31,7 @@ fn test_config() -> Config {
         http_addr: "127.0.0.1:0".to_owned(),
         database_url: None,
         auth_service_url: None,
+        internal_token: None,
         digital_human_url: None,
         transport: "grpc".to_owned(),
     }
@@ -305,4 +307,225 @@ async fn rpc_services_roundtrip() {
         .list_decks(&Context::new("missing-user"), &pb::ListDecksRequest {})
         .await;
     assert!(unauthorized.is_err());
+}
+
+#[tokio::test]
+async fn typing_services_roundtrip() {
+    let (service, user_id) = start_service().await;
+    let client = service.client().clone();
+    let ctx = context(&user_id, "zh-CN");
+    let vocabulary = VocabularyServiceClient::new(client.clone(), "micro-inkspeak-backend");
+    let deck = vocabulary
+        .create_deck(
+            &ctx,
+            &pb::CreateDeckRequest {
+                name: "Typing Deck".to_owned(),
+                description: None,
+                color: None,
+            },
+        )
+        .await
+        .expect("create deck")
+        .deck
+        .expect("deck");
+    let card = vocabulary
+        .create_card(
+            &ctx,
+            &pb::CreateCardRequest {
+                deck_id: deck.id.clone(),
+                front: "keyboard".to_owned(),
+                back: "键盘".to_owned(),
+                pronunciation: None,
+                tags: Vec::new(),
+                examples: Vec::new(),
+            },
+        )
+        .await
+        .expect("create card")
+        .card
+        .expect("card");
+
+    let typing = TypeServiceClient::new(client, "micro-inkspeak-backend");
+    let sync = typing
+        .sync(
+            &ctx,
+            &pb::SyncTypeRequest {
+                session: Some(pb::TypeSession {
+                    id: "ts_1".to_owned(),
+                    deck_id: Some(deck.id.clone()),
+                    deck_name: Some(deck.name.clone()),
+                    mode: "word".to_owned(),
+                    total_cards: 1,
+                    completed: 1,
+                    skipped: 0,
+                    egregious_count: 0,
+                    avg_accuracy: 1.0,
+                    avg_wpm: 30.0,
+                    duration_ms: 2_000,
+                    created_at: "2027-01-02T00:00:00Z".to_owned(),
+                }),
+                entries: vec![pb::TypeEntry {
+                    id: "te_1".to_owned(),
+                    card_id: card.id.clone(),
+                    deck_id: deck.id.clone(),
+                    mode: "word".to_owned(),
+                    correct_chars: 8,
+                    wrong_chars: 1,
+                    accuracy: 8.0 / 9.0,
+                    wpm: 30.0,
+                    duration_ms: 2_000,
+                    egregious: false,
+                    created_at: "2027-01-02T00:00:01Z".to_owned(),
+                }],
+            },
+        )
+        .await
+        .expect("sync typing");
+    assert!(sync.result.is_none());
+    assert!(sync.saved_session);
+    assert_eq!(sync.saved_entries, 1);
+
+    let stats = typing
+        .get_stats(&ctx, &pb::GetTypeStatsRequest {})
+        .await
+        .expect("typing stats");
+    assert!(stats.result.is_none());
+    assert_eq!(stats.recent_sessions.len(), 1);
+    assert_eq!(stats.mastery.len(), 1);
+    assert_eq!(stats.deck_accuracy.len(), 1);
+
+    let resume = pb::TypeResume {
+        deck_id: deck.id.clone(),
+        deck_name: Some(deck.name.clone()),
+        mode: "word".to_owned(),
+        card_id: card.id.clone(),
+        target: "keyboard".to_owned(),
+        char_index: 1,
+        correct_chars: 1,
+        wrong_chars: 0,
+        typed_states: vec![pb::TypedCharState {
+            state: "correct".to_owned(),
+            input_char: Some("k".to_owned()),
+        }],
+        updated_at: "2027-01-02T00:00:02Z".to_owned(),
+    };
+    let put = typing
+        .put_resume(
+            &ctx,
+            &pb::PutTypeResumeRequest {
+                resume: Some(resume),
+            },
+        )
+        .await
+        .expect("put resume");
+    assert!(put.result.is_none());
+    let got = typing
+        .get_resume(
+            &ctx,
+            &pb::GetTypeResumeRequest {
+                deck_id: deck.id.clone(),
+            },
+        )
+        .await
+        .expect("get resume")
+        .resume
+        .expect("resume");
+    assert_eq!(got.char_index, 1);
+    assert_eq!(got.typed_states.len(), 1);
+    let deleted = typing
+        .delete_resume(
+            &ctx,
+            &pb::DeleteTypeResumeRequest {
+                deck_id: deck.id.clone(),
+            },
+        )
+        .await
+        .expect("delete resume");
+    assert!(deleted.result.is_none());
+    assert!(deleted.deleted);
+
+    let mistakes = typing
+        .sync_mistakes(
+            &ctx,
+            &pb::SyncTypeMistakesRequest {
+                add: vec![pb::TypeMistakeAdd {
+                    card_id: card.id.clone(),
+                    deck_id: deck.id.clone(),
+                    entry_id: Some("te_1".to_owned()),
+                }],
+                remove: Vec::new(),
+            },
+        )
+        .await
+        .expect("sync mistakes");
+    assert!(mistakes.result.is_none());
+    assert_eq!(mistakes.added, 1);
+    assert_eq!(mistakes.total, 1);
+
+    let listed = typing
+        .list_mistakes(&ctx, &pb::ListTypeMistakesRequest {})
+        .await
+        .expect("list mistakes");
+    assert_eq!(listed.items.len(), 1);
+    assert_eq!(listed.items[0].wrong_count, 1);
+    assert_eq!(
+        listed.items[0].card.as_ref().expect("card").front,
+        "keyboard"
+    );
+
+    let removed = typing
+        .sync_mistakes(
+            &ctx,
+            &pb::SyncTypeMistakesRequest {
+                add: Vec::new(),
+                remove: vec![card.id],
+            },
+        )
+        .await
+        .expect("remove mistake");
+    assert_eq!(removed.removed, 1);
+    assert_eq!(removed.total, 0);
+}
+
+#[test]
+fn type_service_proto_json_roundtrips_int64_fields() {
+    let schema = micro_inkspeak_backend::generated::proto_json_schema().expect("schema");
+    let response = pb::GetTypeStatsResponse {
+        recent_sessions: vec![pb::TypeSession {
+            id: "ts_1".to_owned(),
+            deck_id: None,
+            deck_name: None,
+            mode: "word".to_owned(),
+            total_cards: 1,
+            completed: 1,
+            skipped: 0,
+            egregious_count: 0,
+            avg_accuracy: 1.0,
+            avg_wpm: 20.0,
+            duration_ms: 2_000,
+            created_at: "2027-01-02T00:00:00Z".to_owned(),
+        }],
+        daily_trend: Vec::new(),
+        mastery: Vec::new(),
+        deck_accuracy: Vec::new(),
+        result: None,
+    };
+
+    let encoded = schema
+        .encode_response("application/json", &response, "TypeService.GetStats")
+        .expect("encode response");
+    let json: serde_json::Value = serde_json::from_slice(&encoded).expect("json");
+    assert_eq!(json["recentSessions"][0]["totalCards"], "1");
+    assert_eq!(json["recentSessions"][0]["durationMs"], "2000");
+
+    let request: pb::SyncTypeRequest = schema
+        .decode_request(
+            "application/json",
+            br#"{"session":{"id":"ts_1","mode":"word","totalCards":1,"durationMs":2000,"createdAt":"2027-01-02T00:00:00Z"},"entries":[]}"#,
+            "TypeService.Sync",
+        )
+        .expect("decode request");
+    let session = request.session.expect("session");
+    assert_eq!(session.total_cards, 1);
+    assert_eq!(session.duration_ms, 2_000);
 }

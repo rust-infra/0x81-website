@@ -7,7 +7,7 @@
 # scp/rsync 直接放到 bin/，两条路互不影响。
 #
 # 用法：
-#   scripts/fetch-rust.sh                     # 取 latest release，两个服务都更新
+#   scripts/fetch-rust.sh                     # 取 latest release 更新 website-rs
 #   scripts/fetch-rust.sh v1.2.3              # 指定 tag（回滚就是拉旧 tag）
 #   scripts/fetch-rust.sh v1.2.3 website-rs   # 只更新其中一个
 #
@@ -39,14 +39,14 @@ tag=${1:-}
 shift || true
 services=("$@")
 if [ ${#services[@]} -eq 0 ]; then
-    services=(website-rs moyan-backend)
+    services=(website-rs)
 fi
 
 for name in "${services[@]}"; do
     case "$name" in
-        website-rs | moyan-backend) ;;
+        website-rs) ;;
         *)
-            echo "未知目标：$name（可选 website-rs / moyan-backend）" >&2
+            echo "未知目标：$name（可选 website-rs）" >&2
             exit 2
             ;;
     esac

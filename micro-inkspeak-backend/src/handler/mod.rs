@@ -9,8 +9,8 @@ use crate::{
     domain::Locale,
     generated::services::{
         register_app_config_service, register_coach_service, register_health_service,
-        register_podcast_service, register_scenario_service, register_user_settings_service,
-        register_vocabulary_service,
+        register_podcast_service, register_scenario_service, register_type_service,
+        register_user_settings_service, register_vocabulary_service,
     },
 };
 
@@ -19,6 +19,7 @@ pub mod health;
 pub mod http;
 pub mod podcast;
 pub mod settings;
+pub mod r#type;
 pub mod vocabulary;
 
 pub const SERVICE_ID: &str = "micro-inkspeak-backend";
@@ -57,6 +58,12 @@ pub fn register(server: &rust_micro::server::Server, app: Arc<App>) -> MicroResu
     register_podcast_service(
         server,
         Arc::new(podcast::PodcastHandler {
+            app: Arc::clone(&app),
+        }),
+    )?;
+    register_type_service(
+        server,
+        Arc::new(r#type::TypeHandler {
             app: Arc::clone(&app),
         }),
     )?;

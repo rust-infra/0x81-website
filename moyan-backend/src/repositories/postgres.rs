@@ -724,7 +724,6 @@ impl PostgresRepositories {
             .connect_with(options)
             .await?;
         sqlx::migrate!("./migrations/postgres").run(&pool).await?;
-        super::sqlite_migration::migrate_if_needed(&pool).await?;
         Ok(Self { pool })
     }
 }

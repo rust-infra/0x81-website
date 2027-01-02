@@ -3,6 +3,7 @@
 mod mongodb;
 mod postgres;
 mod sqlite;
+#[allow(dead_code)]
 mod sqlite_migration;
 
 pub use postgres::PostgresRepositories;

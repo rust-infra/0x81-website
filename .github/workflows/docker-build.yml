@@ -40,10 +40,8 @@ jobs:
       matrix:
         # debian_image 是给 Rust 服务的 runtime 段用的（前端/Go 服务不消费它，写同一个
         # 值只为让表达式保持单值）。它必须与各 Dockerfile 里二进制对 glibc 的要求匹配：
-        #   - moyan-backend：rust:latest 编出的二进制要求 GLIBC_2.39，而 bookworm 只有
-        #     2.36 —— 镜像能构建成功，但一启动就 "GLIBC_2.39 not found"。所以这里必须
-        #     跟 Dockerfile 的默认值一样用 trixie-slim（glibc 2.41）。
         #   - website-rs：静态链接的 musl 二进制，不依赖 glibc，bookworm 即可。
+        #   - 其它 Rust 服务沿用各自 Dockerfile 的 trixie-slim runtime。
         service:
           - name: website
             context: ./website
@@ -75,9 +73,6 @@ jobs:
             # build step 通过下面的 matrix.service.dockerfile 传入。
             dockerfile: Dockerfile.web
             debian_image: debian:bookworm-slim
-          - name: moyan-backend
-            context: ./moyan-backend
-            debian_image: debian:trixie-slim
           - name: website-rs
             context: ./website-rs
             rust_image: rust:1.99-bookworm

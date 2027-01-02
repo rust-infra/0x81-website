@@ -1,5 +1,9 @@
 # 墨言单词 Rust 后端
 
+> **2027-01-02 迁移状态**：本 crate 现作为 `micro-inkspeak-backend` 的共享业务库使用
+> （models / repositories / services / Postgres migrations）；独立 HTTP 服务不再由
+> compose 部署。墨言数据库与数据保留，SQLite → Postgres 迁移逻辑不再参与新链路。
+
 高性能 Rust 后端 API，为墨言单词应用提供词库、学习、设置、播客与同步等业务接口。
 用户登录与 JWT 签发/校验已迁至 `micro-auth-backend`，管理端 RPC 与采集 worker 已迁至
 `micro-admin-backend`；本服务不再提供 `/api/auth/*`、`/api/admin/*` 路由。
@@ -115,7 +119,7 @@ docker run -d \
 | `PORT` | 否 | 服务端口，默认 4323 |
 | `DATABASE_BACKEND` | 否 | `sqlite` (默认)、`postgres` 或 `mongodb` |
 | `DATABASE_URL` | 否 | SQLite 路径、Postgres DSN 或 MongoDB URI |
-| `MOYAN_SQLITE_PATH` | 否 | 切 Postgres 时用于启动迁移的旧 SQLite 文件路径 |
+| `MOYAN_SQLITE_PATH` | 否 | 历史迁移开关；新链路已停用，不参与 `micro-inkspeak-backend` 启动 |
 | `MONGODB_DATABASE` | 否 | MongoDB 库名，默认 `moyan` |
 | `AUTH_SERVICE_URL` | 是 | `micro-auth-backend` 内部 HTTP 地址（compose 默认 `http://micro-auth-backend:4326`） |
 | `MOYAN_INTERNAL_TOKEN` | 是 | `/internal/users/ensure` 共享令牌（compose 默认复用 `AUTH_ADMIN_TOKEN`） |
@@ -140,7 +144,7 @@ compose 已内置 `moyan-postgres` 容器，`moyan-backend` 默认连接它：
 
 ```bash
 # 生产 .env 必须设置 MOYAN_POSTGRES_PASSWORD
-docker compose -f docker-compose.prod.yml up -d moyan-postgres moyan-backend
+docker compose -f docker-compose.prod.yml up -d moyan-postgres micro-inkspeak-backend
 ```
 
 - 默认连接串由 compose 拼为 `postgres://moyan:<PASSWORD>@moyan-postgres:5432/moyan?sslmode=disable`。
@@ -148,24 +152,10 @@ docker compose -f docker-compose.prod.yml up -d moyan-postgres moyan-backend
 - 生产 compose 把 Postgres 数据目录绑定到宿主机 `/data/postgres_db`（`MOYAN_POSTGRES_DATA_DIR` 可覆盖），首次启动前先 `mkdir -p /data/postgres_db`。
 - 使用外部 Postgres（如 Supabase）时设置 `MOYAN_DATABASE_URL` 覆盖默认值；`MOYAN_POSTGRES_PASSWORD` 仍用于启动内置容器。
 
-迁移现有 SQLite 数据在同一个进程启动时自动完成：设置 `MOYAN_SQLITE_PATH` 指向旧库，
-先跑 Postgres 迁移，再检查目标表是否为空；为空则在一个事务里复制数据，非空则跳过。
-目标库为空但源库打不开时启动失败，避免静默用空库上线。
-
-```bash
-DATABASE_BACKEND=postgres \
-DATABASE_URL='postgres://user:password@host:6543/postgres?sslmode=require' \
-MOYAN_SQLITE_PATH=/data/moyan.db \
-cargo run
-```
-
-容器里 `MOYAN_SQLITE_PATH` 用容器内路径；旧 SQLite 目录仍通过 `MOYAN_DATA_DIR` 挂到 `/data`。
-迁移完成后可以移除 `MOYAN_SQLITE_PATH`，保留也无害（目标库非空会自动跳过）。
-
-迁移表：`users`、`user_settings`、`decks`、`cards`、`card_progress`、`review_logs_v2`、
-`admin_settings`、`app_configs`、`coach_usage`、`sync_history`、`collect_jobs`、`user_decks`、
-`user_cards`、`review_logs`、`type_sessions`、`type_entries`、`type_resume`、`type_mistakes`、
-`type_mistake_entries`。
+`micro-inkspeak-backend` 直接复用并保留现有 `moyan` Postgres 数据，启动时只执行
+`migrations/postgres/` schema 迁移；旧 SQLite → Postgres 数据复制逻辑不再参与新链路。
+`MOYAN_SQLITE_PATH` 及 `repositories/sqlite_migration.rs` 仅作为历史归档保留，不再由
+`PostgresRepositories::connect` 调用。
 
 ### 使用 MongoDB
 

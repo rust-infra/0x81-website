@@ -1175,7 +1175,7 @@ export default function TypeTraining() {
           {isMistakes ? t('mistakes.empty.hint') : t('type.add.cards.first')}
         </p>
         <button
-          onClick={() => navigate(isMistakes ? '/mistakes' : '/decks')}
+          onClick={() => navigate(isMistakes ? '/mistakes' : '/type')}
           className="mt-8 px-6 py-3 rounded-full text-sm font-medium"
           style={{ backgroundColor: c.accent, color: '#fff' }}
         >

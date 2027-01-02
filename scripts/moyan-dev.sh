@@ -9,7 +9,7 @@
 #   ./scripts/moyan-dev.sh logs <backend|web|admin>
 #
 # 说明：旧 Expo App（moyan-app）已归档到 archive/，InkSpeak App 现为 inkspeak-app（Flutter）。
-# 后端与认证/管理微服务由 docker compose 运行（moyan-backend / micro-auth-backend /
+# 后端与认证/管理微服务由 docker compose 运行（micro-inkspeak-backend / micro-auth-backend /
 # micro-gateway / micro-admin-backend），容器内自带 yt-dlp / libsqlite3 / glibc；
 # 前端与后台仍是本机 vite dev。
 #
@@ -60,33 +60,33 @@ mark_fail() { FAILED="$FAILED $1"; }
 # ── 服务元数据 ────────────────────────────────────────────────────────────────
 svc_port() {
   case "$1" in
-    backend) echo 4323 ;;
+    backend) echo 4330 ;;
     web)     echo 5000 ;;
     admin)   echo 5001 ;;
   esac
 }
 svc_dir() {
   case "$1" in
-    backend) echo "$ROOT/moyan-backend" ;;
+    backend) echo "$ROOT" ;;
     web)     echo "$ROOT/moyan-web" ;;
     admin)   echo "$ROOT/moyan-admin" ;;
   esac
 }
 svc_cmd() {
   case "$1" in
-    backend) echo "docker compose up -d --build moyan-backend micro-auth-backend micro-gateway micro-admin-backend" ;;
+    backend) echo "docker compose up -d --build micro-inkspeak-backend micro-auth-backend micro-gateway micro-admin-backend" ;;
     web|admin) echo "npm run dev" ;;
   esac
 }
 svc_path() {
   case "$1" in
-    backend) echo "/api/health" ;;
+    backend) echo "/health" ;;
     *)       echo "/" ;;
   esac
 }
 svc_desc() {
   case "$1" in
-    backend) echo "moyan-backend  :4323" ;;
+    backend) echo "micro-inkspeak-backend :4330" ;;
     web)     echo "moyan-web      :5000" ;;
     admin)   echo "moyan-admin    :5001" ;;
   esac
@@ -146,7 +146,7 @@ kill_tree() {
 }
 
 # ── 后端 Docker ───────────────────────────────────────────────────────────────
-# 后端不再在宿主机 `cargo run`：统一走仓库根 docker-compose.yml 的 moyan-backend
+# 后端不再在宿主机 `cargo run`：统一走仓库根 docker-compose.yml 的 micro-inkspeak-backend
 # （Dockerfile full stage，镜像里自带 yt-dlp/libsqlite3/glibc）。容器名由 compose
 # 的项目名推导，但这里只通过 `compose ps -q` 拿 id，避免硬编码项目名前缀。
 
@@ -193,7 +193,7 @@ compose_backend() {
 
 backend_container_id() {
   docker compose -f "$ROOT/docker-compose.yml" --env-file "$ROOT/.env" \
-    --project-directory "$ROOT" ps -q moyan-backend 2>/dev/null | head -1
+    --project-directory "$ROOT" ps -q micro-inkspeak-backend 2>/dev/null | head -1
 }
 
 backend_in_docker() {
@@ -206,7 +206,7 @@ backend_in_docker() {
 print_backend_failure() {
   cid="$(backend_container_id)"
   if [ -n "$cid" ]; then
-    dim "  ── docker logs moyan-backend 最后 ${1:-40} 行 ──"
+    dim "  ── docker logs micro-inkspeak-backend 最后 ${1:-40} 行 ──"
     docker logs --tail "${1:-40}" "$cid" 2>&1 | sed 's/^/  /'
   fi
 }
@@ -271,13 +271,13 @@ wait_ready() {
 }
 
 start_backend() {
-  command -v docker >/dev/null 2>&1 || { err "缺少 docker，无法启动 moyan-backend"; return 1; }
+  command -v docker >/dev/null 2>&1 || { err "缺少 docker，无法启动 micro-inkspeak-backend"; return 1; }
   docker info >/dev/null 2>&1 || { err "Docker 未运行，请先启动 Docker/Colima"; return 1; }
   [ -f "$ROOT/.env" ] || { err "缺少仓库根 .env（需 AUTH_JWT_SECRET / AUTH_ADMIN_TOKEN）"; return 1; }
 
   if backend_in_docker; then
     info "backend 已在 Docker 运行；确保 micro 服务与最新配置已启动（必要时重建）"
-    if ! compose_backend up -d --build moyan-backend micro-auth-backend micro-gateway micro-admin-backend; then
+    if ! compose_backend up -d --build micro-inkspeak-backend micro-auth-backend micro-gateway micro-admin-backend; then
       err "micro 服务启动/重建失败"
       return 1
     fi
@@ -288,16 +288,15 @@ start_backend() {
 
   # 端口若被宿主机上的旧后端（launchd/dev-run.sh）占着，compose 会绑定失败，
   # 与其报一串难读的错误，不如直接指出它是谁。
-  if port_listening 4323; then
-    p="$(port_pid 4323)"
-    err "端口 4323 被非 Docker 进程占用（pid $p = $(proc_name "$p")）"
-    dim "  这是旧的宿主机后端（如 launchd dev.0x81.moyan-backend / dev-run.sh）。"
-    dim "  请先停掉它再重试：$0 stop 或 launchctl bootout gui/$(id -u)/dev.0x81.moyan-backend"
+  if port_listening 4330; then
+    p="$(port_pid 4330)"
+    err "端口 4330 被非 Docker 进程占用（pid $p = $(proc_name "$p")）"
+    dim "  请先停掉它再重试：$0 stop"
     return 1
   fi
 
-  info "$(svc_desc backend) 启动中（docker compose up -d --build moyan-backend micro-auth-backend micro-gateway micro-admin-backend）"
-  if ! compose_backend up -d --build moyan-backend micro-auth-backend micro-gateway micro-admin-backend; then
+  info "$(svc_desc backend) 启动中（docker compose up -d --build micro-inkspeak-backend micro-auth-backend micro-gateway micro-admin-backend）"
+  if ! compose_backend up -d --build micro-inkspeak-backend micro-auth-backend micro-gateway micro-admin-backend; then
     err "$(svc_desc backend) Docker 构建/启动失败"
     return 1
   fi
@@ -357,7 +356,7 @@ summary() {
   fi
   printf '\n'
   ok "全部就绪"
-  dim "  前端 http://localhost:5000 · 管理后台 http://localhost:5001 · API http://localhost:4323"
+  dim "  前端 http://localhost:5000 · 管理后台 http://localhost:5001 · API http://localhost:8080"
   dim "  注意：5000/5001 只监听 IPv6 回环，请用 localhost 而非 127.0.0.1 访问"
   return 0
 }
@@ -396,7 +395,7 @@ cmd_status() {
 stop_backend() {
   rm -f "$PID_DIR/backend.pid"
   if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-    compose_backend stop moyan-backend micro-auth-backend micro-gateway micro-admin-backend >/dev/null 2>&1 || true
+    compose_backend stop micro-inkspeak-backend micro-auth-backend micro-gateway micro-admin-backend >/dev/null 2>&1 || true
     ok "backend 与 micro 服务已停止（Docker 容器已停）"
   else
     dim "  Docker 未运行，跳过 backend 容器停止"

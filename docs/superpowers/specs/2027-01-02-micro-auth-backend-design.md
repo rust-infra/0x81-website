@@ -4,6 +4,10 @@
 状态：已实现并完成收尾（2027-01-02；网关 + auth 鉴权、网关注入 `X-User-*` 身份头、`moyan-backend` 改调 `/internal/auth/verify` 并删除 `/api/auth` 与 JWT 依赖、`/internal/users/ensure` 落地；12 个测试通过）
 关联：`2026-10-02-gateway-auth-design.md`、`2027-01-02-micro-rehearse-backend-design.md`、`2027-01-02-micro-admin-backend-design.md`
 
+> **2027-01-02 后续迁移更新**：`/internal/users/ensure` 已从 `moyan-backend`
+> 迁到 `micro-inkspeak-backend`（内部 HTTP `:4330`），`AUTH_MOYAN_INTERNAL_URL`
+> 默认改为 `http://micro-inkspeak-backend:4330`；数据库仍沿用保留的 `moyan` 库。
+
 ## 1. 目标与范围
 
 ### 1.1 迁移前现状

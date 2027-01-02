@@ -97,7 +97,7 @@
   <text x="285" y="374" class="h">Caddy 前端 · 路径分流</text>
 
   <text x="285" y="395" class="h-sm">moyan-web :5000</text>
-  <text x="285" y="412" class="t-sm">/api/auth/* → auth · /api/* → moyan-backend</text>
+  <text x="285" y="412" class="t-sm">/api/auth/* → auth · /api/v1 → gateway（仅打字）</text>
 
   <text x="285" y="436" class="h-sm">inkspeak-web :4328</text>
   <text x="285" y="453" class="t-sm">/api/* → micro-inkspeak :4330（媒体兼容）</text>
@@ -139,7 +139,6 @@
 
   <!-- Direct path (Caddy bypass gateway) -->
   <path d="M280 585 L280 610 L15 610 L15 852 L703 852" class="edge-dashed"/>
-  <path d="M115 852 L115 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
   <path d="M319 852 L319 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
   <path d="M511 852 L511 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
   <path d="M703 852 L703 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
@@ -186,9 +185,9 @@
   <!-- Services -->
   <rect x="25" y="880" width="180" height="105" rx="10" class="card"/>
   <text x="115" y="905" text-anchor="middle" class="h-sm">moyan-backend</text>
-  <text x="115" y="924" text-anchor="middle" class="t-sm">:4323 · HTTP API</text>
-  <text x="115" y="943" text-anchor="middle" class="t-sm">墨言词库 / 播客 / 教练</text>
-  <text x="115" y="967" text-anchor="middle" class="warn">仅 Caddy 直连</text>
+  <text x="115" y="924" text-anchor="middle" class="t-sm">仅共享库 crate</text>
+  <text x="115" y="943" text-anchor="middle" class="t-sm">Services / Postgres 迁移</text>
+  <text x="115" y="967" text-anchor="middle" class="warn">不再独立部署</text>
 
   <rect x="217" y="880" width="180" height="105" rx="10" class="card"/>
   <text x="307" y="905" text-anchor="middle" class="h-sm">micro-admin-backend</text>
@@ -205,8 +204,8 @@
   <rect x="601" y="880" width="180" height="105" rx="10" class="card"/>
   <text x="691" y="905" text-anchor="middle" class="h-sm">micro-inkspeak-backend</text>
   <text x="691" y="924" text-anchor="middle" class="t-sm">:4330 · RPC + 媒体 HTTP</text>
-  <text x="691" y="943" text-anchor="middle" class="t-sm">JWT · InkSpeak / 播客翻译</text>
-  <text x="691" y="962" text-anchor="middle" class="t-sm">数字人 / STT / TTS</text>
+  <text x="691" y="943" text-anchor="middle" class="t-sm">JWT · InkSpeak / 墨言打字</text>
+  <text x="691" y="962" text-anchor="middle" class="t-sm">播客 / 数字人 / STT / TTS</text>
 
   <rect x="793" y="880" width="180" height="105" rx="10" class="card"/>
   <text x="883" y="905" text-anchor="middle" class="h-sm">agent-api</text>
@@ -215,7 +214,7 @@
   <text x="883" y="965" text-anchor="middle" class="warn">⚠ StreamRun 不经网关</text>
 
   <!-- Services to data bus -->
-  <path d="M115 985 L115 1008 L691 1008 L691 985" class="edge-soft"/>
+  <path d="M307 985 L307 1008 L691 1008 L691 985" class="edge-soft"/>
   <path d="M307 985 L307 1008" class="edge-soft"/>
   <path d="M499 985 L499 1008" class="edge-soft"/>
   <path d="M205 1008 L205 1040" class="edge-soft" marker-end="url(#arrow)"/>
@@ -228,7 +227,7 @@
 
   <rect x="38" y="1074" width="184" height="82" rx="7" class="inner"/>
   <text x="130" y="1093" text-anchor="middle" class="h-sm">数据库 moyan</text>
-  <text x="48" y="1111" class="t-sm">moyan-backend</text>
+  <text x="48" y="1111" class="t-sm">原 moyan 数据保留</text>
   <text x="48" y="1126" class="t-sm">micro-auth-backend</text>
   <text x="48" y="1141" class="t-sm">micro-admin-backend</text>
   <text x="48" y="1156" class="t-sm">micro-inkspeak-backend</text>
@@ -243,10 +242,9 @@
   <rect x="445" y="1040" width="250" height="130" rx="11" class="card"/>
   <text x="570" y="1062" text-anchor="middle" class="h-sm">共享缓存卷 /data/podcast</text>
   <text x="460" y="1086" class="t-sm">YouTube 音频缓存</text>
-  <text x="460" y="1106" class="t-sm">moyan-backend</text>
-  <text x="460" y="1123" class="t-sm">micro-admin-backend</text>
-  <text x="460" y="1140" class="t-sm">micro-inkspeak-backend</text>
-  <text x="570" y="1160" text-anchor="middle" class="muted">三服务共享读写</text>
+  <text x="460" y="1106" class="t-sm">micro-admin-backend</text>
+  <text x="460" y="1123" class="t-sm">micro-inkspeak-backend</text>
+  <text x="570" y="1155" text-anchor="middle" class="muted">两服务共享读写</text>
 
   <!-- Risk box -->
   <rect x="715" y="1040" width="260" height="130" rx="11" class="card-warn"/>

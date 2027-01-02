@@ -58,6 +58,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/podcast/audio/{video_id}", get(podcast_audio))
         .route("/api/inkspeak/podcast/clips/{key}/video", get(clip_video))
         .route("/api/inkspeak/podcast/poster", get(poster))
+        .route("/internal/users/ensure", post(ensure_user))
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         .layer(middleware::from_fn(localize_request))
         .with_state(HttpState { app })
@@ -149,6 +150,67 @@ fn bearer_token(value: &str) -> Option<&str> {
     }
     let token = token.trim();
     (!token.is_empty()).then_some(token)
+}
+
+#[derive(Debug, Deserialize)]
+struct EnsureUserRequest {
+    user_id: String,
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (left, right) in left.iter().zip(right) {
+        diff |= left ^ right;
+    }
+    diff == 0
+}
+
+async fn ensure_user(
+    State(state): State<HttpState>,
+    headers: HeaderMap,
+    Json(request): Json<EnsureUserRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let expected = state
+        .app
+        .config
+        .internal_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| {
+            ApiError::unavailable(
+                "MOYAN_INTERNAL_TOKEN is not configured",
+                "未配置 MOYAN_INTERNAL_TOKEN",
+            )
+        })?;
+    let values: Vec<_> = headers.get_all(AUTHORIZATION).iter().collect();
+    let provided = match values.as_slice() {
+        [value] => value.to_str().ok().and_then(bearer_token),
+        _ => None,
+    };
+    if !provided.is_some_and(|token| constant_time_eq(token.as_bytes(), expected.as_bytes())) {
+        return Err(ApiError::unauthorized(
+            "Invalid internal token",
+            "内部令牌无效",
+        ));
+    }
+    let user_id = request.user_id.trim();
+    if user_id.is_empty() {
+        return Err(ApiError::bad_request(
+            "user_id is required",
+            "user_id 不能为空",
+        ));
+    }
+    state
+        .app
+        .moyan
+        .system_decks
+        .ensure_available(user_id)
+        .await?;
+    Ok(success(serde_json::json!({ "user_id": user_id })))
 }
 
 async fn transcribe(

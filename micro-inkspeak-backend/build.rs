@@ -7,6 +7,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .compile_proto("proto/inkspeak/v1/settings.proto")
         .compile_proto("proto/inkspeak/v1/coach.proto")
         .compile_proto("proto/inkspeak/v1/podcast.proto")
+        .compile_proto("proto/inkspeak/v1/type.proto")
         .compile_proto("proto/inkspeak/v1/health.proto")
         .emit_json(true)
         .compile()?;
@@ -17,6 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "proto/inkspeak/v1/settings.proto",
         "proto/inkspeak/v1/coach.proto",
         "proto/inkspeak/v1/podcast.proto",
+        "proto/inkspeak/v1/type.proto",
         "proto/inkspeak/v1/health.proto",
     ] {
         println!("cargo:rerun-if-changed={path}");

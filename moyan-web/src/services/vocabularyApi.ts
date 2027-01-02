@@ -1,210 +1,339 @@
 import type {
   Card,
-  CreateCardRequest,
-  CreateDeckRequest,
-  CreateReviewLogRequest,
+  CardExample,
+  CardProgress,
   Deck,
-  ReviewLog,
   StudyCard,
-  StudyQueue,
-  TypeStats,
+  TypeDailyTrend,
+  TypeDeckAccuracy,
+  TypeMastery,
+  TypeMistake,
   TypeMistakeList,
   TypeMistakeSyncRequest,
   TypeMistakeSyncResponse,
   TypeResume,
+  TypeSession,
+  TypeStats,
   TypeSyncRequest,
   TypeSyncResponse,
-  UpdateCardRequest,
-  UpdateDeckRequest,
+  TypedCharState,
   UpsertCardProgressRequest,
-  CardProgress,
 } from "@/types/vocabulary";
-import { API_BASE } from "./backendMode";
+import { fromWire, microRequest, toWire } from "./microApi";
 
-// 服务端权威模式的总开关见 backendMode.ts（不要再用「VITE_API_URL 是否为空」判断：
-// 线上同源部署时它本来就应该为空，那会让前端静默退回本地 IndexedDB 模式）。
 export { hasBackend as hasVocabularyBackend } from "./backendMode";
 
-function getToken(): string | null {
-  return localStorage.getItem("moyan_token");
+const SERVICE = "micro-inkspeak-backend";
+
+type JsonRecord = Record<string, unknown>;
+
+function record(value: unknown): JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as JsonRecord)
+    : {};
 }
 
-async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const token = getToken();
-  if (!token) {
-    throw new Error("未登录");
-  }
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
 
-  const headers = new Headers(options.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  if (options.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+function nullableText(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
 
-  if (!res.ok) {
-    let message = `请求失败 (${res.status})`;
-    try {
-      const body = await res.json();
-      message = body?.error?.message || message;
-    } catch {
-      // ignore parse errors
-    }
-    throw new Error(message);
-  }
+function number(value: unknown): number {
+  const parsed =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 
-  const result = await res.json();
-  return result.data as T;
+function flag(value: unknown): boolean {
+  return value === true;
+}
+
+function wireExample(value: unknown): CardExample {
+  const raw = record(value);
+  return {
+    id: text(raw.id),
+    sentence_en: text(raw.sentence_en),
+    translation_zh: text(raw.translation_zh),
+  };
+}
+
+function wireDeck(value: unknown): Deck {
+  const raw = record(value);
+  return {
+    id: text(raw.id),
+    owner_user_id: text(raw.owner_user_id),
+    source_key: nullableText(raw.source_key),
+    name: text(raw.name),
+    description: text(raw.description),
+    color: nullableText(raw.color),
+    version: number(raw.version),
+    sort_order: number(raw.sort_order),
+    is_active: flag(raw.is_active),
+    card_count: number(raw.card_count),
+    created_at: text(raw.created_at),
+    updated_at: text(raw.updated_at),
+  };
+}
+
+function wireCard(value: unknown): Card {
+  const raw = record(value);
+  return {
+    id: text(raw.id),
+    deck_id: text(raw.deck_id),
+    front: text(raw.front),
+    back: text(raw.back),
+    pronunciation: nullableText(raw.pronunciation),
+    tags: list(raw.tags).map(text),
+    examples: list(raw.examples).map(wireExample),
+    created_at: text(raw.created_at),
+    updated_at: text(raw.updated_at),
+  };
+}
+
+function wireProgress(value: unknown): CardProgress {
+  const raw = record(value);
+  return {
+    id: text(raw.id),
+    owner_user_id: text(raw.owner_user_id),
+    card_id: text(raw.card_id),
+    srs_status: text(raw.srs_status) || "new",
+    interval: number(raw.interval),
+    repetitions: number(raw.repetitions),
+    ease_factor: number(raw.ease_factor) || 2.5,
+    due_date: text(raw.due_date),
+    last_reviewed_at: nullableText(raw.last_reviewed_at),
+    created_at: text(raw.created_at),
+    updated_at: text(raw.updated_at),
+  };
+}
+
+function wireStudyCard(value: unknown): StudyCard {
+  const raw = record(value);
+  return {
+    card: wireCard(raw.card),
+    progress:
+      raw.progress === undefined || raw.progress === null
+        ? null
+        : wireProgress(raw.progress),
+  };
+}
+
+function wireTypeSession(value: unknown): TypeSession {
+  const raw = record(value);
+  return {
+    id: text(raw.id),
+    deck_id: nullableText(raw.deck_id),
+    deck_name: nullableText(raw.deck_name),
+    mode: text(raw.mode) === "sentence" ? "sentence" : "word",
+    total_cards: number(raw.total_cards),
+    completed: number(raw.completed),
+    skipped: number(raw.skipped),
+    egregious_count: number(raw.egregious_count),
+    avg_accuracy: number(raw.avg_accuracy),
+    avg_wpm: number(raw.avg_wpm),
+    duration_ms: number(raw.duration_ms),
+    created_at: text(raw.created_at),
+  };
+}
+
+function wireTypeDailyTrend(value: unknown): TypeDailyTrend {
+  const raw = record(value);
+  return {
+    date: text(raw.date),
+    sessions: number(raw.sessions),
+    avg_accuracy: number(raw.avg_accuracy),
+    avg_wpm: number(raw.avg_wpm),
+  };
+}
+
+function wireTypeMastery(value: unknown): TypeMastery {
+  const raw = record(value);
+  return {
+    card_id: text(raw.card_id),
+    accuracy: number(raw.accuracy),
+    egregious_count: number(raw.egregious_count),
+    score: number(raw.score),
+    last_practiced_at: nullableText(raw.last_practiced_at),
+    front: nullableText(raw.front),
+    correct_chars: number(raw.correct_chars),
+    wrong_chars: number(raw.wrong_chars),
+  };
+}
+
+function wireTypeDeckAccuracy(value: unknown): TypeDeckAccuracy {
+  const raw = record(value);
+  return {
+    deck_id: text(raw.deck_id),
+    accuracy: number(raw.accuracy),
+    correct_chars: number(raw.correct_chars),
+    wrong_chars: number(raw.wrong_chars),
+    entries: number(raw.entries),
+  };
+}
+
+function wireTypedCharState(value: unknown): TypedCharState {
+  const raw = record(value);
+  return {
+    state: text(raw.state) === "wrong" ? "wrong" : "correct",
+    input_char: nullableText(raw.input_char),
+  };
+}
+
+function wireTypeResume(value: unknown): TypeResume {
+  const raw = record(value);
+  return {
+    deck_id: text(raw.deck_id),
+    deck_name: nullableText(raw.deck_name),
+    mode: text(raw.mode) === "sentence" ? "sentence" : "word",
+    card_id: text(raw.card_id),
+    target: text(raw.target),
+    char_index: number(raw.char_index),
+    correct_chars: number(raw.correct_chars),
+    wrong_chars: number(raw.wrong_chars),
+    typed_states: list(raw.typed_states).map(wireTypedCharState),
+    updated_at: text(raw.updated_at),
+  };
+}
+
+function wireTypeMistake(value: unknown): TypeMistake {
+  const raw = record(value);
+  return {
+    card_id: text(raw.card_id),
+    deck_id: text(raw.deck_id),
+    wrong_count: number(raw.wrong_count),
+    created_at: text(raw.created_at),
+    last_wrong_at: text(raw.last_wrong_at),
+    card: wireCard(raw.card),
+    progress:
+      raw.progress === undefined || raw.progress === null
+        ? null
+        : wireProgress(raw.progress),
+    correct_chars: number(raw.correct_chars),
+    wrong_chars: number(raw.wrong_chars),
+    accuracy: number(raw.accuracy),
+    egregious_count: number(raw.egregious_count),
+  };
+}
+
+function responseRecord(value: unknown): JsonRecord {
+  return record(fromWire(value));
 }
 
 export async function listDecks(): Promise<Deck[]> {
-  return apiRequest<Deck[]>("/api/decks");
-}
-
-export async function createDeck(body: CreateDeckRequest): Promise<Deck> {
-  return apiRequest<Deck>("/api/decks", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}
-
-export async function updateDeck(
-  deckId: string,
-  body: UpdateDeckRequest
-): Promise<Deck> {
-  return apiRequest<Deck>(`/api/decks/${encodeURIComponent(deckId)}`, {
-    method: "PUT",
-    body: JSON.stringify(body),
-  });
-}
-
-export async function deleteDeck(deckId: string): Promise<void> {
-  await apiRequest<null>(`/api/decks/${encodeURIComponent(deckId)}`, {
-    method: "DELETE",
-  });
-}
-
-export async function listCards(deckId: string): Promise<Card[]> {
-  return apiRequest<Card[]>(
-    `/api/decks/${encodeURIComponent(deckId)}/cards`
+  const response = await microRequest<unknown>(
+    SERVICE,
+    "VocabularyService.ListDecks"
   );
-}
-
-export async function createCard(
-  deckId: string,
-  body: CreateCardRequest
-): Promise<Card> {
-  return apiRequest<Card>(
-    `/api/decks/${encodeURIComponent(deckId)}/cards`,
-    {
-      method: "POST",
-      body: JSON.stringify(body),
-    }
-  );
-}
-
-export async function updateCard(
-  cardId: string,
-  body: UpdateCardRequest
-): Promise<Card> {
-  return apiRequest<Card>(`/api/cards/${encodeURIComponent(cardId)}`, {
-    method: "PUT",
-    body: JSON.stringify(body),
-  });
-}
-
-export async function deleteCard(cardId: string): Promise<void> {
-  await apiRequest<null>(`/api/cards/${encodeURIComponent(cardId)}`, {
-    method: "DELETE",
-  });
+  return list(responseRecord(response).decks).map(wireDeck);
 }
 
 export async function listStudyCards(deckId: string): Promise<StudyCard[]> {
-  return apiRequest<StudyCard[]>(
-    `/api/decks/${encodeURIComponent(deckId)}/study-cards`
+  const response = await microRequest<unknown>(
+    SERVICE,
+    "VocabularyService.ListStudyCards",
+    { deckId }
   );
-}
-
-export async function getStudyQueue(): Promise<StudyQueue> {
-  return apiRequest<StudyQueue>("/api/study/queue");
+  return list(responseRecord(response).cards).map(wireStudyCard);
 }
 
 export async function upsertCardProgress(
   cardId: string,
   body: UpsertCardProgressRequest
 ): Promise<CardProgress> {
-  return apiRequest<CardProgress>(
-    `/api/card-progress/${encodeURIComponent(cardId)}`,
-    {
-      method: "PUT",
-      body: JSON.stringify(body),
-    }
+  const response = await microRequest<unknown>(
+    SERVICE,
+    "VocabularyService.UpsertCardProgress",
+    { cardId, ...record(toWire(body)) }
   );
-}
-
-export async function createReviewLog(
-  body: CreateReviewLogRequest
-): Promise<ReviewLog> {
-  return apiRequest<ReviewLog>("/api/review-logs", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  return wireProgress(responseRecord(response).progress);
 }
 
 export async function syncTypePractice(
   body: TypeSyncRequest
 ): Promise<TypeSyncResponse> {
-  return apiRequest<TypeSyncResponse>("/api/type/sync", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  const response = await microRequest<unknown>(
+    SERVICE,
+    "TypeService.Sync",
+    toWire(body)
+  );
+  const raw = responseRecord(response);
+  return {
+    saved_session: flag(raw.saved_session),
+    saved_entries: number(raw.saved_entries),
+  };
 }
 
 export async function getTypeStats(): Promise<TypeStats> {
-  return apiRequest<TypeStats>("/api/type/stats");
+  const response = await microRequest<unknown>(SERVICE, "TypeService.GetStats");
+  const raw = responseRecord(response);
+  return {
+    recent_sessions: list(raw.recent_sessions).map(wireTypeSession),
+    daily_trend: list(raw.daily_trend).map(wireTypeDailyTrend),
+    mastery: list(raw.mastery).map(wireTypeMastery),
+    deck_accuracy: list(raw.deck_accuracy).map(wireTypeDeckAccuracy),
+  };
 }
 
 export async function putTypeResume(body: TypeResume): Promise<void> {
-  await apiRequest<{ saved: boolean }>("/api/type/resume", {
-    method: "PUT",
-    body: JSON.stringify(body),
+  await microRequest<unknown>(SERVICE, "TypeService.PutResume", {
+    resume: toWire(body),
   });
 }
 
 export async function getTypeResume(
   deckId: string | null
 ): Promise<TypeResume | null> {
-  const data = await apiRequest<{ resume: TypeResume | null }>(
-    `/api/type/resume?deck_id=${encodeURIComponent(deckId ?? "")}`
+  const response = await microRequest<unknown>(
+    SERVICE,
+    "TypeService.GetResume",
+    { deckId: deckId ?? "" }
   );
-  return data.resume;
+  const resume = responseRecord(response).resume;
+  return resume === undefined || resume === null
+    ? null
+    : wireTypeResume(resume);
 }
 
-/** 错题本：打错过的词（含每词累计准确率与错字次数） */
 export async function listTypeMistakes(): Promise<TypeMistakeList> {
-  return apiRequest<TypeMistakeList>("/api/type/mistakes");
+  const response = await microRequest<unknown>(
+    SERVICE,
+    "TypeService.ListMistakes"
+  );
+  return {
+    items: list(responseRecord(response).items).map(wireTypeMistake),
+  };
 }
 
-/** 错题本增量同步：add = 本批打错的词，remove = 本批练到 100% 准确率的词 */
 export async function syncTypeMistakes(
   body: TypeMistakeSyncRequest
 ): Promise<TypeMistakeSyncResponse> {
-  return apiRequest<TypeMistakeSyncResponse>("/api/type/mistakes", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  const response = await microRequest<unknown>(
+    SERVICE,
+    "TypeService.SyncMistakes",
+    toWire(body)
+  );
+  const raw = responseRecord(response);
+  return {
+    added: number(raw.added),
+    removed: number(raw.removed),
+    total: number(raw.total),
+    deduplicated: number(raw.deduplicated),
+  };
 }
 
 export async function deleteTypeResume(deckId: string | null): Promise<void> {
-  await apiRequest<{ deleted: boolean }>(
-    `/api/type/resume?deck_id=${encodeURIComponent(deckId ?? "")}`,
-    { method: "DELETE" }
-  );
+  await microRequest<unknown>(SERVICE, "TypeService.DeleteResume", {
+    deckId: deckId ?? "",
+  });
 }

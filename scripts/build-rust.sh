@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 编译两个 Rust 服务的二进制，产出到 bin/。
+# 编译 website-rs 的二进制，产出到 bin/。
 #
 # 主路径：CI（.github/workflows/release-rust-binaries.yml 在打 tag 时调用本脚本，
 # 把产物作为 release 资产发布）。本地跑同一条命令只是后备手段，产物不再进版本
@@ -7,8 +7,7 @@
 #
 # 部署时服务端只做三件事：下载二进制（fetch-rust.sh）+ 构建/拉取 runtime 镜像
 # （仅运行时依赖）+ 启动，cargo / Rust 工具链不再出现在服务器上。见
-# docker-compose.yml 里 website-rs 的 build.target: runtime 与 ./bin 挂载
-#（本地 moyan-backend 已改为直接构建 Dockerfile full stage，不再挂载 ./bin）。
+# docker-compose.yml 里 website-rs 的 build.target: runtime 与 ./bin 挂载。
 #
 # 只产出 Linux 二进制（docker build 本来也只能产出 Linux ELF），并且把架构
 # 显式钉成 linux/amd64：否则在 arm64 机器（M 系列 Mac 等）上会编出 aarch64
@@ -17,12 +16,11 @@
 # （发布 workflow 目前固定 amd64；arm64 服务器需要改 workflow 或走本地构建。）
 #
 # 为什么复用 Dockerfile 的 builder stage，而不是在宿主机直接 cargo build：
-#   工具链版本、musl target、以及 glibc 匹配关系都钉在各项目的 Dockerfile 里
-#   （moyan-backend 要求 GLIBC >= 2.39 才能跑在 trixie runtime 上，见其注释），
-#   复用同一段构建才能真正保证"编出来的二进制跑得进 runtime 镜像"。
+#   工具链版本、musl target 与运行时依赖钉在 Dockerfile 里，复用同一段构建才能
+#   真正保证"编出来的二进制跑得进 runtime 镜像"。
 #
 # 用法：
-#   scripts/build-rust.sh                    # 两个都编
+#   scripts/build-rust.sh                    # 编 website-rs
 #   scripts/build-rust.sh website-rs         # 只编一个
 set -euo pipefail
 
@@ -55,15 +53,14 @@ mkdir -p "$out"
 
 targets=("$@")
 if [ ${#targets[@]} -eq 0 ]; then
-    targets=(website-rs moyan-backend)
+    targets=(website-rs)
 fi
 
 for name in "${targets[@]}"; do
     case "$name" in
         website-rs) bin_path=/app/target/x86_64-unknown-linux-musl/release/website-rs ;;
-        moyan-backend) bin_path=/app/target/release/moyan-backend ;;
         *)
-            echo "未知目标：$name（可选 website-rs / moyan-backend）" >&2
+            echo "未知目标：$name（可选 website-rs）" >&2
             exit 2
             ;;
     esac

@@ -15,7 +15,8 @@ src/
 The vocabulary, user-settings, AI-coach, app-config and YouTube-podcast logic is
 reused from the `moyan-backend` library and operates on the shared `moyan`
 Postgres database. Course-podcast translations and digital-human clips are owned
-by this service (the code is independent of `micro-rehearse-backend`).
+by this service (the code is independent of `micro-rehearse-backend`). Moyan-web
+keeps only typing practice and uses this service as well.
 
 ## RPC services
 
@@ -27,6 +28,7 @@ by this service (the code is independent of `micro-rehearse-backend`).
 | `ScenarioService` | `ListScenarios` |
 | `CoachService` | `GetQuota`, `DraftScenario`, `Turn`, `Summary`, `InterviewProfile` |
 | `PodcastService` | `ResolveYouTube`, `TranslateYouTube`, `GetCourseTranslations`, `GenerateCourseTranslations`, `CreateClip`, `GetClip` |
+| `TypeService` | `Sync`, `GetStats`, `GetResume`, `PutResume`, `DeleteResume`, `ListMistakes`, `SyncMistakes` |
 
 All JSON RPCs are called through `micro-gateway` with `Micro-Service:
 micro-inkspeak-backend` and `Micro-Method: <Service>.<Method>`. User JWT
@@ -42,6 +44,7 @@ verification and identity injection happen in the gateway.
 | `GET` | `/api/podcast/audio/{video_id}` | no | cached YouTube podcast audio |
 | `GET` | `/api/inkspeak/podcast/clips/{key}/video` | Bearer JWT | digital-human clip proxy (Range) |
 | `GET` | `/api/inkspeak/podcast/poster` | Bearer JWT | digital-human poster proxy |
+| `POST` | `/internal/users/ensure` | `MOYAN_INTERNAL_TOKEN` | seed system vocabulary decks after login |
 
 `inkspeak-web` Caddy forwards `/api/*` to this listener on
 `inkspeak.0x81.uk`; business JSON APIs go to `api.0x81.uk/api/v1` instead.
@@ -50,9 +53,10 @@ verification and identity injection happen in the gateway.
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `INKSPEAK_DATABASE_URL` | yes | Postgres `moyan` database (shared with `moyan-backend`) |
+| `INKSPEAK_DATABASE_URL` | yes | Postgres `moyan` database (shared with `micro-auth-backend` / `micro-admin-backend`; existing data preserved) |
 | `AUTH_SERVICE_URL` | HTTP compat | `micro-auth-backend` internal HTTP address |
 | `DIGITAL_HUMAN_URL` | no | clip/poster upstream |
+| `MOYAN_INTERNAL_TOKEN` | `/internal/users/ensure` | shared bearer token for `micro-auth-backend` user initialization |
 | `PODCAST_CACHE_DIR` | no | shared YouTube audio cache, compose uses `/data/podcast` |
 | `INKSPEAK_HTTP_ADDR` | no | default `0.0.0.0:4330` |
 | `MOYAN_LLM_PROXY` | no | optional outbound proxy for LLM calls |

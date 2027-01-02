@@ -3,8 +3,7 @@
 # 与 docker-compose.yml（本地开发 / 后备构建）的关系：
 #   - 服务名、端口、网络依赖、环境变量、卷与 healthcheck 保持一致；
 #   - 区别只在「镜像来源」：这里全部是 ghcr.io/rust-infra/0x81-website-<service>，
-#     不再本地 build，也不挂载 ./bin/website-rs / ./bin/moyan-backend —— 两个 Rust
-#     服务的镜像用 Dockerfile 默认的 full stage（二进制已在镜像内）。
+#     不再本地 build，也不挂载 ./bin/website-rs。
 #   - 改动 docker-compose.yml 的运行配置时，请同步这里（反之亦然）。
 #
 # 用法（服务器侧脚本会自动 export IMAGE_TAG 并调用 compose）：
@@ -136,7 +135,7 @@ services:
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - AUTH_KIMI_BASE_URL=${AUTH_KIMI_BASE_URL:-}
       - MOYAN_KIMI_BASE_URL=${MOYAN_KIMI_BASE_URL:-}
-      - AUTH_MOYAN_INTERNAL_URL=${AUTH_MOYAN_INTERNAL_URL:-http://moyan-backend:4323}
+      - AUTH_MOYAN_INTERNAL_URL=${AUTH_MOYAN_INTERNAL_URL:-http://micro-inkspeak-backend:4330}
       - AUTH_MOYAN_INTERNAL_TOKEN=${AUTH_MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
       - MICRO_TRANSPORT=grpc
       - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
@@ -145,47 +144,12 @@ services:
     depends_on:
       moyan-postgres:
         condition: service_healthy
+      micro-inkspeak-backend:
+        condition: service_healthy
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4326/health"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-      start_period: 5s
-
-  moyan-backend:
-    image: ghcr.io/rust-infra/0x81-website-moyan-backend:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "4323:4323"
-    environment:
-      - PORT=4323
-      - DATABASE_BACKEND=${MOYAN_DATABASE_BACKEND:-postgres}
-      - DATABASE_URL=${MOYAN_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
-      - MOYAN_SQLITE_PATH=${MOYAN_SQLITE_PATH:-}
-      - PODCAST_CACHE_DIR=/data/podcast
-      - MONGODB_DATABASE=${MOYAN_MONGODB_DATABASE:-moyan}
-      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
-      - MOYAN_INTERNAL_TOKEN=${MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
-      - ALLOWED_ORIGINS=${MOYAN_ALLOWED_ORIGINS:-http://localhost:5000,http://localhost:5001,https://moyan.0x81.uk,https://admin-moyan.0x81.uk,https://admin.moyan.0x81.uk}
-      - RUST_LOG=${RUST_LOG:-info}
-      - MOYAN_YTDLP_PROXY=${MOYAN_YTDLP_PROXY:-}
-      - HTTP_PROXY=${HTTP_PROXY:-}
-      - HTTPS_PROXY=${HTTPS_PROXY:-}
-      - ALL_PROXY=${ALL_PROXY:-}
-      - NO_PROXY=auth.kimi.com,${NO_PROXY:-localhost,127.0.0.1,::1,host.docker.internal}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    depends_on:
-      moyan-postgres:
-        condition: service_healthy
-    volumes:
-      # SQLite 数据目录；生产用 .env 的 MOYAN_DATA_DIR 指向独立数据盘。
-      - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
-    restart: unless-stopped
-    logging: *default-logging
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4323/api/health"]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -220,6 +184,8 @@ services:
         condition: service_completed_successfully
       micro-rehearse-backend:
         condition: service_healthy
+      micro-inkspeak-backend:
+        condition: service_healthy
     volumes:
       - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
     restart: unless-stopped
@@ -236,7 +202,7 @@ services:
     ports:
       - "5000:5000"
     depends_on:
-      - moyan-backend
+      - micro-gateway
       - micro-auth-backend
     restart: unless-stopped
     logging: *default-logging
@@ -293,6 +259,7 @@ services:
       - INKSPEAK_HTTP_ADDR=0.0.0.0:4330
       - INKSPEAK_DATABASE_URL=${INKSPEAK_DATABASE_URL:-postgres://${MOYAN_POSTGRES_USER:-moyan}:${MOYAN_POSTGRES_PASSWORD:?MOYAN_POSTGRES_PASSWORD is required}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
       - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
+      - MOYAN_INTERNAL_TOKEN=${MOYAN_INTERNAL_TOKEN:-${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}}
       - DIGITAL_HUMAN_URL=${DIGITAL_HUMAN_URL:-}
       - PODCAST_CACHE_DIR=/data/podcast
       - MOYAN_LLM_PROXY=${MOYAN_LLM_PROXY:-}
@@ -305,8 +272,6 @@ services:
     depends_on:
       moyan-postgres:
         condition: service_healthy
-      micro-auth-backend:
-        condition: service_started
     restart: unless-stopped
     logging: *default-logging
     healthcheck:

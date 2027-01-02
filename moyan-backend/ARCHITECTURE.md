@@ -107,7 +107,7 @@ Auth-->>M: userId / status
 
 - 连接时自动执行 `migrations/postgres/` 中的迁移。
 - 实现业务仓库契约：系统词库、词库 / 卡片、学习队列、进度、复习日志、每日趋势、设置、教练额度、配置读取、旧版学习数据同步、打字练习和健康检查（管理端读写与采集任务由 `micro-admin-backend` 直接操作同一库）。
-- 设置 `MOYAN_SQLITE_PATH` 时，启动阶段先执行 Postgres 迁移，再在目标表为空时把旧 SQLite 数据复制到 Postgres；目标库非空时跳过，复制失败则拒绝启动。
+- `micro-inkspeak-backend` 的新链路只保留现有 Postgres 数据并执行 schema 迁移，不再在启动时执行 SQLite → Postgres 数据复制。
 - 连接池禁用 prepared statement 缓存，兼容 Supabase / PgBouncer transaction pooler。
 - 用户登录、系统词库、卡片进度和复习记录使用与 SQLite 相同的唯一约束与 `ON CONFLICT` 语义。
 
@@ -117,7 +117,7 @@ Auth-->>M: userId / status
 |---|---|---|
 | `DATABASE_BACKEND` | `sqlite` | 选择 `sqlite`、`postgres` 或 `mongodb` |
 | `DATABASE_URL` | `sqlite:data/moyan.db` | SQLite 路径、Postgres DSN 或 MongoDB URI |
-| `MOYAN_SQLITE_PATH` | 空 | 切 Postgres 时用于启动迁移的旧 SQLite 文件路径 |
+| `MOYAN_SQLITE_PATH` | 空 | 历史迁移开关；新链路已停用，不参与 `micro-inkspeak-backend` 启动 |
 | `MONGODB_DATABASE` | `moyan` | MongoDB 数据库名 |
 | `AUTH_SERVICE_URL` | `http://127.0.0.1:4329` | `micro-auth-backend` 内部 HTTP 地址（compose 默认 `http://micro-auth-backend:4326`） |
 | `MOYAN_INTERNAL_TOKEN` | 空（拒绝内部调用） | `/internal/users/ensure` 共享令牌 |

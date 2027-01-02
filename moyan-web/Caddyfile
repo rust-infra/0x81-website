@@ -7,10 +7,15 @@
         reverse_proxy micro-auth-backend:4326
     }
 
-    # API 反向代理到后端（保留 /api 前缀，后端路由均挂在 /api 下；
+    # 打字的 JSON API 统一走 rust-micro 网关（保留 /api 前缀，
     # 必须放在 SPA 回退之前，否则 try_files 会把 /api/* 重写为 /index.html）
+    handle /api/v1 {
+        reverse_proxy micro-gateway:8080
+    }
+
+    # 其余业务 API 已迁到 InkSpeak / 网关，不再由 moyan-backend 提供。
     handle /api/* {
-        reverse_proxy moyan-backend:4323
+        respond 404
     }
 
     # SPA 路由回退（仅非 /api 路径）

@@ -14,13 +14,13 @@ export default function Login() {
 
   useEffect(() => {
     if (getCurrentUser()) {
-      window.location.replace("/");
+      window.location.replace("/type");
       return;
     }
 
     const unsub = onAuthChange((user) => {
       if (user) {
-        window.location.replace("/");
+        window.location.replace("/type");
       }
     });
 

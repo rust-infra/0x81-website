@@ -1,0 +1,176 @@
+syntax = "proto3";
+
+package inkspeak.v1;
+
+import "common/v1/result.proto";
+import "inkspeak/v1/model.proto";
+
+service TypeService {
+  rpc Sync(SyncTypeRequest) returns (SyncTypeResponse);
+  rpc GetStats(GetTypeStatsRequest) returns (GetTypeStatsResponse);
+  rpc GetResume(GetTypeResumeRequest) returns (GetTypeResumeResponse);
+  rpc PutResume(PutTypeResumeRequest) returns (PutTypeResumeResponse);
+  rpc DeleteResume(DeleteTypeResumeRequest) returns (DeleteTypeResumeResponse);
+  rpc ListMistakes(ListTypeMistakesRequest) returns (ListTypeMistakesResponse);
+  rpc SyncMistakes(SyncTypeMistakesRequest) returns (SyncTypeMistakesResponse);
+}
+
+message TypeEntry {
+  string id = 1;
+  string card_id = 2;
+  string deck_id = 3;
+  string mode = 4;
+  int64 correct_chars = 5;
+  int64 wrong_chars = 6;
+  double accuracy = 7;
+  double wpm = 8;
+  int64 duration_ms = 9;
+  bool egregious = 10;
+  string created_at = 11;
+}
+
+message TypeSession {
+  string id = 1;
+  optional string deck_id = 2;
+  optional string deck_name = 3;
+  string mode = 4;
+  int64 total_cards = 5;
+  int64 completed = 6;
+  int64 skipped = 7;
+  int64 egregious_count = 8;
+  double avg_accuracy = 9;
+  double avg_wpm = 10;
+  int64 duration_ms = 11;
+  string created_at = 12;
+}
+
+message SyncTypeRequest {
+  TypeSession session = 1;
+  repeated TypeEntry entries = 2;
+}
+
+message SyncTypeResponse {
+  bool saved_session = 1;
+  int64 saved_entries = 2;
+  common.v1.Result result = 100;
+}
+
+message TypeDailyTrend {
+  string date = 1;
+  int64 sessions = 2;
+  double avg_accuracy = 3;
+  double avg_wpm = 4;
+}
+
+message TypeMastery {
+  string card_id = 1;
+  double accuracy = 2;
+  int64 egregious_count = 3;
+  double score = 4;
+  optional string last_practiced_at = 5;
+  optional string front = 6;
+  int64 correct_chars = 7;
+  int64 wrong_chars = 8;
+}
+
+message TypeDeckAccuracy {
+  string deck_id = 1;
+  double accuracy = 2;
+  int64 correct_chars = 3;
+  int64 wrong_chars = 4;
+  int64 entries = 5;
+}
+
+message GetTypeStatsRequest {}
+
+message GetTypeStatsResponse {
+  repeated TypeSession recent_sessions = 1;
+  repeated TypeDailyTrend daily_trend = 2;
+  repeated TypeMastery mastery = 3;
+  repeated TypeDeckAccuracy deck_accuracy = 4;
+  common.v1.Result result = 100;
+}
+
+message TypedCharState {
+  string state = 1;
+  optional string input_char = 2;
+}
+
+message TypeResume {
+  string deck_id = 1;
+  optional string deck_name = 2;
+  string mode = 3;
+  string card_id = 4;
+  string target = 5;
+  int64 char_index = 6;
+  int64 correct_chars = 7;
+  int64 wrong_chars = 8;
+  repeated TypedCharState typed_states = 9;
+  string updated_at = 10;
+}
+
+message GetTypeResumeRequest {
+  string deck_id = 1;
+}
+
+message GetTypeResumeResponse {
+  optional TypeResume resume = 1;
+  common.v1.Result result = 100;
+}
+
+message PutTypeResumeRequest {
+  TypeResume resume = 1;
+}
+
+message PutTypeResumeResponse {
+  common.v1.Result result = 100;
+}
+
+message DeleteTypeResumeRequest {
+  string deck_id = 1;
+}
+
+message DeleteTypeResumeResponse {
+  bool deleted = 1;
+  common.v1.Result result = 100;
+}
+
+message TypeMistake {
+  string card_id = 1;
+  string deck_id = 2;
+  int64 wrong_count = 3;
+  string created_at = 4;
+  string last_wrong_at = 5;
+  Card card = 6;
+  optional CardProgress progress = 7;
+  int64 correct_chars = 8;
+  int64 wrong_chars = 9;
+  double accuracy = 10;
+  int64 egregious_count = 11;
+}
+
+message ListTypeMistakesRequest {}
+
+message ListTypeMistakesResponse {
+  repeated TypeMistake items = 1;
+  common.v1.Result result = 100;
+}
+
+message TypeMistakeAdd {
+  string card_id = 1;
+  string deck_id = 2;
+  optional string entry_id = 3;
+}
+
+message SyncTypeMistakesRequest {
+  repeated TypeMistakeAdd add = 1;
+  repeated string remove = 2;
+}
+
+message SyncTypeMistakesResponse {
+  int64 added = 1;
+  int64 removed = 2;
+  int64 total = 3;
+  int64 deduplicated = 4;
+  common.v1.Result result = 100;
+}

@@ -37,7 +37,7 @@
 | `AUTH_GOOGLE_TOKEN_URL` / `AUTH_GOOGLE_USERINFO_URL` | 否 | 测试覆盖用；默认 Google 官方地址 |
 | `AUTH_KIMI_BASE_URL` | 否 | 默认 `https://auth.kimi.com`；兼容 `MOYAN_KIMI_BASE_URL` |
 | `TELEGRAM_BOT_TOKEN` | 否 | Telegram Mini App 登录 |
-| `AUTH_MOYAN_INTERNAL_URL` | 否 | 配置后登录时调用 `moyan-backend` 的 `POST /internal/users/ensure` |
+| `AUTH_MOYAN_INTERNAL_URL` | 否 | 配置后登录时调用 `micro-inkspeak-backend` 的 `POST /internal/users/ensure`（默认 `http://micro-inkspeak-backend:4330`） |
 | `AUTH_MOYAN_INTERNAL_TOKEN` | 否 | 调用上述内部接口的 Bearer token |
 | `MICRO_TRANSPORT` / `MICRO_REGISTRY` | 否 | 默认 `grpc` / `mdns` |
 
