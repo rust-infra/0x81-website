@@ -268,4 +268,41 @@ void main() {
     expect(result.ok, isTrue);
     expect(result.scenario!.maxTurns, 20);
   });
+
+  test('AI Coach scenarios normalize every accent to en-US', () {
+    final parsed = CoachScenario.fromJson({
+      'id': 'cross_timezone_handoff',
+      'source': 'preset',
+      'category': 'engineering',
+      'title': 'Cross-timezone Handoff',
+      'description': 'Hand off context',
+      'persona': {
+        'name': 'Emma',
+        'role': 'Teammate',
+        'locale': 'en-AU',
+        'tone': 'friendly',
+      },
+      'setting': 'meeting',
+      'opening_line': 'Hey, can you give me the handoff?',
+      'focus_points': ['Give context first'],
+      'difficulty': 'core',
+      'max_turns': 10,
+    });
+    expect(parsed.persona.locale, 'en-US');
+    expect(parsed.toJson()['persona'], containsPair('locale', 'en-US'));
+
+    for (final id in ['cross_timezone_handoff', 'growth_1on1']) {
+      expect(scenarioFromTemplate(id, 'zh')!.persona.locale, 'en-US');
+      expect(scenarioFromTemplate(id, 'en')!.persona.locale, 'en-US');
+    }
+  });
+
+  test('CoachPrefs normalizes legacy accent preference to en-US', () {
+    final prefs = CoachPrefs.fromJson({
+      'accent_preference': 'en-GB',
+      'auto_play': false,
+    });
+    expect(prefs.accentPreference, 'en-US');
+    expect(prefs.copyWith(coachVoice: 'female').accentPreference, 'en-US');
+  });
 }

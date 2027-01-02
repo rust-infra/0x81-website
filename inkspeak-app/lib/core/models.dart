@@ -482,6 +482,8 @@ class AppRemoteConfig {
 
 // ==================== Coach ====================
 
+const String kCoachLocale = 'en-US';
+
 class CoachPersona {
   const CoachPersona({
     required this.name,
@@ -498,7 +500,7 @@ class CoachPersona {
   factory CoachPersona.fromJson(Map<String, dynamic> json) => CoachPersona(
         name: _str(json['name']),
         role: _str(json['role']),
-        locale: _str(json['locale'], 'en-US'),
+        locale: kCoachLocale,
         tone: _str(json['tone'], 'friendly'),
       );
 
@@ -509,12 +511,11 @@ class CoachPersona {
         'tone': tone,
       };
 
-  CoachPersona copyWith(
-          {String? name, String? role, String? locale, String? tone}) =>
+  CoachPersona copyWith({String? name, String? role, String? tone}) =>
       CoachPersona(
         name: name ?? this.name,
         role: role ?? this.role,
-        locale: locale ?? this.locale,
+        locale: kCoachLocale,
         tone: tone ?? this.tone,
       );
 }
@@ -1131,7 +1132,7 @@ class CoachPrefs {
 
   factory CoachPrefs.fromJson(Map<String, dynamic> json) => CoachPrefs(
         defaultMode: _str(json['default_mode'], 'feedback'),
-        accentPreference: _str(json['accent_preference'], 'en-US'),
+        accentPreference: kCoachLocale,
         autoPlay: _bool(json['auto_play'], true),
         coachVoice: _str(json['coach_voice'], 'global'),
       );
@@ -1145,13 +1146,12 @@ class CoachPrefs {
 
   CoachPrefs copyWith({
     String? defaultMode,
-    String? accentPreference,
     bool? autoPlay,
     String? coachVoice,
   }) =>
       CoachPrefs(
         defaultMode: defaultMode ?? this.defaultMode,
-        accentPreference: accentPreference ?? this.accentPreference,
+        accentPreference: kCoachLocale,
         autoPlay: autoPlay ?? this.autoPlay,
         coachVoice: coachVoice ?? this.coachVoice,
       );

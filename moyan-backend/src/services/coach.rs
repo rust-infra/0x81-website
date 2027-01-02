@@ -303,7 +303,7 @@ const DRAFT_SYSTEM_PROMPT: &str = "You design English speaking-practice scenario
 engineers working remotely with international colleagues. Take the user's Chinese description and \
 return JSON only, in this exact shape:\n\
 {\"category\":\"daily|engineering|high_stakes\",\"title\":\"...\",\"description\":\"...\",\
-\"persona\":{\"name\":\"...\",\"role\":\"...\",\"locale\":\"en-US|en-GB|en-IN|en-AU|zh-CN\",\
+\"persona\":{\"name\":\"...\",\"role\":\"...\",\"locale\":\"en-US\",\
 \"tone\":\"friendly|neutral|direct|challenging\"},\
 \"setting\":\"meeting|one_on_one|coffee_chat|phone_call\",\"opening_line\":\"...\",\
 \"opening_line_zh\":\"...\",\

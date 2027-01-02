@@ -92,45 +92,6 @@ class _CoachSettingsScreenState extends State<CoachSettingsScreen> {
                           ],
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr('coachAccentPreference'),
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: c.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              tr('coachAccentPreferenceDesc'),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                height: 1.5,
-                                color: c.inkMuted,
-                              ),
-                            ),
-                            const SizedBox(height: 11),
-                            ChipSelector(
-                              options: const [
-                                (key: 'en-US', label: 'en-US'),
-                                (key: 'en-GB', label: 'en-GB'),
-                                (key: 'en-IN', label: 'en-IN'),
-                                (key: 'en-AU', label: 'en-AU'),
-                                (key: 'zh-CN', label: 'zh-CN'),
-                              ],
-                              value: _prefs.accentPreference,
-                              onChanged: (value) => _update(
-                                _prefs.copyWith(accentPreference: value),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                       CozyRow(
                         icon: Icons.volume_up_rounded,
                         tone: CozyTone.amber,

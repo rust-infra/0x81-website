@@ -78,7 +78,7 @@ const PRESETS: &[Preset] = &[
         description_en: "Respond to review comments and defend your reasoning",
         name: "Priya",
         role: "Senior Engineer",
-        locale: "en-IN",
+        locale: "en-US",
         tone: "direct",
         setting: "meeting",
         openings: &[
@@ -114,7 +114,7 @@ const PRESETS: &[Preset] = &[
         description_en: "Explain trade-offs and answer hard questions",
         name: "Daniel",
         role: "Staff Engineer",
-        locale: "en-GB",
+        locale: "en-US",
         tone: "neutral",
         setting: "meeting",
         openings: &[
@@ -222,7 +222,7 @@ const PRESETS: &[Preset] = &[
         description_en: "Explain a blocker and ask for help clearly",
         name: "Priya",
         role: "Senior Engineer",
-        locale: "en-IN",
+        locale: "en-US",
         tone: "friendly",
         setting: "one_on_one",
         openings: &[
@@ -258,7 +258,7 @@ const PRESETS: &[Preset] = &[
         description_en: "Discuss workload, feedback, and growth",
         name: "Morgan",
         role: "Engineering Manager",
-        locale: "en-AU",
+        locale: "en-US",
         tone: "friendly",
         setting: "one_on_one",
         openings: &[
@@ -294,7 +294,7 @@ const PRESETS: &[Preset] = &[
         description_en: "Keep a casual conversation going",
         name: "Emma",
         role: "Designer",
-        locale: "en-GB",
+        locale: "en-US",
         tone: "friendly",
         setting: "coffee_chat",
         openings: &[
@@ -366,7 +366,7 @@ const PRESETS: &[Preset] = &[
         description_en: "Answer conflict, failure, and impact questions with STAR",
         name: "Marcus",
         role: "Hiring Manager",
-        locale: "en-GB",
+        locale: "en-US",
         tone: "direct",
         setting: "one_on_one",
         openings: &[
@@ -402,7 +402,7 @@ const PRESETS: &[Preset] = &[
         description_en: "Explain architecture trade-offs, failure modes, and scale",
         name: "Priya",
         role: "Staff Engineer",
-        locale: "en-IN",
+        locale: "en-US",
         tone: "neutral",
         setting: "meeting",
         openings: &[
@@ -656,6 +656,16 @@ mod tests {
     fn every_preset_passes_validation() {
         for s in list_presets("zh-CN") {
             assert!(crate::models::validate_scenario(&s).is_ok(), "{} invalid", s.id);
+        }
+    }
+
+    #[test]
+    fn every_preset_uses_us_english() {
+        for preset in PRESETS {
+            assert_eq!(preset.locale, "en-US", "{} uses non-US locale", preset.id);
+        }
+        for s in list_presets("zh-CN") {
+            assert_eq!(s.persona.locale, "en-US", "{} uses non-US locale", s.id);
         }
     }
 

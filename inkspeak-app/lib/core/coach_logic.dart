@@ -434,7 +434,7 @@ class CoachScenarioValidation {
 CoachScenarioValidation validateCoachScenario(CoachScenario input) {
   final errors = <String, String>{};
   const categories = ['daily', 'engineering', 'high_stakes'];
-  const locales = ['en-US', 'en-GB', 'en-IN', 'en-AU', 'zh-CN'];
+  const locales = [kCoachLocale];
   const tones = ['friendly', 'neutral', 'direct', 'challenging'];
   const settings = ['meeting', 'one_on_one', 'coffee_chat', 'phone_call'];
   const difficulties = ['easy', 'core', 'challenge'];
@@ -545,7 +545,7 @@ const templatesZh = <CoachScenario>[
     persona: CoachPersona(
       name: 'Emma',
       role: 'Teammate',
-      locale: 'en-AU',
+      locale: 'en-US',
       tone: 'friendly',
     ),
     setting: 'meeting',
@@ -564,7 +564,7 @@ const templatesZh = <CoachScenario>[
     persona: CoachPersona(
       name: 'Morgan',
       role: 'Engineering Manager',
-      locale: 'en-GB',
+      locale: 'en-US',
       tone: 'friendly',
     ),
     setting: 'one_on_one',
@@ -630,7 +630,7 @@ const templatesEn = <CoachScenario>[
     persona: CoachPersona(
       name: 'Emma',
       role: 'Teammate',
-      locale: 'en-AU',
+      locale: 'en-US',
       tone: 'friendly',
     ),
     setting: 'meeting',
@@ -653,7 +653,7 @@ const templatesEn = <CoachScenario>[
     persona: CoachPersona(
       name: 'Morgan',
       role: 'Engineering Manager',
-      locale: 'en-GB',
+      locale: 'en-US',
       tone: 'friendly',
     ),
     setting: 'one_on_one',

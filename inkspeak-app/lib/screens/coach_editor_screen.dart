@@ -694,30 +694,6 @@ class _CoachEditorScreenState extends State<CoachEditorScreen> {
                     onChanged: (v) => _update(_scenario.copyWith(category: v)),
                   ),
                   _selector(
-                    label: tr('coachLocale'),
-                    options: const [
-                      (key: 'en-US', label: 'en-US'),
-                      (key: 'en-GB', label: 'en-GB'),
-                      (key: 'en-IN', label: 'en-IN'),
-                      (key: 'en-AU', label: 'en-AU'),
-                      (key: 'zh-CN', label: 'zh-CN'),
-                    ],
-                    value: _scenario.persona.locale,
-                    onChanged: (v) => _update(
-                      _scenario.copyWith(
-                        persona: _scenario.persona.copyWith(locale: v),
-                      ),
-                    ),
-                  ),
-                  if (_scenario.persona.locale == 'zh-CN')
-                    Padding(
-                      padding: const EdgeInsets.only(top: 9),
-                      child: Text(
-                        tr('coachAccentHint'),
-                        style: TextStyle(fontSize: 11, color: c.inkMuted),
-                      ),
-                    ),
-                  _selector(
                     label: tr('coachTone'),
                     options: toneOptions,
                     value: _scenario.persona.tone,
