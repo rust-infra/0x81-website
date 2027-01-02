@@ -47,10 +47,10 @@ pub struct Config {
     pub kimi_base_url: String,
     /// Telegram bot token (`TELEGRAM_BOT_TOKEN`).
     pub telegram_bot_token: String,
-    /// Optional `moyan-backend` internal base URL for user initialization
+    /// Optional `micro-inkspeak-backend` internal base URL for user initialization
     /// (`AUTH_MOYAN_INTERNAL_URL`).
     pub moyan_internal_url: Option<String>,
-    /// Optional shared token for the `moyan-backend` internal endpoint
+    /// Optional shared token for the `micro-inkspeak-backend` internal endpoint
     /// (`AUTH_MOYAN_INTERNAL_TOKEN`).
     pub moyan_internal_token: Option<String>,
 }

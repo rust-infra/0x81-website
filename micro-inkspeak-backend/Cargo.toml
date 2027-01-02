@@ -7,7 +7,6 @@ description = "InkSpeak API backend built on rust-micro"
 license = "MIT"
 
 [dependencies]
-moyan-backend = { path = "../moyan-backend" }
 rust-micro = { git = "https://github.com/rust-infra/rust-micro.git", branch = "main", features = ["grpc", "mdns"] }
 prost = "0.14"
 async-trait = "0.1"
@@ -19,12 +18,14 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "tls-rustls-ring", "chrono", "uuid", "json"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "postgres", "tls-rustls-ring", "chrono", "uuid", "json"] }
+thiserror = "2"
 tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "logging"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 futures-util = "0.3"
-zip = "=2.4.2"
 
 [build-dependencies]
 micro-build = { git = "https://github.com/rust-infra/rust-micro.git", branch = "main" }

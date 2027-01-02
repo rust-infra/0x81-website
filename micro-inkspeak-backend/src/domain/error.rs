@@ -174,16 +174,16 @@ impl fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-impl From<moyan_backend::middleware::error::AppError> for ApiError {
-    fn from(error: moyan_backend::middleware::error::AppError) -> Self {
-        use moyan_backend::middleware::error::AppError as MoyanError;
+impl From<crate::domain::AppError> for ApiError {
+    fn from(error: crate::domain::AppError) -> Self {
+        use crate::domain::AppError as ServiceError;
         match error {
-            MoyanError::Unauthorized(_) => {
+            ServiceError::Unauthorized(_) => {
                 ApiError::unauthorized("Unauthorized", "未登录或登录已失效")
             }
-            MoyanError::BadRequest(message) => ApiError::bad_request(message, "请求参数错误"),
-            MoyanError::NotFound(message) => ApiError::not_found(message, "资源不存在"),
-            MoyanError::QuotaExceeded {
+            ServiceError::BadRequest(message) => ApiError::bad_request(message, "请求参数错误"),
+            ServiceError::NotFound(message) => ApiError::not_found(message, "资源不存在"),
+            ServiceError::QuotaExceeded {
                 limit,
                 used,
                 resets_at,
@@ -192,16 +192,16 @@ impl From<moyan_backend::middleware::error::AppError> for ApiError {
                 .with_field("limit", limit.to_string())
                 .with_field("used", used.to_string())
                 .with_field("resets_at", resets_at),
-            MoyanError::Unprocessable { reason, message } => {
+            ServiceError::Unprocessable { reason, message } => {
                 ApiError::unprocessable(message, "当前服务暂不支持该请求")
                     .with_field("reason", reason)
             }
-            MoyanError::ServiceUnavailable(message) => {
+            ServiceError::ServiceUnavailable(message) => {
                 ApiError::unavailable(message, "服务暂时不可用")
             }
-            MoyanError::Internal(detail) => ApiError::internal(detail),
-            MoyanError::Repository(error) => ApiError::internal(error.to_string()),
-            MoyanError::ImportFailed(_) => ApiError::bad_request("Import failed", "导入失败"),
+            ServiceError::Internal(detail) => ApiError::internal(detail),
+            ServiceError::Repository(error) => ApiError::internal(error.to_string()),
+            ServiceError::ImportFailed(_) => ApiError::bad_request("Import failed", "导入失败"),
         }
     }
 }

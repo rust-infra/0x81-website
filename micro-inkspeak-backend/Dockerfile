@@ -16,12 +16,10 @@ RUN cargo install cargo-chef --version ${CARGO_CHEF_VERSION} --locked
 
 FROM chef AS planner
 COPY micro-inkspeak-backend /app/micro-inkspeak-backend
-COPY moyan-backend /app/moyan-backend
 RUN cd /app/micro-inkspeak-backend && cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS builder
 COPY --from=planner /app/micro-inkspeak-backend/recipe.json /app/micro-inkspeak-backend/recipe.json
-COPY moyan-backend /app/moyan-backend
 RUN cd /app/micro-inkspeak-backend \
     && CARGO_HTTP_TIMEOUT=600 \
        CARGO_HTTP_LOW_SPEED_LIMIT=1 \
@@ -30,7 +28,6 @@ RUN cd /app/micro-inkspeak-backend \
        cargo chef cook --release --locked --recipe-path recipe.json
 
 COPY micro-inkspeak-backend /app/micro-inkspeak-backend
-COPY moyan-backend /app/moyan-backend
 RUN cd /app/micro-inkspeak-backend \
     && CARGO_HTTP_TIMEOUT=600 \
        CARGO_HTTP_LOW_SPEED_LIMIT=1 \

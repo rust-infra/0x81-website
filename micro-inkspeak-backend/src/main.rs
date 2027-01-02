@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use micro_inkspeak_backend::{App, Config, PostgresPodcastStore, handler};
-use moyan_backend::{repositories::PostgresRepositories, services::Services};
+use micro_inkspeak_backend::{
+    App, Config, PostgresPodcastStore, dao::PostgresRepositories, domain::Services, handler,
+};
 use rust_micro::{Error, prelude::*};
 
 #[tokio::main]
@@ -31,7 +32,7 @@ async fn main() -> Result<()> {
                 format!("database connection failed: {error}"),
             )
         })?;
-    let moyan = Arc::new(Services::new(Arc::new(repository)));
+    let services = Arc::new(Services::new(Arc::new(repository)));
     let podcast_store = PostgresPodcastStore::connect(&database_url)
         .await
         .map_err(|error| {
@@ -40,7 +41,7 @@ async fn main() -> Result<()> {
                 format!("podcast store connection failed: {error}"),
             )
         })?;
-    let app = Arc::new(App::new(config.clone(), moyan, Arc::new(podcast_store)));
+    let app = Arc::new(App::new(config.clone(), services, Arc::new(podcast_store)));
 
     let mut micro_config = rust_micro::cmd::Config::from_env_and_args()?;
     if std::env::var_os("MICRO_TRANSPORT").is_none() {

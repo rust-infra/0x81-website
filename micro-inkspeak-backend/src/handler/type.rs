@@ -53,12 +53,9 @@ impl TypeServiceService for TypeHandler {
         };
         match self
             .app
-            .moyan
+            .services
             .typing
-            .sync(
-                &user_id,
-                moyan_backend::models::TypeSyncRequest { session, entries },
-            )
+            .sync(&user_id, crate::dao::TypeSyncRequest { session, entries })
             .await
         {
             Ok(response) => Ok(pb::SyncTypeResponse {
@@ -77,7 +74,7 @@ impl TypeServiceService for TypeHandler {
     ) -> MicroResult<pb::GetTypeStatsResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        match self.app.moyan.typing.stats(&user_id).await {
+        match self.app.services.typing.stats(&user_id).await {
             Ok(stats) => Ok(pb::GetTypeStatsResponse {
                 recent_sessions: stats
                     .recent_sessions
@@ -120,7 +117,7 @@ impl TypeServiceService for TypeHandler {
         let user_id = user_id(&ctx)?;
         match self
             .app
-            .moyan
+            .services
             .typing
             .get_resume(&user_id, &request.deck_id)
             .await
@@ -159,7 +156,7 @@ impl TypeServiceService for TypeHandler {
                 });
             }
         };
-        match self.app.moyan.typing.put_resume(&user_id, resume).await {
+        match self.app.services.typing.put_resume(&user_id, resume).await {
             Ok(()) => Ok(pb::PutTypeResumeResponse { result: None }),
             Err(error) => Ok(pb::PutTypeResumeResponse {
                 result: Some(ApiError::from(error).to_rpc_result(locale)),
@@ -176,7 +173,7 @@ impl TypeServiceService for TypeHandler {
         let user_id = user_id(&ctx)?;
         match self
             .app
-            .moyan
+            .services
             .typing
             .delete_resume(&user_id, &request.deck_id)
             .await
@@ -199,7 +196,7 @@ impl TypeServiceService for TypeHandler {
     ) -> MicroResult<pb::ListTypeMistakesResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        match self.app.moyan.typing.mistakes(&user_id).await {
+        match self.app.services.typing.mistakes(&user_id).await {
             Ok(response) => Ok(pb::ListTypeMistakesResponse {
                 items: response
                     .items
@@ -225,7 +222,7 @@ impl TypeServiceService for TypeHandler {
         let add = request
             .add
             .into_iter()
-            .map(|item| moyan_backend::models::TypeMistakeAdd {
+            .map(|item| crate::dao::TypeMistakeAdd {
                 card_id: item.card_id,
                 deck_id: item.deck_id,
                 entry_id: item.entry_id,
@@ -233,11 +230,11 @@ impl TypeServiceService for TypeHandler {
             .collect();
         match self
             .app
-            .moyan
+            .services
             .typing
             .mistakes_sync(
                 &user_id,
-                moyan_backend::models::TypeMistakeSyncRequest {
+                crate::dao::TypeMistakeSyncRequest {
                     add,
                     remove: request.remove,
                 },

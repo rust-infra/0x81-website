@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1248" viewBox="0 0 1000 1248" role="img" aria-label="0x81 微服务整体架构图">
-  <title>0x81 整体架构（feat/micro-migration）</title>
+  <title>0x81 整体架构</title>
   <style>
     .bg { fill: #ffffff; }
     .card { fill: #f7f8fa; stroke: #cbd5e1; stroke-width: 1.4; }
@@ -21,6 +21,7 @@
     .primary { fill: #2563eb; font-size: 12px; font-weight: 600; }
     .edge { fill: none; stroke: #111827; stroke-opacity: .42; stroke-width: 1.5; }
     .edge-strong { fill: none; stroke: #2563eb; stroke-opacity: .9; stroke-width: 1.8; }
+    .edge-info { fill: none; stroke: #0891b2; stroke-opacity: .9; stroke-width: 1.6; stroke-dasharray: 4 3; }
     .edge-dashed { fill: none; stroke: #b45309; stroke-opacity: .95; stroke-width: 1.6; stroke-dasharray: 5 4; }
     .edge-soft { fill: none; stroke: #111827; stroke-opacity: .25; stroke-width: 1.2; }
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
@@ -35,13 +36,16 @@
     <marker id="arrowPrimary" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
     </marker>
+    <marker id="arrowInfo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0891b2"/>
+    </marker>
     <marker id="arrowWarn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#b45309"/>
     </marker>
   </defs>
 
   <!-- Title -->
-  <text x="500" y="31" text-anchor="middle" class="title">0x81 整体架构（feat/micro-migration）</text>
+  <text x="500" y="31" text-anchor="middle" class="title">0x81 整体架构</text>
   <text x="500" y="53" text-anchor="middle" class="subtitle">Cloudflare → website-rs Host 路由 → 前端 / micro-gateway（默认拒绝 + 白名单）→ rust-micro 服务 → 共享数据层</text>
 
   <!-- Clients -->
@@ -96,8 +100,8 @@
   <rect x="270" y="350" width="365" height="235" rx="11" class="card"/>
   <text x="285" y="374" class="h">Caddy 前端 · 路径分流</text>
 
-  <text x="285" y="395" class="h-sm">moyan-web :5000</text>
-  <text x="285" y="412" class="t-sm">/api/auth/* → auth · /api/v1 → gateway（仅打字）</text>
+  <text x="285" y="395" class="h-sm">moyan-web :5000 · 仅打字页</text>
+  <text x="285" y="412" class="t-sm">/api/v1 → gateway · /api/auth/* → auth</text>
 
   <text x="285" y="436" class="h-sm">inkspeak-web :4328</text>
   <text x="285" y="453" class="t-sm">/api/* → micro-inkspeak :4330（媒体兼容）</text>
@@ -142,7 +146,7 @@
   <path d="M319 852 L319 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
   <path d="M511 852 L511 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
   <path d="M703 852 L703 880" class="edge-dashed" marker-end="url(#arrowWarn)"/>
-  <text x="718" y="856" class="warn">Caddy 直连后端（绕过网关）</text>
+  <text x="24" y="843" class="warn">Caddy 直连后端（绕过网关）</text>
 
   <!-- Redis -->
   <rect x="25" y="665" width="170" height="110" rx="10" class="card"/>
@@ -172,6 +176,8 @@
   <text x="222" y="711" text-anchor="middle" class="muted">限流</text>
   <path d="M760 720 L790 720" class="edge" marker-end="url(#arrow)"/>
   <text x="775" y="646" text-anchor="middle" class="muted">VerifyToken</text>
+  <path d="M790 748 L774 748 L774 880" class="edge-info" marker-end="url(#arrowInfo)"/>
+  <text x="780" y="855" class="info">登录后 ensure</text>
 
   <!-- Gateway fanout to services -->
   <path d="M505 790 L505 824" class="edge-strong"/>
@@ -183,12 +189,6 @@
   <text x="505" y="816" text-anchor="middle" class="primary">gRPC unary · JSON 透传</text>
 
   <!-- Services -->
-  <rect x="25" y="880" width="180" height="105" rx="10" class="card"/>
-  <text x="115" y="905" text-anchor="middle" class="h-sm">moyan-backend</text>
-  <text x="115" y="924" text-anchor="middle" class="t-sm">仅共享库 crate</text>
-  <text x="115" y="943" text-anchor="middle" class="t-sm">Services / Postgres 迁移</text>
-  <text x="115" y="967" text-anchor="middle" class="warn">不再独立部署</text>
-
   <rect x="217" y="880" width="180" height="105" rx="10" class="card"/>
   <text x="307" y="905" text-anchor="middle" class="h-sm">micro-admin-backend</text>
   <text x="307" y="924" text-anchor="middle" class="t-sm">:4325 · RPC + 文件 HTTP</text>
@@ -204,8 +204,8 @@
   <rect x="601" y="880" width="180" height="105" rx="10" class="card"/>
   <text x="691" y="905" text-anchor="middle" class="h-sm">micro-inkspeak-backend</text>
   <text x="691" y="924" text-anchor="middle" class="t-sm">:4330 · RPC + 媒体 HTTP</text>
-  <text x="691" y="943" text-anchor="middle" class="t-sm">JWT · InkSpeak / 墨言打字</text>
-  <text x="691" y="962" text-anchor="middle" class="t-sm">播客 / 数字人 / STT / TTS</text>
+  <text x="691" y="943" text-anchor="middle" class="t-sm">TypeService · InkSpeak / 播客</text>
+  <text x="691" y="962" text-anchor="middle" class="t-sm">STT / TTS · users.ensure</text>
 
   <rect x="793" y="880" width="180" height="105" rx="10" class="card"/>
   <text x="883" y="905" text-anchor="middle" class="h-sm">agent-api</text>
@@ -215,11 +215,10 @@
 
   <!-- Services to data bus -->
   <path d="M307 985 L307 1008 L691 1008 L691 985" class="edge-soft"/>
-  <path d="M307 985 L307 1008" class="edge-soft"/>
   <path d="M499 985 L499 1008" class="edge-soft"/>
-  <path d="M205 1008 L205 1040" class="edge-soft" marker-end="url(#arrow)"/>
+  <path d="M307 985 L307 1040" class="edge-soft" marker-end="url(#arrow)"/>
   <path d="M550 1008 L550 1040" class="edge-soft" marker-end="url(#arrow)"/>
-  <text x="360" y="1002" text-anchor="middle" class="muted">Postgres / 共享缓存读写</text>
+  <text x="400" y="1002" text-anchor="middle" class="muted">Postgres / 共享缓存读写</text>
 
   <!-- Postgres -->
   <rect x="25" y="1040" width="400" height="130" rx="11" class="card"/>
@@ -252,12 +251,12 @@
   <text x="730" y="1082" class="ok">✓ 默认拒绝；auth RPC 不暴露</text>
   <text x="730" y="1099" class="ok">✓ agent-api 纳入用户 JWT</text>
   <text x="730" y="1116" class="t-sm">• 限流仅 3 条；直连媒体绕过</text>
-  <text x="730" y="1133" class="t-sm">• 启动不等迁移；双份 schema</text>
+  <text x="730" y="1133" class="t-sm">• SQLite 启动迁移已停用</text>
   <text x="730" y="1150" class="t-sm">• 仅支持 unary；StreamRun 不可达</text>
 
   <!-- Legend -->
   <text x="500" y="1215" text-anchor="middle" class="muted">
-    图例：实线 = 经 micro-gateway；琥珀虚线 = Caddy 直连 / 兼容端点；✓ = 已修复；⚠ = 待跟进
+    图例：实线 = 经 micro-gateway；青色虚线 = 内部服务调用；琥珀虚线 = Caddy 直连；✓ = 已修复；⚠ = 待跟进
   </text>
   <text x="500" y="1235" text-anchor="middle" class="muted">
     共享 PostgreSQL 实例：moyan 与 rehearse 双库隔离 · micro-redis 仅服务网关限流

@@ -9,7 +9,7 @@
      每行形如 `[mm:ss.xx]English sentence|中文翻译`，即全套课文的中英对照逐句文本。
      字幕是按朗读停顿切行的，脚本会把连续行合并回完整句子后再生效例句。
 
-生成的 xlsx 严格匹配 moyan-backend/src/services/admin_excel.rs 的格式：
+生成的 xlsx 严格匹配 micro-admin-backend/src/services/excel.rs 的格式：
   - 两个工作表，名字必须精确为 `Decks` / `Cards`
   - Decks 表头：name, description, color, source_key（name/description 必填）
   - Cards 表头：deck_name, front, back, example, pronunciation, tags
@@ -18,9 +18,9 @@
 
 用法：
     python3 scripts/gen_nce_vocab_xlsx.py [--out PATH] [--cache DIR] [--no-examples]
-默认输出到 moyan-backend/data/nce-vocabulary-import.xlsx。该目录整体被 .gitignore 忽略，
-但这个 xlsx 是**故意提交进仓库**的（和 system_vocabulary.json 一样），所以重新生成后要用
-`git add -f` 才会被跟踪。
+默认输出到 micro-inkspeak-backend/data/nce-vocabulary-import.xlsx。该目录的其余运行态文件
+被 .gitignore 忽略，但这个 xlsx 与 system_vocabulary.json 是**故意提交进仓库**的，重新生成后
+记得一起提交。
 """
 
 from __future__ import annotations
@@ -467,7 +467,9 @@ def main() -> int:
     )
     parser.add_argument(
         "--out",
-        default=os.path.join("moyan-backend", "data", "nce-vocabulary-import.xlsx"),
+        default=os.path.join(
+            "micro-inkspeak-backend", "data", "nce-vocabulary-import.xlsx"
+        ),
         help="输出的 xlsx 路径",
     )
     parser.add_argument(

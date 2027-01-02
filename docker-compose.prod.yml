@@ -187,7 +187,7 @@ services:
       micro-inkspeak-backend:
         condition: service_healthy
     volumes:
-      - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
+      - ${MOYAN_DATA_DIR:-./micro-inkspeak-backend/data}:/data:Z
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
@@ -268,7 +268,7 @@ services:
       - MICRO_SERVER_ADDRESS=0.0.0.0:0
       - RUST_LOG=${RUST_LOG:-info}
     volumes:
-      - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
+      - ${MOYAN_DATA_DIR:-./micro-inkspeak-backend/data}:/data:Z
     depends_on:
       moyan-postgres:
         condition: service_healthy

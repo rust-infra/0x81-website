@@ -2,17 +2,15 @@
 
 use std::sync::Arc;
 
-use moyan_backend::services::Services as MoyanServices;
-
 use crate::{
     config::Config,
-    dao::podcast::PodcastStore,
-    domain::{digital_human::DigitalHumanService, podcast::CoursePodcastService},
+    dao::PodcastStore,
+    domain::{CoursePodcastService, Services, digital_human::DigitalHumanService},
 };
 
 pub struct App {
     pub config: Config,
-    pub moyan: Arc<MoyanServices>,
+    pub services: Arc<Services>,
     pub podcast_store: Arc<dyn PodcastStore>,
     pub course_podcast: Arc<CoursePodcastService>,
     pub digital_human: Arc<DigitalHumanService>,
@@ -21,17 +19,17 @@ pub struct App {
 impl App {
     pub fn new(
         config: Config,
-        moyan: Arc<MoyanServices>,
+        services: Arc<Services>,
         podcast_store: Arc<dyn PodcastStore>,
     ) -> Self {
         let course_podcast = Arc::new(CoursePodcastService::new(
             Arc::clone(&podcast_store),
-            Arc::clone(&moyan),
+            Arc::clone(&services),
         ));
         let digital_human = Arc::new(DigitalHumanService::new(config.digital_human_url.clone()));
         Self {
             config,
-            moyan,
+            services,
             podcast_store,
             course_podcast,
             digital_human,

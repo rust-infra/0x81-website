@@ -8,11 +8,11 @@ use axum::{
     http::{Request, StatusCode},
     routing::post,
 };
-use micro_inkspeak_backend::{App, Config, MemoryPodcastStore, handler};
-use moyan_backend::{
-    models::UserIdentity,
-    repositories::{SqliteRepositories, UserRepository, VocabularyRepository},
-    services::Services,
+use micro_inkspeak_backend::{
+    App, Config, MemoryPodcastStore,
+    dao::{SqliteRepositories, UserIdentity, UserRepository, VocabularyRepository},
+    domain::Services,
+    handler,
 };
 use tower::ServiceExt as _;
 

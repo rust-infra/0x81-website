@@ -1,8 +1,6 @@
 *
 !micro-inkspeak-backend/
 !micro-inkspeak-backend/**
-!moyan-backend/
-!moyan-backend/**
 **/target
 **/node_modules
 **/.git

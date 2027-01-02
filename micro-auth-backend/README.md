@@ -20,10 +20,10 @@
 | `POST` | `/api/auth/telegram` | Telegram Mini App 登录 |
 | `GET` | `/api/auth/me` | 当前用户（Bearer JWT） |
 | `GET` | `/api/auth/stats` | 当前用户统计（Bearer JWT） |
-| `POST` | `/internal/auth/verify` | 内部 token 校验（供 moyan-backend 与职演 HTTP 兼容层调用） |
+| `POST` | `/internal/auth/verify` | 内部 token 校验（供 micro-inkspeak-backend 与职演 HTTP 兼容层调用） |
 | `GET` | `/health` | 存活探针 |
 
-登录接口保持 `moyan-backend` 原有 `{success, data}` / `{success:false, error}` JSON 形状。
+登录接口保持 `{success, data}` / `{success:false, error}` JSON 形状。
 
 ## 环境变量
 

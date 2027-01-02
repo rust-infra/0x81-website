@@ -19,7 +19,7 @@ impl HealthServiceService for HealthHandler {
         _ctx: Context,
         _request: pb::HealthRequest,
     ) -> MicroResult<pb::HealthResponse> {
-        let database_ok = self.app.moyan.health.database_is_healthy().await
+        let database_ok = self.app.services.health.database_is_healthy().await
             && self.app.podcast_store.ping().await.is_ok();
         let database = if database_ok { "ok" } else { "unreachable" };
         Ok(pb::HealthResponse {

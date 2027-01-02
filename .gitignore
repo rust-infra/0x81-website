@@ -19,7 +19,11 @@ certs/
 # 也就是说新克隆的仓库**编不出来**，而 `git status` 里什么都看不到
 # （被忽略的文件不会出现在 untracked 里）。
 /data
-moyan-backend/data/
+# micro-inkspeak-backend 的 data 目录同时存放提交进仓库的种子数据与运行态缓存；
+# 只忽略运行态文件，保留两个种子数据文件可见。
+micro-inkspeak-backend/data/*
+!micro-inkspeak-backend/data/system_vocabulary.json
+!micro-inkspeak-backend/data/nce-vocabulary-import.xlsx
 rehearse-backend/data/
 x402-gateway/data/
 x402-gateway/target/

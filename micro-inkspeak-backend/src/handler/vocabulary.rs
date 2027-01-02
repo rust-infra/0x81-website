@@ -36,7 +36,7 @@ impl VocabularyServiceService for VocabularyHandler {
     ) -> MicroResult<pb::ListDecksResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        match self.app.moyan.vocabulary.list_decks(&user_id).await {
+        match self.app.services.vocabulary.list_decks(&user_id).await {
             Ok(decks) => Ok(pb::ListDecksResponse {
                 decks: decks.into_iter().map(convert::deck_to_pb).collect(),
                 result: None,
@@ -55,14 +55,14 @@ impl VocabularyServiceService for VocabularyHandler {
     ) -> MicroResult<pb::DeckResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        let request = moyan_backend::models::CreateDeckRequest {
+        let request = crate::dao::CreateDeckRequest {
             name: request.name,
             description: request.description,
             color: request.color,
         };
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .create_deck(&user_id, request)
             .await
@@ -86,14 +86,14 @@ impl VocabularyServiceService for VocabularyHandler {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
         let deck_id = request.deck_id;
-        let request = moyan_backend::models::UpdateDeckRequest {
+        let request = crate::dao::UpdateDeckRequest {
             name: request.name,
             description: request.description,
             color: request.color,
         };
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .update_deck(&user_id, &deck_id, request)
             .await
@@ -118,7 +118,7 @@ impl VocabularyServiceService for VocabularyHandler {
         let user_id = user_id(&ctx)?;
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .delete_deck(&user_id, &request.deck_id)
             .await
@@ -139,7 +139,7 @@ impl VocabularyServiceService for VocabularyHandler {
         let user_id = user_id(&ctx)?;
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .list_cards(&user_id, &request.deck_id)
             .await
@@ -163,7 +163,7 @@ impl VocabularyServiceService for VocabularyHandler {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
         let deck_id = request.deck_id;
-        let request = moyan_backend::models::CreateCardRequest {
+        let request = crate::dao::CreateCardRequest {
             front: request.front,
             back: request.back,
             pronunciation: request.pronunciation,
@@ -178,7 +178,7 @@ impl VocabularyServiceService for VocabularyHandler {
         };
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .create_card(&user_id, &deck_id, request)
             .await
@@ -207,7 +207,7 @@ impl VocabularyServiceService for VocabularyHandler {
         } else {
             request.pronunciation
         };
-        let request = moyan_backend::models::UpdateCardRequest {
+        let request = crate::dao::UpdateCardRequest {
             front: request.front,
             back: request.back,
             pronunciation,
@@ -221,7 +221,7 @@ impl VocabularyServiceService for VocabularyHandler {
         };
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .update_card(&user_id, &card_id, request)
             .await
@@ -246,7 +246,7 @@ impl VocabularyServiceService for VocabularyHandler {
         let user_id = user_id(&ctx)?;
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .delete_card(&user_id, &request.card_id)
             .await
@@ -267,7 +267,7 @@ impl VocabularyServiceService for VocabularyHandler {
         let user_id = user_id(&ctx)?;
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .list_study_cards(&user_id, &request.deck_id)
             .await
@@ -290,7 +290,7 @@ impl VocabularyServiceService for VocabularyHandler {
     ) -> MicroResult<pb::GetStudyQueueResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        match self.app.moyan.vocabulary.study_queue(&user_id).await {
+        match self.app.services.vocabulary.study_queue(&user_id).await {
             Ok(queue) => Ok(pb::GetStudyQueueResponse {
                 queue: Some(convert::study_queue_to_pb(queue)),
                 result: None,
@@ -333,7 +333,7 @@ impl VocabularyServiceService for VocabularyHandler {
             _ => None,
         };
         let card_id = request.card_id;
-        let request = moyan_backend::models::UpsertCardProgressRequest {
+        let request = crate::dao::UpsertCardProgressRequest {
             srs_status: request.srs_status,
             interval: request.interval,
             repetitions: request.repetitions,
@@ -343,7 +343,7 @@ impl VocabularyServiceService for VocabularyHandler {
         };
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .upsert_progress(&user_id, &card_id, request)
             .await
@@ -366,7 +366,7 @@ impl VocabularyServiceService for VocabularyHandler {
     ) -> MicroResult<pb::CreateReviewLogResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        let request = moyan_backend::models::CreateReviewLogRequest {
+        let request = crate::dao::CreateReviewLogRequest {
             card_id: request.card_id,
             deck_id: request.deck_id,
             rating: request.rating,
@@ -375,7 +375,7 @@ impl VocabularyServiceService for VocabularyHandler {
         };
         match self
             .app
-            .moyan
+            .services
             .vocabulary
             .create_review_log(&user_id, request)
             .await
@@ -403,7 +403,13 @@ impl VocabularyServiceService for VocabularyHandler {
         } else {
             request.days.clamp(1, 30)
         };
-        match self.app.moyan.vocabulary.daily_trend(&user_id, days).await {
+        match self
+            .app
+            .services
+            .vocabulary
+            .daily_trend(&user_id, days)
+            .await
+        {
             Ok(points) => Ok(pb::GetDailyTrendResponse {
                 points: points.into_iter().map(convert::daily_trend_to_pb).collect(),
                 result: None,

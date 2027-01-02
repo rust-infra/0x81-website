@@ -13,8 +13,8 @@ cargo run
 
 ## Layout
 
-- `src/dao/` — data access (Postgres repositories, podcast translation cache).
-- `src/domain/` — business models, errors, course-podcast/digital-human logic.
+- `src/dao/` — models, repository contracts, Postgres/SQLite stores.
+- `src/domain/` — business services, errors, course-podcast/digital-human logic.
 - `src/handler/` — generated proto RPC handlers and internal HTTP compatibility endpoints.
 - `proto/inkspeak/v1/*.proto` — the API contract; compile with `micro-build` in `build.rs`.
 
@@ -30,8 +30,8 @@ cargo run
   service. Do not add an in-process rate limiter here.
 - Business errors travel in `common.v1.Result` at field 100; transport/internal
   failures use `rust_micro::Error`.
-- The service reuses the shared `moyan-backend` library for vocabulary, coach,
-  settings, config and YouTube podcast logic, and reads/writes the same
+- The migrated vocabulary, typing, coach, settings, config and YouTube podcast
+  logic lives in `src/dao` and `src/domain`, and reads/writes the preserved
   `moyan` Postgres database.
 
 ## Rules

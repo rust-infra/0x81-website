@@ -14,4 +14,4 @@ pub mod generated {
 
 pub use app::App;
 pub use config::{Config, ConfigError};
-pub use dao::podcast::{MemoryPodcastStore, PodcastStore, PostgresPodcastStore};
+pub use dao::{MemoryPodcastStore, PodcastStore, PostgresPodcastStore};

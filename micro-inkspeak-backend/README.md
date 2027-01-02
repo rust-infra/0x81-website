@@ -7,16 +7,18 @@ internal HTTP compatibility listener for multipart and binary media endpoints.
 
 ```text
 src/
-├── dao/       # Postgres-backed stores (course-podcast translation cache)
-├── domain/    # errors/i18n, course podcast, digital-human proxy
+├── dao/       # models, repository contracts, Postgres/SQLite stores
+├── domain/    # business services, errors/i18n, podcast & digital-human logic
 └── handler/   # proto RPC handlers + HTTP compatibility routes
 ```
 
-The vocabulary, user-settings, AI-coach, app-config and YouTube-podcast logic is
-reused from the `moyan-backend` library and operates on the shared `moyan`
-Postgres database. Course-podcast translations and digital-human clips are owned
-by this service (the code is independent of `micro-rehearse-backend`). Moyan-web
-keeps only typing practice and uses this service as well.
+The vocabulary, typing, user-settings, AI-coach, app-config and YouTube-podcast
+logic now lives directly in this crate (`src/dao` + `src/domain`) and operates
+on the preserved shared `moyan` Postgres database. The standalone `moyan-backend`
+service has been removed. Course-podcast translations and digital-human clips
+are also owned by this service (the code is independent of
+`micro-rehearse-backend`). Moyan-web keeps only typing practice and uses this
+service as well.
 
 ## RPC services
 

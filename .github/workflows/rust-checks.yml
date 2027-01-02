@@ -11,9 +11,6 @@ name: Rust Checks
 # 请求丢到占位路由；`agent-api` / `micro-gateway` 是 Agent API 的核心 Rust 服务。
 #
 # 顺序与 tact 上的本地推送门禁一致：fmt → clippy → test → release build。
-#
-# `moyan-backend` 不再作为独立服务部署，现已作为 `micro-inkspeak-backend` 的
-# 共享库 crate 参与构建与测试；修改 `moyan-backend/**` 会触发后者的门禁。
 on:
   push:
     branches: [main, develop]
@@ -28,7 +25,6 @@ on:
       - "micro-admin-backend/**"
       - "micro-rehearse-backend/**"
       - "micro-inkspeak-backend/**"
-      - "moyan-backend/**"
       - ".github/workflows/rust-checks.yml"
   pull_request:
     paths:
@@ -39,7 +35,6 @@ on:
       - "micro-admin-backend/**"
       - "micro-rehearse-backend/**"
       - "micro-inkspeak-backend/**"
-      - "moyan-backend/**"
       - ".github/workflows/rust-checks.yml"
   workflow_dispatch:
 

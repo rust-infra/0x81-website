@@ -36,7 +36,7 @@ impl ScenarioServiceService for ScenarioHandler {
         } else {
             request.locale.trim()
         };
-        let scenarios = moyan_backend::services::coach_scenarios::list_presets(locale)
+        let scenarios = crate::domain::coach_scenarios::list_presets(locale)
             .into_iter()
             .map(convert::scenario_to_pb)
             .collect();
@@ -57,11 +57,11 @@ impl CoachServiceService for CoachHandler {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
         let result = async {
-            let (limit, used, resets_at) = self.app.moyan.coach_quota.snapshot(&user_id).await?;
-            let settings = self.app.moyan.coach_quota.settings().await?;
-            let llm = self.app.moyan.admin_collect.get_llm_settings().await?;
-            let stt_configured = self.app.moyan.stt.is_available().await;
-            let tts_configured = self.app.moyan.tts.is_available().await;
+            let (limit, used, resets_at) = self.app.services.coach_quota.snapshot(&user_id).await?;
+            let settings = self.app.services.coach_quota.settings().await?;
+            let llm = self.app.services.llm_settings.get_llm_settings().await?;
+            let stt_configured = self.app.services.stt.is_available().await;
+            let tts_configured = self.app.services.tts.is_available().await;
             let remaining = if limit == 0 {
                 None
             } else {
@@ -100,11 +100,17 @@ impl CoachServiceService for CoachHandler {
     ) -> MicroResult<pb::DraftScenarioResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        let request = moyan_backend::models::CoachScenarioDraftRequest {
+        let request = crate::dao::CoachScenarioDraftRequest {
             description: request.description,
             locale: request.locale,
         };
-        match self.app.moyan.coach.draft_scenario(&user_id, request).await {
+        match self
+            .app
+            .services
+            .coach
+            .draft_scenario(&user_id, request)
+            .await
+        {
             Ok(scenario) => Ok(pb::DraftScenarioResponse {
                 scenario: Some(convert::scenario_to_pb(scenario)),
                 result: None,
@@ -128,7 +134,7 @@ impl CoachServiceService for CoachHandler {
                 });
             }
         };
-        match self.app.moyan.coach.turn(&user_id, request).await {
+        match self.app.services.coach.turn(&user_id, request).await {
             Ok(response) => Ok(pb::TurnResponse {
                 turn: Some(convert::turn_response_to_pb(response)),
                 result: None,
@@ -156,7 +162,7 @@ impl CoachServiceService for CoachHandler {
                 });
             }
         };
-        match self.app.moyan.coach.summary(request).await {
+        match self.app.services.coach.summary(request).await {
             Ok(response) => Ok(pb::SummaryResponse {
                 summary: Some(convert::summary_to_pb(response)),
                 result: None,
@@ -175,13 +181,13 @@ impl CoachServiceService for CoachHandler {
     ) -> MicroResult<pb::InterviewProfileResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        let request = moyan_backend::models::InterviewProfileRequest {
+        let request = crate::dao::InterviewProfileRequest {
             kind: request.kind,
             text: request.text,
         };
         match self
             .app
-            .moyan
+            .services
             .interview_profile
             .profile(&user_id, request)
             .await

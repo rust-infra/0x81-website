@@ -75,7 +75,7 @@ pub async fn serve(addr: &str, app: Arc<App>) -> Result<(), std::io::Error> {
 }
 
 async fn health(State(state): State<HttpState>) -> Response {
-    let database_ok = state.app.moyan.health.database_is_healthy().await
+    let database_ok = state.app.services.health.database_is_healthy().await
         && state.app.podcast_store.ping().await.is_ok();
     let status = if database_ok {
         StatusCode::OK
@@ -206,7 +206,7 @@ async fn ensure_user(
     }
     state
         .app
-        .moyan
+        .services
         .system_decks
         .ensure_available(user_id)
         .await?;
@@ -250,7 +250,7 @@ async fn transcribe(
         audio.ok_or_else(|| ApiError::bad_request("audio is required", "缺少 audio 文件"))?;
     let result = state
         .app
-        .moyan
+        .services
         .stt
         .transcribe(&bytes, &content_type, language.as_deref())
         .await?;
@@ -278,7 +278,7 @@ async fn synthesize(
     let _ = claims(&state.app, &headers).await?;
     let audio = state
         .app
-        .moyan
+        .services
         .tts
         .synthesize(
             &request.text,
@@ -302,7 +302,7 @@ async fn podcast_audio(
     State(state): State<HttpState>,
     Path(video_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let path = state.app.moyan.podcast.audio_path(&video_id).await?;
+    let path = state.app.services.podcast.audio_path(&video_id).await?;
     let content_type = audio_content_type(&path);
     let bytes = tokio::fs::read(&path)
         .await

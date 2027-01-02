@@ -5,11 +5,11 @@ use chrono::{DateTime, Utc};
 use crate::{
     domain::{
         ApiError,
-        digital_human::ClipStatus,
-        podcast::{
+        course_podcast::{
             PodcastTranslation, PodcastTranslationsRequest, PodcastTranslationsResponse,
             PodcastTurn,
         },
+        digital_human::ClipStatus,
     },
     generated::inkspeak::v1 as pb,
 };
@@ -18,7 +18,7 @@ fn rfc3339(value: DateTime<Utc>) -> String {
     value.to_rfc3339()
 }
 
-pub fn deck_to_pb(value: moyan_backend::models::Deck) -> pb::Deck {
+pub fn deck_to_pb(value: crate::dao::Deck) -> pb::Deck {
     pb::Deck {
         id: value.id,
         owner_user_id: value.owner_user_id,
@@ -35,7 +35,7 @@ pub fn deck_to_pb(value: moyan_backend::models::Deck) -> pb::Deck {
     }
 }
 
-pub fn example_to_pb(value: moyan_backend::models::CardExample) -> pb::CardExample {
+pub fn example_to_pb(value: crate::dao::CardExample) -> pb::CardExample {
     pb::CardExample {
         id: value.id,
         sentence_en: value.sentence_en,
@@ -43,15 +43,15 @@ pub fn example_to_pb(value: moyan_backend::models::CardExample) -> pb::CardExamp
     }
 }
 
-pub fn example_from_pb(value: pb::CardExampleInput) -> moyan_backend::models::CardExampleInput {
-    moyan_backend::models::CardExampleInput {
+pub fn example_from_pb(value: pb::CardExampleInput) -> crate::dao::CardExampleInput {
+    crate::dao::CardExampleInput {
         id: value.id,
         sentence_en: value.sentence_en,
         translation_zh: value.translation_zh,
     }
 }
 
-pub fn card_to_pb(value: moyan_backend::models::Card) -> pb::Card {
+pub fn card_to_pb(value: crate::dao::Card) -> pb::Card {
     pb::Card {
         id: value.id,
         deck_id: value.deck_id,
@@ -65,7 +65,7 @@ pub fn card_to_pb(value: moyan_backend::models::Card) -> pb::Card {
     }
 }
 
-pub fn progress_to_pb(value: moyan_backend::models::CardProgress) -> pb::CardProgress {
+pub fn progress_to_pb(value: crate::dao::CardProgress) -> pb::CardProgress {
     pb::CardProgress {
         id: value.id,
         owner_user_id: value.owner_user_id,
@@ -81,14 +81,14 @@ pub fn progress_to_pb(value: moyan_backend::models::CardProgress) -> pb::CardPro
     }
 }
 
-pub fn study_card_to_pb(value: moyan_backend::models::StudyCard) -> pb::StudyCard {
+pub fn study_card_to_pb(value: crate::dao::StudyCard) -> pb::StudyCard {
     pb::StudyCard {
         card: Some(card_to_pb(value.card)),
         progress: value.progress.map(progress_to_pb),
     }
 }
 
-pub fn study_queue_to_pb(value: moyan_backend::models::StudyQueue) -> pb::StudyQueue {
+pub fn study_queue_to_pb(value: crate::dao::StudyQueue) -> pb::StudyQueue {
     pb::StudyQueue {
         cards: value.cards.into_iter().map(study_card_to_pb).collect(),
         due_count: value.due_count,
@@ -98,7 +98,7 @@ pub fn study_queue_to_pb(value: moyan_backend::models::StudyQueue) -> pb::StudyQ
     }
 }
 
-pub fn review_log_to_pb(value: moyan_backend::models::ReviewLog) -> pb::ReviewLog {
+pub fn review_log_to_pb(value: crate::dao::ReviewLog) -> pb::ReviewLog {
     pb::ReviewLog {
         id: value.id,
         owner_user_id: value.owner_user_id,
@@ -110,7 +110,7 @@ pub fn review_log_to_pb(value: moyan_backend::models::ReviewLog) -> pb::ReviewLo
     }
 }
 
-pub fn daily_trend_to_pb(value: moyan_backend::models::DailyTrendPoint) -> pb::DailyTrendPoint {
+pub fn daily_trend_to_pb(value: crate::dao::DailyTrendPoint) -> pb::DailyTrendPoint {
     pb::DailyTrendPoint {
         date: value.date,
         reviews: value.reviews,
@@ -118,7 +118,7 @@ pub fn daily_trend_to_pb(value: moyan_backend::models::DailyTrendPoint) -> pb::D
     }
 }
 
-pub fn settings_to_pb(value: moyan_backend::models::UserSettings) -> pb::UserSettings {
+pub fn settings_to_pb(value: crate::dao::UserSettings) -> pb::UserSettings {
     pb::UserSettings {
         theme: value.theme,
         language: value.language,
@@ -131,8 +131,8 @@ pub fn settings_to_pb(value: moyan_backend::models::UserSettings) -> pb::UserSet
     }
 }
 
-pub fn settings_from_pb(value: pb::UserSettings) -> moyan_backend::models::UserSettings {
-    moyan_backend::models::UserSettings {
+pub fn settings_from_pb(value: pb::UserSettings) -> crate::dao::UserSettings {
+    crate::dao::UserSettings {
         theme: value.theme,
         language: value.language,
         speech_provider: value.speech_provider,
@@ -144,7 +144,7 @@ pub fn settings_from_pb(value: pb::UserSettings) -> moyan_backend::models::UserS
     }
 }
 
-pub fn app_config_to_pb(value: moyan_backend::models::AppConfigResponse) -> pb::AppRemoteConfig {
+pub fn app_config_to_pb(value: crate::dao::AppConfigResponse) -> pb::AppRemoteConfig {
     pb::AppRemoteConfig {
         podcast: Some(pb::PodcastConfig {
             app_enabled: value.podcast.app_enabled,
@@ -154,9 +154,7 @@ pub fn app_config_to_pb(value: moyan_backend::models::AppConfigResponse) -> pb::
     }
 }
 
-pub fn podcast_resolved_to_pb(
-    value: moyan_backend::models::PodcastResolveResponse,
-) -> pb::PodcastResolved {
+pub fn podcast_resolved_to_pb(value: crate::dao::PodcastResolveResponse) -> pb::PodcastResolved {
     pb::PodcastResolved {
         video_id: value.video_id,
         title: value.title,
@@ -177,7 +175,7 @@ pub fn podcast_resolved_to_pb(
 }
 
 pub fn podcast_translated_to_pb(
-    value: moyan_backend::models::PodcastTranslateResponse,
+    value: crate::dao::PodcastTranslateResponse,
 ) -> pb::TranslatePodcastResponse {
     pb::TranslatePodcastResponse {
         video_id: value.video_id,
@@ -187,7 +185,7 @@ pub fn podcast_translated_to_pb(
     }
 }
 
-pub fn persona_to_pb(value: moyan_backend::models::CoachPersona) -> pb::CoachPersona {
+pub fn persona_to_pb(value: crate::dao::CoachPersona) -> pb::CoachPersona {
     pb::CoachPersona {
         name: value.name,
         role: value.role,
@@ -196,14 +194,14 @@ pub fn persona_to_pb(value: moyan_backend::models::CoachPersona) -> pb::CoachPer
     }
 }
 
-pub fn expression_to_pb(value: moyan_backend::models::CoachExpression) -> pb::CoachExpression {
+pub fn expression_to_pb(value: crate::dao::CoachExpression) -> pb::CoachExpression {
     pb::CoachExpression {
         en: value.en,
         zh: value.zh,
     }
 }
 
-pub fn correction_to_pb(value: moyan_backend::models::CoachCorrection) -> pb::CoachCorrection {
+pub fn correction_to_pb(value: crate::dao::CoachCorrection) -> pb::CoachCorrection {
     pb::CoachCorrection {
         original: value.original,
         corrected: value.corrected,
@@ -211,9 +209,7 @@ pub fn correction_to_pb(value: moyan_backend::models::CoachCorrection) -> pb::Co
     }
 }
 
-pub fn phrasing_to_pb(
-    value: moyan_backend::models::CoachBetterPhrasing,
-) -> pb::CoachBetterPhrasing {
+pub fn phrasing_to_pb(value: crate::dao::CoachBetterPhrasing) -> pb::CoachBetterPhrasing {
     pb::CoachBetterPhrasing {
         original: value.original,
         natural: value.natural,
@@ -221,7 +217,7 @@ pub fn phrasing_to_pb(
     }
 }
 
-pub fn feedback_to_pb(value: moyan_backend::models::CoachFeedback) -> pb::CoachFeedback {
+pub fn feedback_to_pb(value: crate::dao::CoachFeedback) -> pb::CoachFeedback {
     pb::CoachFeedback {
         corrections: value
             .corrections
@@ -237,18 +233,18 @@ pub fn feedback_to_pb(value: moyan_backend::models::CoachFeedback) -> pb::CoachF
     }
 }
 
-pub fn scenario_to_pb(value: moyan_backend::models::CoachScenario) -> pb::CoachScenario {
+pub fn scenario_to_pb(value: crate::dao::CoachScenario) -> pb::CoachScenario {
     pb::CoachScenario {
         id: value.id,
         source: match value.source {
-            moyan_backend::models::CoachScenarioSource::Preset => "preset",
-            moyan_backend::models::CoachScenarioSource::Custom => "custom",
+            crate::dao::CoachScenarioSource::Preset => "preset",
+            crate::dao::CoachScenarioSource::Custom => "custom",
         }
         .to_owned(),
         category: match value.category {
-            moyan_backend::models::CoachCategory::Daily => "daily",
-            moyan_backend::models::CoachCategory::Engineering => "engineering",
-            moyan_backend::models::CoachCategory::HighStakes => "high_stakes",
+            crate::dao::CoachCategory::Daily => "daily",
+            crate::dao::CoachCategory::Engineering => "engineering",
+            crate::dao::CoachCategory::HighStakes => "high_stakes",
         }
         .to_owned(),
         title: value.title,
@@ -268,10 +264,10 @@ pub fn scenario_to_pb(value: moyan_backend::models::CoachScenario) -> pb::CoachS
     }
 }
 
-fn parse_source(raw: &str) -> Result<moyan_backend::models::CoachScenarioSource, ApiError> {
+fn parse_source(raw: &str) -> Result<crate::dao::CoachScenarioSource, ApiError> {
     match raw.trim() {
-        "preset" => Ok(moyan_backend::models::CoachScenarioSource::Preset),
-        "custom" => Ok(moyan_backend::models::CoachScenarioSource::Custom),
+        "preset" => Ok(crate::dao::CoachScenarioSource::Preset),
+        "custom" => Ok(crate::dao::CoachScenarioSource::Custom),
         _ => Err(ApiError::bad_request(
             "scenario.source must be preset or custom",
             "scenario.source 只能是 preset 或 custom",
@@ -279,11 +275,11 @@ fn parse_source(raw: &str) -> Result<moyan_backend::models::CoachScenarioSource,
     }
 }
 
-fn parse_category(raw: &str) -> Result<moyan_backend::models::CoachCategory, ApiError> {
+fn parse_category(raw: &str) -> Result<crate::dao::CoachCategory, ApiError> {
     match raw.trim() {
-        "daily" => Ok(moyan_backend::models::CoachCategory::Daily),
-        "engineering" => Ok(moyan_backend::models::CoachCategory::Engineering),
-        "high_stakes" => Ok(moyan_backend::models::CoachCategory::HighStakes),
+        "daily" => Ok(crate::dao::CoachCategory::Daily),
+        "engineering" => Ok(crate::dao::CoachCategory::Engineering),
+        "high_stakes" => Ok(crate::dao::CoachCategory::HighStakes),
         _ => Err(ApiError::bad_request(
             "scenario.category is invalid",
             "scenario.category 无效",
@@ -291,10 +287,10 @@ fn parse_category(raw: &str) -> Result<moyan_backend::models::CoachCategory, Api
     }
 }
 
-fn parse_role(raw: &str) -> Result<moyan_backend::models::CoachRole, ApiError> {
+fn parse_role(raw: &str) -> Result<crate::dao::CoachRole, ApiError> {
     match raw.trim() {
-        "coach" => Ok(moyan_backend::models::CoachRole::Coach),
-        "user" => Ok(moyan_backend::models::CoachRole::User),
+        "coach" => Ok(crate::dao::CoachRole::Coach),
+        "user" => Ok(crate::dao::CoachRole::User),
         _ => Err(ApiError::bad_request(
             "history role must be coach or user",
             "history role 只能是 coach 或 user",
@@ -302,10 +298,10 @@ fn parse_role(raw: &str) -> Result<moyan_backend::models::CoachRole, ApiError> {
     }
 }
 
-fn parse_mode(raw: &str) -> Result<moyan_backend::models::CoachMode, ApiError> {
+fn parse_mode(raw: &str) -> Result<crate::dao::CoachMode, ApiError> {
     match raw.trim() {
-        "" | "feedback" => Ok(moyan_backend::models::CoachMode::Feedback),
-        "immersion" => Ok(moyan_backend::models::CoachMode::Immersion),
+        "" | "feedback" => Ok(crate::dao::CoachMode::Feedback),
+        "immersion" => Ok(crate::dao::CoachMode::Immersion),
         _ => Err(ApiError::bad_request(
             "coach_mode must be feedback or immersion",
             "coach_mode 只能是 feedback 或 immersion",
@@ -313,17 +309,15 @@ fn parse_mode(raw: &str) -> Result<moyan_backend::models::CoachMode, ApiError> {
     }
 }
 
-pub fn scenario_from_pb(
-    value: pb::CoachScenario,
-) -> Result<moyan_backend::models::CoachScenario, ApiError> {
+pub fn scenario_from_pb(value: pb::CoachScenario) -> Result<crate::dao::CoachScenario, ApiError> {
     let persona = value.persona.unwrap_or_default();
-    Ok(moyan_backend::models::CoachScenario {
+    Ok(crate::dao::CoachScenario {
         id: value.id,
         source: parse_source(&value.source)?,
         category: parse_category(&value.category)?,
         title: value.title,
         description: value.description,
-        persona: moyan_backend::models::CoachPersona {
+        persona: crate::dao::CoachPersona {
             name: persona.name,
             role: persona.role,
             locale: if persona.locale.is_empty() {
@@ -347,7 +341,7 @@ pub fn scenario_from_pb(
         opening_next_lines: value
             .opening_next_lines
             .into_iter()
-            .map(|expression| moyan_backend::models::CoachExpression {
+            .map(|expression| crate::dao::CoachExpression {
                 en: expression.en,
                 zh: expression.zh,
             })
@@ -362,15 +356,15 @@ pub fn scenario_from_pb(
     })
 }
 
-pub fn turn_from_pb(value: pb::CoachTurn) -> Result<moyan_backend::models::CoachTurn, ApiError> {
-    Ok(moyan_backend::models::CoachTurn {
+pub fn turn_from_pb(value: pb::CoachTurn) -> Result<crate::dao::CoachTurn, ApiError> {
+    Ok(crate::dao::CoachTurn {
         role: parse_role(&value.role)?,
         content: value.content,
     })
 }
 
-pub fn interview_from_pb(value: pb::InterviewContext) -> moyan_backend::models::InterviewContext {
-    moyan_backend::models::InterviewContext {
+pub fn interview_from_pb(value: pb::InterviewContext) -> crate::dao::InterviewContext {
+    crate::dao::InterviewContext {
         kind: value.kind,
         profile: value.profile,
     }
@@ -378,11 +372,11 @@ pub fn interview_from_pb(value: pb::InterviewContext) -> moyan_backend::models::
 
 pub fn turn_request_from_pb(
     value: pb::TurnRequest,
-) -> Result<moyan_backend::models::CoachTurnRequest, ApiError> {
+) -> Result<crate::dao::CoachTurnRequest, ApiError> {
     let scenario = value
         .scenario
         .ok_or_else(|| ApiError::bad_request("scenario is required", "scenario 不能为空"))?;
-    Ok(moyan_backend::models::CoachTurnRequest {
+    Ok(crate::dao::CoachTurnRequest {
         scenario: scenario_from_pb(scenario)?,
         scenario_id: value.scenario_id,
         history: value
@@ -400,11 +394,11 @@ pub fn turn_request_from_pb(
 
 pub fn summary_request_from_pb(
     value: pb::SummaryRequest,
-) -> Result<moyan_backend::models::CoachSummaryRequest, ApiError> {
+) -> Result<crate::dao::CoachSummaryRequest, ApiError> {
     let scenario = value
         .scenario
         .ok_or_else(|| ApiError::bad_request("scenario is required", "scenario 不能为空"))?;
-    Ok(moyan_backend::models::CoachSummaryRequest {
+    Ok(crate::dao::CoachSummaryRequest {
         scenario: scenario_from_pb(scenario)?,
         scenario_id: value.scenario_id,
         history: value
@@ -417,9 +411,7 @@ pub fn summary_request_from_pb(
     })
 }
 
-pub fn turn_response_to_pb(
-    value: moyan_backend::models::CoachTurnResponse,
-) -> pb::CoachTurnResponse {
+pub fn turn_response_to_pb(value: crate::dao::CoachTurnResponse) -> pb::CoachTurnResponse {
     pb::CoachTurnResponse {
         reply: value.reply,
         reply_zh: value.reply_zh,
@@ -431,9 +423,7 @@ pub fn turn_response_to_pb(
     }
 }
 
-pub fn summary_to_pb(
-    value: moyan_backend::models::CoachSummaryResponse,
-) -> pb::CoachSummaryResponse {
+pub fn summary_to_pb(value: crate::dao::CoachSummaryResponse) -> pb::CoachSummaryResponse {
     pb::CoachSummaryResponse {
         overall_zh: value.overall_zh,
         overall_en: value.overall_en,
@@ -470,10 +460,8 @@ fn parse_type_time(value: &str, field: &str) -> Result<DateTime<Utc>, ApiError> 
         })
 }
 
-pub fn type_session_from_pb(
-    value: pb::TypeSession,
-) -> Result<moyan_backend::models::TypeSession, ApiError> {
-    Ok(moyan_backend::models::TypeSession {
+pub fn type_session_from_pb(value: pb::TypeSession) -> Result<crate::dao::TypeSession, ApiError> {
+    Ok(crate::dao::TypeSession {
         id: value.id,
         deck_id: value.deck_id,
         deck_name: value.deck_name,
@@ -489,7 +477,7 @@ pub fn type_session_from_pb(
     })
 }
 
-pub fn type_session_to_pb(value: moyan_backend::models::TypeSession) -> pb::TypeSession {
+pub fn type_session_to_pb(value: crate::dao::TypeSession) -> pb::TypeSession {
     pb::TypeSession {
         id: value.id,
         deck_id: value.deck_id,
@@ -506,10 +494,8 @@ pub fn type_session_to_pb(value: moyan_backend::models::TypeSession) -> pb::Type
     }
 }
 
-pub fn type_entry_from_pb(
-    value: pb::TypeEntry,
-) -> Result<moyan_backend::models::TypeEntry, ApiError> {
-    Ok(moyan_backend::models::TypeEntry {
+pub fn type_entry_from_pb(value: pb::TypeEntry) -> Result<crate::dao::TypeEntry, ApiError> {
+    Ok(crate::dao::TypeEntry {
         id: value.id,
         card_id: value.card_id,
         deck_id: value.deck_id,
@@ -524,7 +510,7 @@ pub fn type_entry_from_pb(
     })
 }
 
-pub fn type_daily_trend_to_pb(value: moyan_backend::models::TypeDailyTrend) -> pb::TypeDailyTrend {
+pub fn type_daily_trend_to_pb(value: crate::dao::TypeDailyTrend) -> pb::TypeDailyTrend {
     pb::TypeDailyTrend {
         date: value.date,
         sessions: value.sessions,
@@ -533,7 +519,7 @@ pub fn type_daily_trend_to_pb(value: moyan_backend::models::TypeDailyTrend) -> p
     }
 }
 
-pub fn type_mastery_to_pb(value: moyan_backend::models::TypeMastery) -> pb::TypeMastery {
+pub fn type_mastery_to_pb(value: crate::dao::TypeMastery) -> pb::TypeMastery {
     pb::TypeMastery {
         card_id: value.card_id,
         accuracy: value.accuracy,
@@ -546,9 +532,7 @@ pub fn type_mastery_to_pb(value: moyan_backend::models::TypeMastery) -> pb::Type
     }
 }
 
-pub fn type_deck_accuracy_to_pb(
-    value: moyan_backend::models::TypeDeckAccuracy,
-) -> pb::TypeDeckAccuracy {
+pub fn type_deck_accuracy_to_pb(value: crate::dao::TypeDeckAccuracy) -> pb::TypeDeckAccuracy {
     pb::TypeDeckAccuracy {
         deck_id: value.deck_id,
         accuracy: value.accuracy,
@@ -558,21 +542,21 @@ pub fn type_deck_accuracy_to_pb(
     }
 }
 
-pub fn typed_char_state_to_pb(value: moyan_backend::models::TypedCharState) -> pb::TypedCharState {
+pub fn typed_char_state_to_pb(value: crate::dao::TypedCharState) -> pb::TypedCharState {
     pb::TypedCharState {
         state: value.state,
         input_char: value.input_char,
     }
 }
 
-fn typed_char_state_from_pb(value: pb::TypedCharState) -> moyan_backend::models::TypedCharState {
-    moyan_backend::models::TypedCharState {
+fn typed_char_state_from_pb(value: pb::TypedCharState) -> crate::dao::TypedCharState {
+    crate::dao::TypedCharState {
         state: value.state,
         input_char: value.input_char,
     }
 }
 
-pub fn type_resume_to_pb(value: moyan_backend::models::TypeResume) -> pb::TypeResume {
+pub fn type_resume_to_pb(value: crate::dao::TypeResume) -> pb::TypeResume {
     pb::TypeResume {
         deck_id: value.deck_id,
         deck_name: value.deck_name,
@@ -591,10 +575,8 @@ pub fn type_resume_to_pb(value: moyan_backend::models::TypeResume) -> pb::TypeRe
     }
 }
 
-pub fn type_resume_from_pb(
-    value: pb::TypeResume,
-) -> Result<moyan_backend::models::TypeResume, ApiError> {
-    Ok(moyan_backend::models::TypeResume {
+pub fn type_resume_from_pb(value: pb::TypeResume) -> Result<crate::dao::TypeResume, ApiError> {
+    Ok(crate::dao::TypeResume {
         deck_id: value.deck_id,
         deck_name: value.deck_name,
         mode: value.mode,
@@ -612,7 +594,7 @@ pub fn type_resume_from_pb(
     })
 }
 
-pub fn type_mistake_to_pb(value: moyan_backend::models::TypeMistake) -> pb::TypeMistake {
+pub fn type_mistake_to_pb(value: crate::dao::TypeMistake) -> pb::TypeMistake {
     pb::TypeMistake {
         card_id: value.card_id,
         deck_id: value.deck_id,

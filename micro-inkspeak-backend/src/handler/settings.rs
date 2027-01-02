@@ -27,7 +27,7 @@ impl UserSettingsServiceService for UserSettingsHandler {
     ) -> MicroResult<pb::SettingsResponse> {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
-        match self.app.moyan.settings.get(&user_id).await {
+        match self.app.services.settings.get(&user_id).await {
             Ok(settings) => Ok(pb::SettingsResponse {
                 settings: Some(convert::settings_to_pb(settings)),
                 result: None,
@@ -47,7 +47,7 @@ impl UserSettingsServiceService for UserSettingsHandler {
         let locale = Locale::from_ctx(&ctx);
         let user_id = user_id(&ctx)?;
         let settings = convert::settings_from_pb(request.settings.unwrap_or_default());
-        match self.app.moyan.settings.save(&user_id, &settings).await {
+        match self.app.services.settings.save(&user_id, &settings).await {
             Ok(settings) => Ok(pb::SettingsResponse {
                 settings: Some(convert::settings_to_pb(settings)),
                 result: None,
@@ -74,7 +74,7 @@ impl AppConfigServiceService for AppConfigHandler {
     ) -> MicroResult<pb::GetAppConfigResponse> {
         let locale = Locale::from_ctx(&ctx);
         let _ = user_id(&ctx)?;
-        match self.app.moyan.podcast.config().await {
+        match self.app.services.podcast.config().await {
             Ok(config) => Ok(pb::GetAppConfigResponse {
                 config: Some(convert::app_config_to_pb(config)),
                 result: None,

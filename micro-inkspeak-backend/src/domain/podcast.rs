@@ -1,358 +1,493 @@
-//! Course-podcast translation cache and generation.
-
+//! Podcast module: light resolve + per-video cached audio & timed captions.
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::Deserialize;
-use sha2::{Digest, Sha256};
-
-use crate::{
-    dao::podcast::{PodcastStore, PodcastTranslationRow},
-    domain::ApiError,
+use crate::dao::Repository;
+use crate::dao::{
+    AppConfigResponse, LlmSettingsStored, PodcastConfig, PodcastResolveResponse,
+    PodcastTranslateResponse, TimedCaption,
+};
+use crate::domain::app_error::AppError;
+use crate::domain::llm_client;
+use crate::domain::youtube_captions::{
+    download_podcast_audio, fetch_podcast_payload, normalize_proxy, parse_youtube_video_id,
 };
 
-const MAX_PODCAST_TURNS: usize = 200;
-const MAX_PODCAST_TURN_CHARS: usize = 1_200;
-const MAX_PODCAST_EPISODE_CHARS: usize = 20_000;
-const MAX_PODCAST_TOKENS: u32 = 8_000;
-
-const PODCAST_CAPTION_SYSTEM_PROMPT: &str = r#"You translate an English business-English podcast episode into Simplified Chinese subtitles for Chinese learners.
-
-You receive the ENTIRE episode dialogue in order. Translate each line into natural spoken Simplified Chinese.
-
-Rules:
-- Return JSON only, no markdown fences, exactly this shape:
-  {"translations":[{"turn_index":0,"translation":"..."}]}
-- Include every input turn_index exactly once. Never merge, split, skip or reorder lines.
-- Translate with the whole conversation in view: keep names, roles and forms of address consistent across lines, and let each line read as a reply to the one before it.
-- Keep job titles, product names, technical terms and acronyms that Chinese learners already know in English (for example API, Teams, KPI). Translate ordinary business English into Chinese.
-- Preserve every number, time, date and quantity exactly as spoken.
-- Do not add explanations, notes, stage directions or punctuation beyond the translation itself."#;
-
-#[derive(Debug, Clone)]
-pub struct PodcastTurn {
-    pub speaker: String,
-    pub text: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct PodcastTranslationsRequest {
-    pub episode_id: String,
-    pub source_hash: String,
-    pub title: String,
-    pub turns: Vec<PodcastTurn>,
-}
-
-#[derive(Debug, Clone)]
-pub struct PodcastTranslation {
-    pub turn_index: i32,
-    pub speaker: String,
-    pub source_text: String,
-    pub translation: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct PodcastTranslationsResponse {
-    pub episode_id: String,
-    pub source_hash: String,
-    pub translations: Vec<PodcastTranslation>,
-    pub cached: bool,
-}
+const FEATURE_PODCAST_ENABLED: &str = "feature_podcast_enabled";
+const FEATURE_PODCAST_WEB_ENABLED: &str = "feature_podcast_web_enabled";
+const YOUTUBE_API_KEY: &str = "youtube_api_key";
+const AUDIO_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "webm", "opus", "ogg"];
 
 #[derive(Clone)]
-pub struct CoursePodcastService {
-    store: Arc<dyn PodcastStore>,
-    moyan: Arc<moyan_backend::services::Services>,
+pub struct PodcastService {
+    repository: Arc<dyn Repository>,
 }
 
-impl CoursePodcastService {
-    pub fn new(
-        store: Arc<dyn PodcastStore>,
-        moyan: Arc<moyan_backend::services::Services>,
-    ) -> Self {
-        Self { store, moyan }
+impl PodcastService {
+    pub fn new(repository: Arc<dyn Repository>) -> Self {
+        Self { repository }
     }
 
-    pub async fn stored(
-        &self,
-        request: &PodcastTranslationsRequest,
-    ) -> Result<PodcastTranslationsResponse, ApiError> {
-        let (episode_id, source_hash) = validate_key(request)?;
-        let rows = self
-            .store
-            .podcast_translations_get(&episode_id, &source_hash)
-            .await
-            .map_err(ApiError::internal)?;
-        Ok(PodcastTranslationsResponse {
-            episode_id,
-            source_hash,
-            translations: to_model(rows),
-            cached: true,
+    /// Public app config: whether the podcast entry is shown + the YouTube search key.
+    pub async fn config(&self) -> Result<AppConfigResponse, AppError> {
+        let enabled = self
+            .repository
+            .admin_get_setting(FEATURE_PODCAST_ENABLED)
+            .await?
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        let web_enabled = self
+            .repository
+            .admin_get_setting(FEATURE_PODCAST_WEB_ENABLED)
+            .await?
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        let youtube_api_key = self
+            .repository
+            .admin_get_setting(YOUTUBE_API_KEY)
+            .await?
+            .unwrap_or_default();
+        Ok(AppConfigResponse {
+            podcast: PodcastConfig {
+                app_enabled: enabled,
+                web_enabled,
+                youtube_api_key,
+            },
         })
     }
 
-    pub async fn generate(
+    /// Admin: toggle the podcast entry and set the YouTube search key.
+    pub async fn set_config(
         &self,
-        request: &PodcastTranslationsRequest,
-    ) -> Result<PodcastTranslationsResponse, ApiError> {
-        let (episode_id, source_hash) = validate_key(request)?;
-        let turns = validate_turns(request)?;
-        let stored = self
-            .store
-            .podcast_translations_get(&episode_id, &source_hash)
-            .await
-            .map_err(ApiError::internal)?;
-        if complete(&stored, turns.len()) {
-            return Ok(PodcastTranslationsResponse {
-                episode_id,
-                source_hash,
-                translations: to_model(stored),
-                cached: true,
-            });
-        }
-        let settings = self.moyan.admin_collect.llm_settings().await?;
-        moyan_backend::services::llm_client::ensure_configured(&settings)?;
-        let proxy = std::env::var("MOYAN_LLM_PROXY").ok();
-        let translated = self
-            .translate_episode(&settings, &request.title, &turns, proxy.as_deref())
+        app_enabled: bool,
+        web_enabled: bool,
+        youtube_api_key: &str,
+    ) -> Result<AppConfigResponse, AppError> {
+        self.repository
+            .admin_put_setting(FEATURE_PODCAST_ENABLED, if app_enabled { "1" } else { "0" })
             .await?;
-        let rows: Vec<PodcastTranslationRow> = turns
-            .iter()
-            .enumerate()
-            .map(|(index, turn)| PodcastTranslationRow {
-                turn_index: index as i32,
-                source_hash: source_hash.clone(),
-                speaker: turn.speaker.clone(),
-                source_text: turn.text.clone(),
-                translation: translated[index].clone(),
-            })
-            .collect();
-        self.store
-            .podcast_translations_put_replace(&episode_id, &rows)
-            .await
-            .map_err(ApiError::internal)?;
-        Ok(PodcastTranslationsResponse {
-            episode_id,
-            source_hash,
-            translations: to_model(rows),
-            cached: false,
-        })
+        self.repository
+            .admin_put_setting(
+                FEATURE_PODCAST_WEB_ENABLED,
+                if web_enabled { "1" } else { "0" },
+            )
+            .await?;
+        self.repository
+            .admin_put_setting(YOUTUBE_API_KEY, youtube_api_key)
+            .await?;
+        self.config().await
     }
 
-    async fn translate_episode(
+    /// Resolve a video: heavy work (yt-dlp audio + timed captions) runs once per
+    /// video and is cached; subsequent calls hit the cache.
+    pub async fn resolve(&self, url: &str) -> Result<PodcastResolveResponse, AppError> {
+        let video_id = parse_youtube_video_id(url)?;
+        let cache = cache_dir();
+        std::fs::create_dir_all(&cache)
+            .map_err(|e| AppError::Internal(format!("podcast cache dir: {e}")))?;
+
+        if let Some(mut cached) = read_cached(&cache, &video_id).await? {
+            cached.captions =
+                split_long_captions(dedupe_captions(cached.captions), MAX_SUBTITLE_CHARS);
+            return Ok(cached);
+        }
+
+        let proxy = normalize_proxy(None);
+        let (vid, meta, captions) = fetch_podcast_payload(url, proxy.as_deref()).await?;
+        ensure_audio_cached(&vid, proxy.as_deref()).await?;
+
+        let resp = PodcastResolveResponse {
+            video_id: vid,
+            title: meta.title,
+            channel: meta.channel,
+            duration_sec: meta.duration_sec,
+            thumbnail: meta.thumbnail,
+            audio_url: format!("/api/podcast/audio/{video_id}"),
+            captions: split_long_captions(dedupe_captions(captions), MAX_SUBTITLE_CHARS),
+        };
+        let json = serde_json::to_vec(&resp)
+            .map_err(|e| AppError::Internal(format!("serialize podcast: {e}")))?;
+        std::fs::write(cache.join(format!("{video_id}.json")), json)
+            .map_err(|e| AppError::Internal(format!("write podcast cache: {e}")))?;
+        Ok(resp)
+    }
+
+    /// Locate the cached audio file for a video.
+    pub async fn audio_path(&self, video_id: &str) -> Result<PathBuf, AppError> {
+        if !is_valid_video_id(video_id) {
+            return Err(AppError::BadRequest("invalid video id".into()));
+        }
+        let cache = cache_dir();
+        for ext in AUDIO_EXTENSIONS {
+            let path = cache.join(format!("{video_id}.{ext}"));
+            if path.exists() {
+                return Ok(path);
+            }
+        }
+        Err(AppError::NotFound(
+            "Audio not found; resolve the video first".into(),
+        ))
+    }
+
+    /// Translate cached subtitle lines into Chinese. The translation is cached
+    /// per video so only the first request pays the LLM cost.
+    pub async fn translate(
         &self,
-        settings: &moyan_backend::models::LlmSettingsStored,
-        title: &str,
-        turns: &[PodcastTurn],
-        proxy: Option<&str>,
-    ) -> Result<Vec<String>, ApiError> {
-        let payload: Vec<serde_json::Value> = turns
-            .iter()
-            .enumerate()
-            .map(|(index, turn)| {
-                serde_json::json!({
-                    "turn_index": index,
-                    "speaker": turn.speaker,
-                    "text": turn.text,
-                })
-            })
-            .collect();
-        let user_message = serde_json::json!({
-            "episode_title": title,
-            "turns": payload,
-        })
-        .to_string();
-        let raw = moyan_backend::services::llm_client::chat_json(
+        video_id: &str,
+        settings: &LlmSettingsStored,
+    ) -> Result<PodcastTranslateResponse, AppError> {
+        if !is_valid_video_id(video_id) {
+            return Err(AppError::BadRequest("invalid video id".into()));
+        }
+        let cache = cache_dir();
+        let zh_path = cache.join(format!("{video_id}.zh.json"));
+        let mut resolved = read_cached(&cache, video_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Resolve the video first".into()))?;
+        resolved.captions =
+            split_long_captions(dedupe_captions(resolved.captions), MAX_SUBTITLE_CHARS);
+        let caption_hash = caption_hash(&resolved.captions);
+        if zh_path.exists() {
+            let raw = tokio::fs::read_to_string(&zh_path)
+                .await
+                .map_err(|e| AppError::Internal(format!("read translation cache: {e}")))?;
+            if let Ok(resp) = serde_json::from_str::<PodcastTranslateResponse>(&raw)
+                && resp.caption_hash == caption_hash
+            {
+                return Ok(resp);
+            }
+        }
+
+        let lines: Vec<String> = resolved.captions.iter().map(|c| c.text.clone()).collect();
+        let llm_proxy = std::env::var("MOYAN_LLM_PROXY").ok();
+        let translations = llm_client::translate_caption_lines(
             settings,
-            PODCAST_CAPTION_SYSTEM_PROMPT,
-            &user_message,
-            proxy,
-            Some(MAX_PODCAST_TOKENS),
+            video_id,
+            &resolved.title,
+            &lines,
+            llm_proxy.as_deref(),
         )
-        .await
-        .map_err(|_| {
-            ApiError::unavailable(
-                "Podcast translation is temporarily unavailable",
-                "播客字幕翻译暂不可用",
-            )
+        .await?;
+        let resp = PodcastTranslateResponse {
+            video_id: video_id.to_string(),
+            translations,
+            caption_hash,
+        };
+        let json = serde_json::to_vec(&resp)
+            .map_err(|e| AppError::Internal(format!("serialize translation: {e}")))?;
+        tokio::fs::write(&zh_path, json)
+            .await
+            .map_err(|e| AppError::Internal(format!("write translation cache: {e}")))?;
+        Ok(resp)
+    }
+}
+
+/// Return the cached audio file for a video, downloading it into the podcast
+/// cache with `yt-dlp` (using `proxy`) when it is not cached yet.
+///
+/// Shared by both the podcast resolver and the admin collect-job download so
+/// the same video never downloads its audio twice.
+pub(crate) async fn ensure_audio_cached(
+    video_id: &str,
+    proxy: Option<&str>,
+) -> Result<PathBuf, AppError> {
+    if !is_valid_video_id(video_id) {
+        return Err(AppError::BadRequest("invalid video id".into()));
+    }
+    let cache = cache_dir();
+    std::fs::create_dir_all(&cache)
+        .map_err(|e| AppError::Internal(format!("podcast cache dir: {e}")))?;
+
+    for ext in AUDIO_EXTENSIONS {
+        let path = cache.join(format!("{video_id}.{ext}"));
+        if path.exists() {
+            return Ok(path);
+        }
+    }
+
+    let tmp_audio = download_podcast_audio(video_id, proxy).await?;
+    let ext = tmp_audio
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp3");
+    let audio_path = cache.join(format!("{video_id}.{ext}"));
+    if let Err(rename_err) = std::fs::rename(&tmp_audio, &audio_path) {
+        // Temp dir and cache dir can live on different filesystems.
+        std::fs::copy(&tmp_audio, &audio_path).map_err(|copy_err| {
+            AppError::Internal(format!("move audio: {rename_err}; copy audio: {copy_err}"))
         })?;
-        parse_episode_translations(&raw, turns.len()).map_err(|_| {
-            ApiError::unavailable(
-                "Podcast translation returned an invalid result",
-                "播客字幕翻译结果无效",
-            )
-        })
     }
+    if let Some(parent) = tmp_audio.parent() {
+        let _ = std::fs::remove_dir_all(parent);
+    }
+    Ok(audio_path)
 }
 
-fn validate_key(request: &PodcastTranslationsRequest) -> Result<(String, String), ApiError> {
-    let episode_id = request.episode_id.trim().to_owned();
-    if episode_id.is_empty() {
-        return Err(ApiError::bad_request(
-            "episode_id is required",
-            "episode_id 不能为空",
-        ));
+async fn read_cached(
+    cache: &Path,
+    video_id: &str,
+) -> Result<Option<PodcastResolveResponse>, AppError> {
+    let json_path = cache.join(format!("{video_id}.json"));
+    if !json_path.exists() {
+        return Ok(None);
     }
-    check_len("episode_id", &episode_id, 128)?;
-    let source_hash = request.source_hash.trim().to_owned();
-    if source_hash.is_empty() {
-        return Err(ApiError::bad_request(
-            "source_hash is required",
-            "source_hash 不能为空",
-        ));
+    let has_audio = AUDIO_EXTENSIONS
+        .iter()
+        .any(|ext| cache.join(format!("{video_id}.{ext}")).exists());
+    if !has_audio {
+        return Ok(None);
     }
-    if source_hash.len() != 64
-        || !source_hash
+    let raw = tokio::fs::read_to_string(&json_path)
+        .await
+        .map_err(|e| AppError::Internal(format!("read podcast cache: {e}")))?;
+    let resp = serde_json::from_str(&raw)
+        .map_err(|e| AppError::Internal(format!("parse podcast cache: {e}")))?;
+    Ok(Some(resp))
+}
+
+fn cache_dir() -> PathBuf {
+    std::env::var("PODCAST_CACHE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("data/podcast"))
+}
+
+fn is_valid_video_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 40
+        && id
             .chars()
-            .all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch))
-    {
-        return Err(ApiError::bad_request(
-            "source_hash must be a lowercase SHA-256 hex digest",
-            "source_hash 必须是 64 位小写 SHA-256 摘要",
-        ));
-    }
-    Ok((episode_id, source_hash))
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-fn validate_turns(request: &PodcastTranslationsRequest) -> Result<Vec<PodcastTurn>, ApiError> {
-    if request.turns.is_empty() {
-        return Err(ApiError::bad_request(
-            "turns must not be empty",
-            "turns 不能为空",
-        ));
-    }
-    if request.turns.len() > MAX_PODCAST_TURNS {
-        return Err(ApiError::bad_request(
-            format!("turns must have at most {MAX_PODCAST_TURNS} items"),
-            format!("turns 最多 {MAX_PODCAST_TURNS} 条"),
-        ));
-    }
-    let mut out = Vec::with_capacity(request.turns.len());
-    let mut total = 0usize;
-    for (index, turn) in request.turns.iter().enumerate() {
-        let text = turn.text.trim();
-        if text.is_empty() {
-            return Err(ApiError::bad_request(
-                format!("turns[{index}].text is required"),
-                format!("turns[{index}].text 不能为空"),
-            ));
+/// FNV-1a fingerprint of the caption list so stale translation caches (from
+/// before subtitle dedupe/merging) can be detected and regenerated.
+fn caption_hash(captions: &[TimedCaption]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for cap in captions {
+        for byte in cap.text.as_bytes() {
+            hash ^= *byte as u64;
+            hash = hash.wrapping_mul(0x100_0000_01b3);
         }
-        check_len(
-            &format!("turns[{index}].text"),
-            text,
-            MAX_PODCAST_TURN_CHARS,
-        )?;
-        total += text.chars().count();
-        if total > MAX_PODCAST_EPISODE_CHARS {
-            return Err(ApiError::bad_request(
-                format!("episode must be at most {MAX_PODCAST_EPISODE_CHARS} characters"),
-                format!("整集字幕最多 {MAX_PODCAST_EPISODE_CHARS} 个字符"),
-            ));
+        hash ^= cap.start_ms as u64;
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+        hash ^= cap.end_ms as u64;
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+    hash
+}
+
+const MAX_SUBTITLE_CHARS: usize = 260;
+
+/// Merge YouTube auto-caption rolling duplicates. Auto-captions repeat the
+/// same words across consecutive entries: either an exact duplicate, a
+/// progressive superset ("ABC", "ABC DEF"), or a tail-only subset
+/// ("ABC DEF", "DEF"). Only whole-text comparisons are used (no character
+/// slicing), so merged lines never contain artifacts.
+fn dedupe_captions(captions: Vec<TimedCaption>) -> Vec<TimedCaption> {
+    fn norm_word(w: &str) -> String {
+        w.chars()
+            .filter(|ch| ch.is_ascii_alphanumeric())
+            .flat_map(|ch| ch.to_lowercase())
+            .collect()
+    }
+
+    let mut out: Vec<TimedCaption> = Vec::new();
+    for cap in captions {
+        if let Some(prev) = out.last_mut() {
+            let prev_words: Vec<&str> = prev.text.split_whitespace().collect();
+            let cur_words: Vec<&str> = cap.text.split_whitespace().collect();
+            if cur_words.is_empty() {
+                continue;
+            }
+            let prev_norm: Vec<String> = prev_words.iter().map(|w| norm_word(w)).collect();
+            let cur_norm: Vec<String> = cur_words.iter().map(|w| norm_word(w)).collect();
+
+            // identical or progressive superset: "ABC", "ABC DEF"
+            if cur_norm.len() >= prev_norm.len() && cur_norm[..prev_norm.len()] == prev_norm[..] {
+                prev.text = cap.text.clone();
+                prev.end_ms = cap.end_ms;
+                continue;
+            }
+
+            // tail-only or inner repeat: "ABC DEF", "DEF"
+            if prev_norm.len() >= cur_norm.len()
+                && (prev_norm.ends_with(&cur_norm[..])
+                    || prev_norm
+                        .windows(cur_norm.len())
+                        .any(|w| w == &cur_norm[..]))
+            {
+                prev.end_ms = cap.end_ms;
+                continue;
+            }
+
+            // rolling overlap: prev ends with the first L words of cur.
+            // Word boundaries make the merge artifact-free.
+            let min_len = prev_norm.len().min(cur_norm.len());
+            let mut overlap = 0usize;
+            for l in (1..=min_len).rev() {
+                if prev_norm[prev_norm.len() - l..] == cur_norm[..l] {
+                    overlap = l;
+                    break;
+                }
+            }
+            if overlap >= 2 && overlap as f64 >= min_len as f64 * 0.35 {
+                let tail = cur_words[overlap..].join(" ");
+                prev.text = format!("{} {}", prev.text.trim_end(), tail.trim_start());
+                prev.end_ms = cap.end_ms;
+                continue;
+            }
         }
-        out.push(PodcastTurn {
-            speaker: turn.speaker.trim().to_owned(),
-            text: text.to_owned(),
-        });
+        out.push(cap);
     }
-    Ok(out)
+    out
 }
 
-fn check_len(field: &str, value: &str, max: usize) -> Result<(), ApiError> {
-    if value.chars().count() > max {
-        return Err(ApiError::bad_request(
-            format!("{field} must be at most {max} characters"),
-            format!("{field} 最多 {max} 个字符"),
-        ));
-    }
-    Ok(())
-}
-
-fn complete(rows: &[PodcastTranslationRow], want: usize) -> bool {
-    if rows.len() != want {
-        return false;
-    }
-    let mut seen = vec![false; want];
-    for row in rows {
-        if row.turn_index < 0 || row.turn_index as usize >= want {
-            return false;
+/// Split merged auto-caption paragraphs into sentence-aligned chunks of at
+/// most `max_chars`, distributing the original time range proportionally so
+/// tapping a line still jumps to roughly the right position.
+fn split_long_captions(captions: Vec<TimedCaption>, max_chars: usize) -> Vec<TimedCaption> {
+    fn sentences(text: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut current = String::new();
+        for ch in text.chars() {
+            current.push(ch);
+            if matches!(ch, '.' | '?' | '!') {
+                out.push(std::mem::take(&mut current));
+            }
         }
-        seen[row.turn_index as usize] = true;
-    }
-    seen.into_iter().all(|value| value)
-}
-
-fn to_model(rows: Vec<PodcastTranslationRow>) -> Vec<PodcastTranslation> {
-    rows.into_iter()
-        .map(|row| PodcastTranslation {
-            turn_index: row.turn_index,
-            speaker: row.speaker,
-            source_text: row.source_text,
-            translation: row.translation,
-        })
-        .collect()
-}
-
-#[derive(Deserialize)]
-struct EpisodeTranslations {
-    translations: Vec<EpisodeTranslation>,
-}
-
-#[derive(Deserialize)]
-struct EpisodeTranslation {
-    turn_index: Option<i32>,
-    translation: String,
-}
-
-fn parse_episode_translations(raw: &str, want: usize) -> Result<Vec<String>, String> {
-    let payload: EpisodeTranslations =
-        serde_json::from_str(&strip_code_fences(raw)).map_err(|error| error.to_string())?;
-    if payload.translations.len() != want {
-        return Err(format!(
-            "expected {want} translations, got {}",
-            payload.translations.len()
-        ));
-    }
-    let mut out = vec![String::new(); want];
-    let mut seen = vec![false; want];
-    for item in payload.translations {
-        let index = item
-            .turn_index
-            .ok_or_else(|| "missing turn_index".to_owned())?;
-        if index < 0 || index as usize >= want {
-            return Err(format!("turn_index out of range: {index}"));
+        if !current.trim().is_empty() {
+            out.push(current);
         }
-        let index = index as usize;
-        if seen[index] {
-            return Err(format!("duplicate turn_index: {index}"));
-        }
-        let text = item.translation.trim();
-        if text.is_empty() {
-            return Err(format!("empty translation at {index}"));
-        }
-        seen[index] = true;
-        out[index] = text.to_owned();
+        out
     }
-    Ok(out)
+
+    let mut out = Vec::new();
+    for cap in captions {
+        if cap.text.chars().count() <= max_chars {
+            out.push(cap);
+            continue;
+        }
+        let mut chunks: Vec<String> = Vec::new();
+        let mut current = String::new();
+        for sentence in sentences(&cap.text) {
+            if !current.is_empty() && current.chars().count() + sentence.chars().count() > max_chars
+            {
+                chunks.push(std::mem::take(&mut current));
+            }
+            current.push_str(&sentence);
+        }
+        if !current.trim().is_empty() {
+            chunks.push(current);
+        }
+        if chunks.len() <= 1 {
+            out.push(cap);
+            continue;
+        }
+        let span = cap.end_ms - cap.start_ms;
+        let total: usize = chunks.iter().map(|c| c.chars().count()).sum();
+        let mut start = cap.start_ms;
+        for (i, chunk) in chunks.iter().enumerate() {
+            let frac = chunk.chars().count() as f64 / total as f64;
+            let end = if i == chunks.len() - 1 {
+                cap.end_ms
+            } else {
+                start + (span as f64 * frac) as i64
+            };
+            out.push(TimedCaption {
+                start_ms: start,
+                end_ms: end,
+                text: chunk.trim().to_string(),
+            });
+            start = end;
+        }
+    }
+    out
 }
 
-fn strip_code_fences(raw: &str) -> String {
-    let trimmed = raw.trim();
-    let without_open = trimmed
-        .strip_prefix("```json")
-        .or_else(|| trimmed.strip_prefix("```"))
-        .unwrap_or(trimmed);
-    without_open
-        .strip_suffix("```")
-        .unwrap_or(without_open)
-        .trim()
-        .to_owned()
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[allow(dead_code)]
-pub fn source_hash(lines: &[String]) -> String {
-    let mut digest = Sha256::new();
-    for line in lines {
-        digest.update(line.trim().as_bytes());
-        digest.update([0u8]);
+    fn cap(start: i64, end: i64, text: &str) -> TimedCaption {
+        TimedCaption {
+            start_ms: start,
+            end_ms: end,
+            text: text.to_string(),
+        }
     }
-    hex::encode(digest.finalize())
+
+    #[test]
+    fn dedupes_identical_consecutive_lines() {
+        let out = dedupe_captions(vec![
+            cap(0, 1000, "Hello world"),
+            cap(1000, 2000, "Hello world"),
+            cap(2000, 3000, "Hello world"),
+        ]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].text, "Hello world");
+        assert_eq!(out[0].end_ms, 3000);
+    }
+
+    #[test]
+    fn folds_progressive_accumulation() {
+        let out = dedupe_captions(vec![
+            cap(0, 1000, "First sentence"),
+            cap(1000, 2000, "First sentence second part"),
+            cap(2000, 3000, "First sentence second part third"),
+        ]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].text, "First sentence second part third");
+    }
+
+    #[test]
+    fn merges_tail_subset_without_artifacts() {
+        let out = dedupe_captions(vec![
+            cap(0, 1000, "A very long tail that repeats"),
+            cap(1000, 2000, "tail that repeats"),
+        ]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].text, "A very long tail that repeats");
+        assert_eq!(out[0].end_ms, 2000);
+    }
+
+    #[test]
+    fn merges_rolling_word_overlap_cleanly() {
+        let out = dedupe_captions(vec![
+            cap(0, 1000, "first second third"),
+            cap(1000, 2000, "second third fourth fifth"),
+        ]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].text, "first second third fourth fifth");
+    }
+
+    #[test]
+    fn keeps_distinct_and_extension_lines() {
+        let out = dedupe_captions(vec![
+            cap(0, 1000, "First line here"),
+            cap(1000, 2000, "Completely different line"),
+            cap(2000, 3000, "tail here and continues"),
+        ]);
+        assert_eq!(out.len(), 3);
+        assert!(out.iter().all(|c| !c.text.contains("tail here tail here")));
+    }
+
+    #[test]
+    fn splits_long_lines_on_sentence_boundaries() {
+        let long = format!(
+            "{} {}",
+            "Sentence one here with some more words.",
+            "Sentence two here with even more words and detail."
+        );
+        let out = split_long_captions(vec![cap(0, 6000, &long)], 40);
+        assert!(out.len() >= 2);
+        assert!(out.iter().all(|c| c.text.chars().count() <= 60));
+        assert_eq!(
+            out.iter()
+                .map(|c| c.text.clone())
+                .collect::<Vec<_>>()
+                .join(" ")
+                .replace(' ', ""),
+            long.replace(' ', "")
+        );
+    }
 }

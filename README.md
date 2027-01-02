@@ -93,7 +93,6 @@ Caddy 内部分流：
 ├── inkspeak-web/     # InkSpeak 站（Astro → Caddy :4328）
 ├── moyan-web/        # 墨言打字前端（Vite → Caddy :5000；只保留 /type、/mistakes、/login）
 ├── moyan-admin/      # 墨言管理后台（Vite → Caddy :5001）
-├── moyan-backend/    # 共享业务库 crate（不再作为独立服务部署；DB 保留）
 ├── inkspeak-app/     # InkSpeak App（Flutter；iOS / Android）
 ├── micro-auth-backend/     # 统一登录 / JWT 服务（rust-micro；内部 HTTP :4326）
 ├── micro-admin-backend/    # 墨言 / 职演管理端 RPC + 音频附件（rust-micro；内部 HTTP :4325）
@@ -263,7 +262,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 - InkSpeak App 的业务 JSON API 统一走 `https://api.0x81.uk/api/v1`：`Micro-Service: micro-inkspeak-backend`，`Micro-Method: <Service>.<Method>`，带 `Authorization: Bearer <JWT>` 与 `Accept-Language`
 - RPC 覆盖词库/卡片/学习队列、用户设置、App 配置、AI 教练、YouTube 播客解析/翻译、课程播客字幕、数字人片段，以及墨言打字训练 `TypeService`（同步/统计/续训/错题本）；课程播客由本服务独立实现，**不复用 `micro-rehearse-backend`**（其播客能力后续下线）
-- 复用 `moyan-backend` 的库层直接读写保留的共享 `moyan` Postgres 库；课程播客字幕缓存落在 `inkspeak_podcast_translations`；YouTube 音频缓存与 `micro-admin-backend` 共享 `/data/podcast`
+- 原墨言后端业务已迁入本服务的 `src/dao`（模型 / 仓储）与 `src/domain`（业务服务），继续直接读写保留的共享 `moyan` Postgres 库；课程播客字幕缓存落在 `inkspeak_podcast_translations`；YouTube 音频缓存与 `micro-admin-backend` 共享 `/data/podcast`
 - 同时承接 `micro-auth-backend` 登录后的 `POST /internal/users/ensure`（`MOYAN_INTERNAL_TOKEN` 保护），负责系统词库初始化
 - 二进制与 multipart 端点由 `inkspeak-web` Caddy 的 `/api/*` 反代到 `micro-inkspeak-backend:4330`：`/api/coach/transcribe`、`/api/coach/tts`、`/api/podcast/audio/{video_id}`、`/api/inkspeak/podcast/clips/{key}/video`、`/api/inkspeak/podcast/poster`
 - 限流集中在 `micro-gateway`：`GATEWAY_RATE_LIMITS` 规则在 Redis（`micro-redis`）中按 `Micro-Service` / `Micro-Method` / `userId` 分桶（如课程播客字幕生成 6 次/分钟）
@@ -275,12 +274,12 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - `moyan-web` 的业务请求走同源 `/api/v1`（`micro-gateway`）与 `/api/auth/*`（`micro-auth-backend`）；构建参数 `VITE_SERVER_MODE=1` 保持服务端模式，`VITE_API_URL` / `VITE_MICRO_URL` 线上留空
 - 管理后台：Vite 构建 + Caddy，主机映射 `5001:5001`，域名 **`https://admin-moyan.0x81.uk`**；登录页输入 `X-Admin-Token`（Compose 环境变量 **`AUTH_ADMIN_TOKEN`**）。管理 RPC 走 `micro-gateway` 的 `POST /api/v1`，前端按 `common.v1.Result.errCode` 判断失败并直接展示后端按 `Accept-Language` 返回的 `message`，不再维护错误码文案表
 - 管理后端：`micro-admin-backend`（Rust + rust-micro，proto-first），同时连接同一 Postgres 实例上的 `moyan` 与 `rehearse` 两个库；提供词库/卡片、用户、设置、配置、YouTube 采集 worker、职演设置与音频下载端点。音频下载为 `GET /api/admin/files/collect-jobs/{id}/audio`，由 `moyan-admin` Caddy 直连内部 HTTP `:4325` 并校验 `X-Admin-Token`
-- 墨言后端进程已退役：`moyan-backend` 不再在 compose 中启动，只保留为 `micro-inkspeak-backend` 复用共享库（models / repositories / services / Postgres migrations）；旧 `/api/admin/*`、`/api/auth/*`、`/api/sync/*` 不再部署
-- 数据库保留：现有 `moyan` Postgres 库和数据不清理、不迁移；`micro-inkspeak-backend` 启动时继续执行原有 `migrations/postgres/`。`MOYAN_SQLITE_PATH` / SQLite→Postgres 迁移逻辑不参与新链路
+- 独立墨言后端已删除：`moyan-backend` 目录、进程与镜像均已移除，其模型 / 仓储 / 服务 / Postgres migrations 已并入 `micro-inkspeak-backend`；旧 `/api/admin/*`、`/api/auth/*`、`/api/sync/*` 不再部署
+- 数据库保留：现有 `moyan` Postgres 库和数据不清理、不迁移；`micro-inkspeak-backend` 启动时继续执行原有 `migrations/postgres/`。SQLite→Postgres 迁移逻辑未迁入新服务
 - 后端鉴权：用户 Bearer **JWT（HS256）由 `micro-auth-backend` 唯一签发与校验**，`AUTH_JWT_SECRET` 只注入 auth 服务（`openssl rand -hex 32`；compose 用 `:?`，漏配直接报错退出）；`micro-gateway` 对 `micro-inkspeak-backend` 等用户 RPC 调 `AuthService.VerifyToken` 后注入 `X-User-*`
 - JWT claims 是 `{sub,email,name,status,exp,iat}`。`status` 不是 `active` 的 token 一律 401（auth 校验、网关、职演兼容层、墨言后端统一生效）；**升级后没有 `status` 的旧 token 全部失效，已登录用户需要重新登录一次**
 - Google OAuth 生产回调设为 `https://auth.0x81.uk/api/auth/google/callback`（`MOYAN_GOOGLE_REDIRECT_URL`；本地默认 `http://localhost:4329/api/auth/google/callback`），由 `micro-auth-backend` 处理
-- CORS：墨言 Web 走同源 `/api/v1` 与 `/api/auth/*`；`moyan-backend` 不再作为独立服务提供 CORS 入口
+- CORS：墨言 Web 走同源 `/api/v1` 与 `/api/auth/*`；独立墨言后端已删除，不再提供独立 CORS 入口
 
 ### `micro-rehearse-backend` / `rehearse-app`（职演）
 
@@ -302,7 +301,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 生产 VPS **不构建任何镜像**：镜像在 GitHub Actions 或本地强机构建后推送到私有 GHCR，VPS
 只拉镜像并按 `docker-compose.prod.yml` 运行。`docker-compose.yml` 保留给本地开发（`build`；
-`website-rs` 仍挂载 `./bin`），不再用于生产发布；`moyan-backend` 不再作为服务镜像部署。
+`website-rs` 仍挂载 `./bin`），不再用于生产发布。
 
 ### 镜像与 tag
 
@@ -354,7 +353,7 @@ Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建�
 （`docker-compose.prod.yml` 统一用同一个 `IMAGE_TAG`，缺任何一个都会在 `pull` 阶段失败）。
 首次推送后在 GitHub → Packages 确认各 package 的 Visibility 为 Private。
 
-Rust 镜像（`website-rs` / `agent-api` / `micro-gateway` / `x402-gateway`）的 Dockerfile 都使用 `cargo-chef`：依赖编译在稳定的 recipe/cook 层，源码变更只重编各自 crate，不再每次冷编译整棵依赖图。`website-rs` / `agent-api` / `micro-gateway` 固定 `rust:1.99-bookworm`，`x402-gateway` 固定 `rust:1.85`（因此使用兼容 1.85 的 `cargo-chef 0.1.71`）；`moyan-backend` 不再构建独立镜像，作为共享 crate 编入 `micro-inkspeak-backend`。
+Rust 镜像（`website-rs` / `agent-api` / `micro-gateway` / `x402-gateway`）的 Dockerfile 都使用 `cargo-chef`：依赖编译在稳定的 recipe/cook 层，源码变更只重编各自 crate，不再每次冷编译整棵依赖图。`website-rs` / `agent-api` / `micro-gateway` 固定 `rust:1.99-bookworm`，`x402-gateway` 固定 `rust:1.85`（因此使用兼容 1.85 的 `cargo-chef 0.1.71`）；原墨言后端已并入 `micro-inkspeak-backend`，不再单独构建镜像。
 
 ### VPS 准备（一次性）
 
@@ -537,8 +536,8 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 ## Rust 服务的构建与部署（CI 编译，服务器只运行）
 
 > 生产部署已切换为上一节的 **私有 GHCR 镜像**流程：`docker-compose.prod.yml` 使用 Dockerfile
-> 默认的 full stage（二进制在镜像内），服务器只 `pull` / `up`。`moyan-backend` 已退役为
-> `micro-inkspeak-backend` 的共享库 crate，不再由 compose 部署；
+> 默认的 full stage（二进制在镜像内），服务器只 `pull` / `up`。原 `moyan-backend` 的
+> 模型、仓储与业务服务已并入 `micro-inkspeak-backend`，独立目录与镜像均已移除；
 > 本节描述的 GitHub Release 二进制 + `fetch-rust.sh` + runtime 镜像挂载仅保留给 `website-rs`。
 
 `website-rs` 的镜像**只含运行时依赖**：二进制在 CI 里编译成 GitHub Release
@@ -564,9 +563,6 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 - `micro-gateway`：含默认拒绝、策略优先级、路由、鉴权、身份注入与限流测试。
 - `micro-gateway` 的 Redis 共享计数测试可通过 `GATEWAY_TEST_REDIS_URL=redis://127.0.0.1:56379/0` 启用（未设置时跳过）。
 - `micro-inkspeak-backend`：RPC 端到端测试（词库/学习、设置、教练、YouTube/课程播客、墨言 `TypeService`）与内部 `/internal/users/ensure`。
-
-`moyan-backend` 已退役为共享库，不再单独放进 matrix；通过 `moyan-backend/**` 路径过滤由
-`micro-inkspeak-backend` 门禁覆盖。
 
 ### 一次发布 + 一次部署
 
@@ -605,8 +601,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
  ├── certs/{origin.pem, origin-key.pem}
  └── bin/                       ← 唯一由 fetch-rust.sh 填充，不在版本控制里
       ├── website-rs        10.3 MB / 0755   →  挂进 /app/website-rs（:ro,Z）
-      ├── website-rs.rev    git 50adf90 · built 2026-09-17T… · linux/amd64
-      └── (moyan-backend 不再作为独立服务部署)
+      └── website-rs.rev    git 50adf90 · built 2026-09-17T… · linux/amd64
 
  docker compose up -d 之后的容器：
 
@@ -818,7 +813,7 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
 
 - **位置只有一个**：与 `docker-compose.yml` 同级的 `.env`（compose 的"项目目录"）。服务器上是
   `/root/Projects/0x81-website/.env`；`scripts/fetch-rust.sh` 先 `cd` 到仓库根再读同一个文件，
-  两处一致。`moyan-backend/.env`、`moyan-web/.env` 等**子目录** `.env` 只服务手动宿主机
+  两处一致。`moyan-web/.env` 等**子目录** `.env` 只服务手动宿主机
   `dev-run.sh` / `vite dev`，compose 完全不看它们（本地 Docker 后端也读根 `.env`）。
 - **前缀按归属分**：`AUTH_*` 是跨产品认证件：`AUTH_JWT_SECRET` 只由 `micro-auth-backend` 读取
   （签发/校验 JWT），`AUTH_ADMIN_TOKEN` 供网关管理鉴权、`micro-admin-backend` 与内部
@@ -827,7 +822,7 @@ docker compose up -d                          # 改完 .env 要重建，只 rest
   旧键名 `MOYAN_JWT_SECRET` / `MOYAN_ADMIN_TOKEN` 已在 2026-11-02 改名：服务器 `.env` 里的键
   要跟着改，**值原样搬**。
 - **`MOYAN_DATA_DIR` = 共享 `/data` 卷的宿主目录（播客缓存在 `/data/podcast`）**：不设 =
-  `./moyan-backend/data`（仓库内，dev 默认）；生产建议指到独立数据盘。改这个键等于换挂载源，
+  `./micro-inkspeak-backend/data`（仓库内，dev 默认）；生产建议指到独立数据盘。改这个键等于换挂载源，
   需要 `docker compose up -d` 重建容器生效。
 - **`REHEARSE_DATABASE_URL` 留空 = compose 自动拼 `moyan-postgres:5432/rehearse`**（复用
   `MOYAN_POSTGRES_USER` / `MOYAN_POSTGRES_PASSWORD`）。需要外部库时可显式覆盖；首次部署由
@@ -866,7 +861,7 @@ scripts/build-rust.sh website-rs   # 首次需要：website-rs 仍挂载 ./bin/w
 docker compose up -d --build
 ```
 
-- `moyan-backend` 不再作为独立服务运行；墨言打字与 InkSpeak 共用
+- 原 `moyan-backend` 已删除；墨言打字与 InkSpeak 共用
   `micro-inkspeak-backend`，启动时会连接 `moyan-postgres` 并沿用现有 `moyan` 数据。
 - 本地起打字后端：`docker compose up -d --build moyan-postgres micro-inkspeak-backend micro-auth-backend micro-gateway`。
 

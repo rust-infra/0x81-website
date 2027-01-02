@@ -1,9 +1,0 @@
-target/
-data/test.db
-.env
-*.db
-.git/
-.gitignore
-Dockerfile
-.dockerignore
-.claude/

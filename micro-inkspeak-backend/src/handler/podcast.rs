@@ -24,7 +24,7 @@ impl PodcastServiceService for PodcastHandler {
     ) -> MicroResult<pb::ResolvePodcastResponse> {
         let locale = Locale::from_ctx(&ctx);
         let _ = user_id(&ctx)?;
-        match self.app.moyan.podcast.resolve(&request.url).await {
+        match self.app.services.podcast.resolve(&request.url).await {
             Ok(podcast) => Ok(pb::ResolvePodcastResponse {
                 podcast: Some(convert::podcast_resolved_to_pb(podcast)),
                 result: None,
@@ -44,10 +44,10 @@ impl PodcastServiceService for PodcastHandler {
         let locale = Locale::from_ctx(&ctx);
         let _ = user_id(&ctx)?;
         let result = async {
-            let settings = self.app.moyan.admin_collect.llm_settings().await?;
+            let settings = self.app.services.llm_settings.llm_settings().await?;
             let response = self
                 .app
-                .moyan
+                .services
                 .podcast
                 .translate(&request.video_id, &settings)
                 .await?;

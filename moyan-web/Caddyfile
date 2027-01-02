@@ -13,7 +13,7 @@
         reverse_proxy micro-gateway:8080
     }
 
-    # 其余业务 API 已迁到 InkSpeak / 网关，不再由 moyan-backend 提供。
+    # 其余业务 API 已迁到 micro-inkspeak-backend / 网关。
     handle /api/* {
         respond 404
     }
