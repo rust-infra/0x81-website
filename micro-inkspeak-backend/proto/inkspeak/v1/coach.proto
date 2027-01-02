@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package inkspeak.v1;
+
+import "common/v1/result.proto";
+import "inkspeak/v1/model.proto";
+
+service CoachService {
+  rpc GetQuota(GetQuotaRequest) returns (GetQuotaResponse);
+  rpc DraftScenario(DraftScenarioRequest) returns (DraftScenarioResponse);
+  rpc Turn(TurnRequest) returns (TurnResponse);
+  rpc Summary(SummaryRequest) returns (SummaryResponse);
+  rpc InterviewProfile(InterviewProfileRequest) returns (InterviewProfileResponse);
+}
+
+service ScenarioService {
+  rpc ListScenarios(ListScenariosRequest) returns (ListScenariosResponse);
+}
+
+message GetQuotaRequest {}
+
+message GetQuotaResponse {
+  CoachQuota quota = 1;
+  common.v1.Result result = 100;
+}
+
+message ListScenariosRequest {
+  string locale = 1;
+}
+
+message ListScenariosResponse {
+  repeated CoachScenario scenarios = 1;
+  common.v1.Result result = 100;
+}
+
+message DraftScenarioRequest {
+  string description = 1;
+  optional string locale = 2;
+}
+
+message DraftScenarioResponse {
+  CoachScenario scenario = 1;
+  common.v1.Result result = 100;
+}
+
+message TurnRequest {
+  CoachScenario scenario = 1;
+  optional string scenario_id = 2;
+  repeated CoachTurn history = 3;
+  string user_text = 4;
+  optional uint32 completed_turns = 5;
+  string coach_mode = 6;
+  optional string locale = 7;
+  InterviewContext interview = 8;
+}
+
+message TurnResponse {
+  CoachTurnResponse turn = 1;
+  common.v1.Result result = 100;
+}
+
+message SummaryRequest {
+  CoachScenario scenario = 1;
+  optional string scenario_id = 2;
+  repeated CoachTurn history = 3;
+  optional string locale = 4;
+  InterviewContext interview = 5;
+}
+
+message SummaryResponse {
+  CoachSummaryResponse summary = 1;
+  common.v1.Result result = 100;
+}
+
+message InterviewProfileRequest {
+  string kind = 1;
+  string text = 2;
+}
+
+message InterviewProfileResponse {
+  InterviewProfile profile = 1;
+  common.v1.Result result = 100;
+}

@@ -15,6 +15,8 @@
 
 RPC 身份来自网关注入的 `X-User-Id` / `X-User-Email` / `X-User-Name` / `X-User-Status`；本服务不验 JWT、不持有 `AUTH_JWT_SECRET`。缺失 `X-User-Id` 按内部错误处理。
 
+限流由 `micro-gateway` 的 `GATEWAY_RATE_LIMITS` 通过共享 Redis（`micro-redis`）按 `(Micro-Service, Micro-Method, userId)` 执行（如 `PodcastService.GenerateTranslations` 6 次/分钟、`CoachService.Translate` 60 次/分钟）；本服务内不保留进程内 `RateLimiter`。
+
 业务错误放在各响应的 `common.v1.Result`（字段号 `100`）：`errCode` 是语言无关的 5 位错误码；`message` 按 `Accept-Language` 渲染（`zh` / `zh-*` → 中文，`en` / `en-*` / 缺失 → 英文）。旧 REST 兼容层返回的 `{success:false,error:{code,message}}` 同样按 `Accept-Language` 本地化。
 
 ## 内部 HTTP（`REHEARSE_HTTP_ADDR`，默认 `0.0.0.0:4324`）

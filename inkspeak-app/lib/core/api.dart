@@ -6,7 +6,6 @@ import 'package:http_parser/http_parser.dart';
 
 import 'models.dart';
 import 'api_client.dart';
-import 'config.dart';
 
 class KimiDeviceInfo {
   const KimiDeviceInfo({
@@ -65,11 +64,22 @@ class InkApi {
 
   final InkApiClient client;
 
+  static const String _service = 'micro-inkspeak-backend';
+
+  Future<dynamic> _micro(
+    String method, {
+    Object? body,
+    Duration timeout = const Duration(seconds: 45),
+  }) =>
+      client.microRequest(_service, method, body: body, timeout: timeout);
+
   // ==================== Vocabulary ====================
 
   Future<List<Deck>> listDecks() async {
-    final data = await client.request('/api/decks');
-    return _asList(data).map((e) => Deck.fromJson(_asMap(e))).toList();
+    final data = await _micro('VocabularyService.ListDecks');
+    return _asList(_asMap(data)['decks'])
+        .map((e) => Deck.fromJson(_asMap(e)))
+        .toList();
   }
 
   Future<Deck> createDeck({
@@ -77,9 +87,8 @@ class InkApi {
     String? description,
     String? color,
   }) async {
-    final data = await client.request(
-      '/api/decks',
-      method: 'POST',
+    final data = await _micro(
+      'VocabularyService.CreateDeck',
       body: {
         'name': name,
         if (description != null && description.isNotEmpty)
@@ -87,7 +96,7 @@ class InkApi {
         if (color != null) 'color': color,
       },
     );
-    return Deck.fromJson(_asMap(data));
+    return Deck.fromJson(_asMap(_asMap(data)['deck']));
   }
 
   Future<Deck> updateDeck(
@@ -96,30 +105,33 @@ class InkApi {
     String? description,
     String? color,
   }) async {
-    final data = await client.request(
-      '/api/decks/${Uri.encodeComponent(deckId)}',
-      method: 'PUT',
+    final data = await _micro(
+      'VocabularyService.UpdateDeck',
       body: {
+        'deck_id': deckId,
         if (name != null) 'name': name,
         if (description != null) 'description': description,
         if (color != null) 'color': color,
       },
     );
-    return Deck.fromJson(_asMap(data));
+    return Deck.fromJson(_asMap(_asMap(data)['deck']));
   }
 
   Future<void> deleteDeck(String deckId) async {
-    await client.request(
-      '/api/decks/${Uri.encodeComponent(deckId)}',
-      method: 'DELETE',
+    await _micro(
+      'VocabularyService.DeleteDeck',
+      body: {'deck_id': deckId},
     );
   }
 
   Future<List<VocabCard>> listCards(String deckId) async {
-    final data = await client.request(
-      '/api/decks/${Uri.encodeComponent(deckId)}/cards',
+    final data = await _micro(
+      'VocabularyService.ListCards',
+      body: {'deck_id': deckId},
     );
-    return _asList(data).map((e) => VocabCard.fromJson(_asMap(e))).toList();
+    return _asList(_asMap(data)['cards'])
+        .map((e) => VocabCard.fromJson(_asMap(e)))
+        .toList();
   }
 
   Future<VocabCard> createCard(
@@ -130,10 +142,10 @@ class InkApi {
     List<String>? tags,
     List<CardExample>? examples,
   }) async {
-    final data = await client.request(
-      '/api/decks/${Uri.encodeComponent(deckId)}/cards',
-      method: 'POST',
+    final data = await _micro(
+      'VocabularyService.CreateCard',
       body: {
+        'deck_id': deckId,
         'front': front,
         'back': back,
         if (pronunciation != null && pronunciation.isNotEmpty)
@@ -143,7 +155,7 @@ class InkApi {
           'examples': examples.map((e) => e.toJson()).toList(),
       },
     );
-    return VocabCard.fromJson(_asMap(data));
+    return VocabCard.fromJson(_asMap(_asMap(data)['card']));
   }
 
   Future<VocabCard> updateCard(
@@ -155,41 +167,46 @@ class InkApi {
     List<String>? tags,
     List<CardExample>? examples,
   }) async {
-    final data = await client.request(
-      '/api/cards/${Uri.encodeComponent(cardId)}',
-      method: 'PUT',
+    final data = await _micro(
+      'VocabularyService.UpdateCard',
       body: {
+        'card_id': cardId,
         if (front != null) 'front': front,
         if (back != null) 'back': back,
         if (clearPronunciation)
-          'pronunciation': null
+          'clear_pronunciation': true
         else if (pronunciation != null)
           'pronunciation': pronunciation,
-        if (tags != null) 'tags': tags,
+        if (tags != null) 'tags': {'items': tags},
         if (examples != null)
-          'examples': examples.map((e) => e.toJson()).toList(),
+          'examples': {
+            'items': examples.map((e) => e.toJson()).toList(),
+          },
       },
     );
-    return VocabCard.fromJson(_asMap(data));
+    return VocabCard.fromJson(_asMap(_asMap(data)['card']));
   }
 
   Future<void> deleteCard(String cardId) async {
-    await client.request(
-      '/api/cards/${Uri.encodeComponent(cardId)}',
-      method: 'DELETE',
+    await _micro(
+      'VocabularyService.DeleteCard',
+      body: {'card_id': cardId},
     );
   }
 
   Future<List<StudyCard>> listStudyCards(String deckId) async {
-    final data = await client.request(
-      '/api/decks/${Uri.encodeComponent(deckId)}/study-cards',
+    final data = await _micro(
+      'VocabularyService.ListStudyCards',
+      body: {'deck_id': deckId},
     );
-    return _asList(data).map((e) => StudyCard.fromJson(_asMap(e))).toList();
+    return _asList(_asMap(data)['cards'])
+        .map((e) => StudyCard.fromJson(_asMap(e)))
+        .toList();
   }
 
   Future<StudyQueue> getStudyQueue() async {
-    final data = await client.request('/api/study/queue');
-    return StudyQueue.fromJson(_asMap(data));
+    final data = await _micro('VocabularyService.GetStudyQueue');
+    return StudyQueue.fromJson(_asMap(_asMap(data)['queue']));
   }
 
   Future<CardProgress> upsertCardProgress(
@@ -201,10 +218,10 @@ class InkApi {
     required String dueDate,
     String? lastReviewedAt,
   }) async {
-    final data = await client.request(
-      '/api/card-progress/${Uri.encodeComponent(cardId)}',
-      method: 'PUT',
+    final data = await _micro(
+      'VocabularyService.UpsertCardProgress',
       body: {
+        'card_id': cardId,
         'srs_status': srsStatus,
         'interval': interval,
         'repetitions': repetitions,
@@ -213,7 +230,7 @@ class InkApi {
         if (lastReviewedAt != null) 'last_reviewed_at': lastReviewedAt,
       },
     );
-    return CardProgress.fromJson(_asMap(data));
+    return CardProgress.fromJson(_asMap(_asMap(data)['progress']));
   }
 
   Future<void> createReviewLog({
@@ -222,9 +239,8 @@ class InkApi {
     required String rating,
     int? timeMs,
   }) async {
-    await client.request(
-      '/api/review-logs',
-      method: 'POST',
+    await _micro(
+      'VocabularyService.CreateReviewLog',
       body: {
         'card_id': cardId,
         'deck_id': deckId,
@@ -235,22 +251,24 @@ class InkApi {
   }
 
   Future<UserSettings> fetchUserSettings() async {
-    final data = await client.request('/api/settings');
-    return UserSettings.fromJson(_asMap(data));
+    final data = await _micro('UserSettingsService.GetSettings');
+    return UserSettings.fromJson(_asMap(_asMap(data)['settings']));
   }
 
   Future<UserSettings> saveUserSettings(UserSettings settings) async {
-    final data = await client.request(
-      '/api/settings',
-      method: 'PUT',
+    final data = await _micro(
+      'UserSettingsService.UpdateSettings',
       body: {'settings': settings.toJson()},
     );
-    return UserSettings.fromJson(_asMap(data));
+    return UserSettings.fromJson(_asMap(_asMap(data)['settings']));
   }
 
   Future<List<DailyTrendPoint>> getDailyTrend({int days = 7}) async {
-    final data = await client.request('/api/study/daily-trend?days=$days');
-    return _asList(data)
+    final data = await _micro(
+      'VocabularyService.GetDailyTrend',
+      body: {'days': days},
+    );
+    return _asList(_asMap(data)['points'])
         .map((e) => DailyTrendPoint.fromJson(_asMap(e)))
         .toList();
   }
@@ -258,24 +276,22 @@ class InkApi {
   // ==================== Podcast ====================
 
   Future<AppRemoteConfig> getAppConfig() async {
-    final data = await client.request('/api/config', auth: false);
-    return AppRemoteConfig.fromJson(_asMap(data));
+    final data = await _micro('AppConfigService.GetAppConfig');
+    return AppRemoteConfig.fromJson(_asMap(_asMap(data)['config']));
   }
 
   Future<PodcastResolved> resolvePodcast(String url) async {
-    final data = await client.request(
-      '/api/podcast/resolve',
-      method: 'POST',
+    final data = await _micro(
+      'PodcastService.ResolveYouTube',
       body: {'url': url},
-      auth: false,
     );
-    return PodcastResolved.fromJson(_asMap(data));
+    return PodcastResolved.fromJson(_asMap(_asMap(data)['podcast']));
   }
 
   Future<List<String>> translatePodcast(String videoId) async {
-    final data = await client.request(
-      '/api/podcast/translate/${Uri.encodeComponent(videoId)}',
-      auth: false,
+    final data = await _micro(
+      'PodcastService.TranslateYouTube',
+      body: {'video_id': videoId},
     );
     return _asList(_asMap(data)['translations']).map((e) => '$e').toList();
   }
@@ -363,8 +379,8 @@ class InkApi {
   // ==================== Coach ====================
 
   Future<CoachQuotaStatus> getCoachQuota() async {
-    final data = await client.request('/api/coach/quota');
-    return CoachQuotaStatus.fromJson(_asMap(data));
+    final data = await _micro('CoachService.GetQuota');
+    return CoachQuotaStatus.fromJson(_asMap(_asMap(data)['quota']));
   }
 
   /// 服务端语音识别：上传录音字节（如 m4a/wav），返回转写文本。
@@ -380,7 +396,7 @@ class InkApi {
   }) async {
     final request = http.MultipartRequest(
       'POST',
-      Uri.parse('${client.baseUrl}/api/coach/transcribe'),
+      Uri.parse('${client.httpBase}/api/coach/transcribe'),
     );
     request.files.add(
       http.MultipartFile.fromBytes(
@@ -410,6 +426,7 @@ class InkApi {
     return client.requestBytes(
       '/api/coach/tts',
       method: 'POST',
+      overrideBase: client.httpBase,
       body: {
         'text': text,
         if (language != null && language.trim().isNotEmpty)
@@ -424,22 +441,24 @@ class InkApi {
   }
 
   Future<List<CoachScenario>> listCoachScenarios(String locale) async {
-    final data = await client.request(
-      '/api/coach/scenarios?locale=${Uri.encodeComponent(locale)}',
+    final data = await _micro(
+      'ScenarioService.ListScenarios',
+      body: {'locale': locale},
     );
-    return _asList(data).map((e) => CoachScenario.fromJson(_asMap(e))).toList();
+    return _asList(_asMap(data)['scenarios'])
+        .map((e) => CoachScenario.fromJson(_asMap(e)))
+        .toList();
   }
 
   Future<CoachScenario> draftCoachScenario({
     required String description,
     required String locale,
   }) async {
-    final data = await client.request(
-      '/api/coach/scenario/draft',
-      method: 'POST',
+    final data = await _micro(
+      'CoachService.DraftScenario',
       body: {'description': description, 'locale': locale},
     );
-    return CoachScenario.fromJson(_asMap(data));
+    return CoachScenario.fromJson(_asMap(_asMap(data)['scenario']));
   }
 
   Future<CoachTurnResponse> postCoachTurn({
@@ -452,9 +471,8 @@ class InkApi {
     InterviewContext? interview,
     Duration timeout = const Duration(seconds: 75),
   }) async {
-    final data = await client.request(
-      '/api/coach/turn',
-      method: 'POST',
+    final data = await _micro(
+      'CoachService.Turn',
       timeout: timeout,
       body: {
         'scenario': scenario.toJson(),
@@ -467,7 +485,7 @@ class InkApi {
         if (interview != null) 'interview': interview.toJson(),
       },
     );
-    return CoachTurnResponse.fromJson(_asMap(data));
+    return CoachTurnResponse.fromJson(_asMap(_asMap(data)['turn']));
   }
 
   Future<CoachSummaryResponse> postCoachSummary({
@@ -476,9 +494,8 @@ class InkApi {
     required String locale,
     InterviewContext? interview,
   }) async {
-    final data = await client.request(
-      '/api/coach/summary',
-      method: 'POST',
+    final data = await _micro(
+      'CoachService.Summary',
       timeout: const Duration(seconds: 90),
       body: {
         'scenario': scenario.toJson(),
@@ -488,20 +505,19 @@ class InkApi {
         if (interview != null) 'interview': interview.toJson(),
       },
     );
-    return CoachSummaryResponse.fromJson(_asMap(data));
+    return CoachSummaryResponse.fromJson(_asMap(_asMap(data)['summary']));
   }
 
   Future<String> postInterviewProfile({
     required String kind,
     required String text,
   }) async {
-    final data = await client.request(
-      '/api/coach/interview/profile',
-      method: 'POST',
+    final data = await _micro(
+      'CoachService.InterviewProfile',
       timeout: const Duration(seconds: 90),
       body: {'kind': kind, 'text': text},
     );
-    return '${_asMap(data)['profile'] ?? ''}';
+    return '${_asMap(_asMap(data)['profile'])['profile'] ?? ''}';
   }
 
   // ==================== Rehearse course podcast ====================
@@ -527,16 +543,14 @@ class InkApi {
     String? title,
     required List<({String speaker, String text})> turns,
   }) async {
-    final data = await client.request(
-      '/api/rehearse/podcast/translations',
-      method: 'POST',
+    final data = await _micro(
+      'PodcastService.GetCourseTranslations',
       body: _podcastTranslationsBody(
         episodeId: episodeId,
         sourceHash: sourceHash,
         title: title,
         turns: turns,
       ),
-      overrideBase: AppConfig.rehearseApiBase,
     );
     return PodcastTranslationsResponse.fromJson(_asMap(data));
   }
@@ -547,16 +561,14 @@ class InkApi {
     String? title,
     required List<({String speaker, String text})> turns,
   }) async {
-    final data = await client.request(
-      '/api/rehearse/podcast/translations/generate',
-      method: 'POST',
+    final data = await _micro(
+      'PodcastService.GenerateCourseTranslations',
       body: _podcastTranslationsBody(
         episodeId: episodeId,
         sourceHash: sourceHash,
         title: title,
         turns: turns,
       ),
-      overrideBase: AppConfig.rehearseApiBase,
       timeout: const Duration(seconds: 90),
     );
     return PodcastTranslationsResponse.fromJson(_asMap(data));
@@ -567,27 +579,25 @@ class InkApi {
     bool enqueue = false,
     Duration timeout = const Duration(seconds: 8),
   }) async {
-    final data = await client.request(
-      '/api/rehearse/podcast/clips',
-      method: 'POST',
+    final data = await _micro(
+      'PodcastService.CreateClip',
       body: {'text': text, if (enqueue) 'enqueue': true},
-      overrideBase: AppConfig.rehearseApiBase,
       timeout: timeout,
     );
-    return PodcastClipStatus.fromJson(_asMap(data));
+    return PodcastClipStatus.fromJson(_asMap(_asMap(data)['clip']));
   }
 
   Future<PodcastClipStatus> getPodcastClipStatus(String key) async {
-    final data = await client.request(
-      '/api/rehearse/podcast/clips/${Uri.encodeComponent(key)}',
-      overrideBase: AppConfig.rehearseApiBase,
+    final data = await _micro(
+      'PodcastService.GetClip',
+      body: {'key': key},
     );
-    return PodcastClipStatus.fromJson(_asMap(data));
+    return PodcastClipStatus.fromJson(_asMap(_asMap(data)['clip']));
   }
 
   Future<Uint8List> loadPodcastPoster() => client.requestBytes(
-        '/api/rehearse/podcast/poster',
-        overrideBase: AppConfig.rehearseApiBase,
+        '/api/inkspeak/podcast/poster',
+        overrideBase: client.httpBase,
         timeout: const Duration(seconds: 15),
       );
 }

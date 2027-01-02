@@ -1182,7 +1182,9 @@ class PodcastClipStatus {
         status: _str(json['status'], 'missing'),
         url: _strOrNull(json['url']),
         error: _strOrNull(json['error']),
-        queuePosition: _intOrNull(json['queuePosition']),
+        queuePosition: _intOrNull(
+          json['queue_position'] ?? json['queuePosition'],
+        ),
         version: _strOrNull(json['version']),
       );
 }

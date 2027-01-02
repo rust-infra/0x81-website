@@ -1,0 +1,70 @@
+# micro-inkspeak-backend
+
+InkSpeak API backend built on rust-micro: proto-first RPC for JSON APIs plus an
+internal HTTP compatibility listener for multipart and binary media endpoints.
+
+## Layout
+
+```text
+src/
+├── dao/       # Postgres-backed stores (course-podcast translation cache)
+├── domain/    # errors/i18n, course podcast, digital-human proxy
+└── handler/   # proto RPC handlers + HTTP compatibility routes
+```
+
+The vocabulary, user-settings, AI-coach, app-config and YouTube-podcast logic is
+reused from the `moyan-backend` library and operates on the shared `moyan`
+Postgres database. Course-podcast translations and digital-human clips are owned
+by this service (the code is independent of `micro-rehearse-backend`).
+
+## RPC services
+
+| Service | Methods |
+| --- | --- |
+| `VocabularyService` | `ListDecks`, `CreateDeck`, `UpdateDeck`, `DeleteDeck`, `ListCards`, `CreateCard`, `UpdateCard`, `DeleteCard`, `ListStudyCards`, `GetStudyQueue`, `UpsertCardProgress`, `CreateReviewLog`, `GetDailyTrend` |
+| `UserSettingsService` | `GetSettings`, `UpdateSettings` |
+| `AppConfigService` | `GetAppConfig` |
+| `ScenarioService` | `ListScenarios` |
+| `CoachService` | `GetQuota`, `DraftScenario`, `Turn`, `Summary`, `InterviewProfile` |
+| `PodcastService` | `ResolveYouTube`, `TranslateYouTube`, `GetCourseTranslations`, `GenerateCourseTranslations`, `CreateClip`, `GetClip` |
+
+All JSON RPCs are called through `micro-gateway` with `Micro-Service:
+micro-inkspeak-backend` and `Micro-Method: <Service>.<Method>`. User JWT
+verification and identity injection happen in the gateway.
+
+## Internal HTTP compatibility (`INKSPEAK_HTTP_ADDR`, default `0.0.0.0:4330`)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/health` | no | liveness + database check |
+| `POST` | `/api/coach/transcribe` | Bearer JWT | multipart STT upload |
+| `POST` | `/api/coach/tts` | Bearer JWT | synthesize audio bytes |
+| `GET` | `/api/podcast/audio/{video_id}` | no | cached YouTube podcast audio |
+| `GET` | `/api/inkspeak/podcast/clips/{key}/video` | Bearer JWT | digital-human clip proxy (Range) |
+| `GET` | `/api/inkspeak/podcast/poster` | Bearer JWT | digital-human poster proxy |
+
+`inkspeak-web` Caddy forwards `/api/*` to this listener on
+`inkspeak.0x81.uk`; business JSON APIs go to `api.0x81.uk/api/v1` instead.
+
+## Configuration
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `INKSPEAK_DATABASE_URL` | yes | Postgres `moyan` database (shared with `moyan-backend`) |
+| `AUTH_SERVICE_URL` | HTTP compat | `micro-auth-backend` internal HTTP address |
+| `DIGITAL_HUMAN_URL` | no | clip/poster upstream |
+| `PODCAST_CACHE_DIR` | no | shared YouTube audio cache, compose uses `/data/podcast` |
+| `INKSPEAK_HTTP_ADDR` | no | default `0.0.0.0:4330` |
+| `MOYAN_LLM_PROXY` | no | optional outbound proxy for LLM calls |
+| `MICRO_TRANSPORT` / `MICRO_REGISTRY` | no | default `grpc` / `mdns` |
+
+Rate limits are enforced by `micro-gateway` (`GATEWAY_RATE_LIMITS`) using the
+shared Redis (`micro-redis`), keyed by `(Micro-Service, Micro-Method, userId)`.
+
+## Verify
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- --deny warnings
+cargo test --all-targets
+```

@@ -30,6 +30,7 @@
 - 不把职演管理端接口放进 `micro-rehearse-backend`（归 `micro-admin-backend`）。
 - 不新增功能；Go 版已有的护栏、校验顺序、错误语义按原样移植。
 - 不做服务端流式（当前所有业务接口都是 unary；播客片段轮询保持现状）。
+- 课程播客（字幕缓存与数字人片段）后续归属 `micro-inkspeak-backend`，不再由本服务承接；本服务现有播客代码与 `rehearse_podcast_translations` 在后续清理中下线。
 
 ## 2. 总体架构
 

@@ -35,24 +35,30 @@ coach and course-podcast experience.
 
 `lib/core/config.dart` picks defaults per platform:
 
-- `AppConfig.apiBase`: `moyan-backend`, default `http://localhost:4323` on iOS
-  simulator / desktop, `http://10.0.2.2:4323` on Android emulator. Override with
-  `--dart-define=API_URL=http://...` (`AUTH_URL` for the auth base).
-- `AppConfig.authBase`: defaults to the same backend.
-- `AppConfig.rehearseApiBase`: `rehearse-backend`, default
-  `http://localhost:4324` (`http://10.0.2.2:4324` on Android emulator),
-  overridable with `--dart-define=REHEARSE_API_URL=http://...`. It serves:
-  - `POST /api/rehearse/podcast/clips`
-  - `GET /api/rehearse/podcast/clips/:key`
-  - `GET /api/rehearse/podcast/clips/:key/video`
-  - `GET /api/rehearse/podcast/poster`
-  - `POST /api/rehearse/podcast/clips/translations` (via `InkApi`)
+- `AppConfig.apiBase`: `micro-gateway` JSON RPC entry, production
+  `https://api.0x81.uk`, local default `http://localhost:8080`
+  (`http://10.0.2.2:8080` on Android emulator). Override with
+  `--dart-define=API_URL=http://...`.
+- `AppConfig.authBase`: `micro-auth-backend`, production
+  `https://auth.0x81.uk`, local default `http://localhost:4329`. Override with
+  `--dart-define=AUTH_URL=http://...`.
+- `AppConfig.httpApiBase`: internal HTTP compatibility endpoints for binary and
+  multipart requests (STT/TTS, YouTube audio, digital-human video/poster).
+  Production defaults to `https://inkspeak.0x81.uk` (Caddy `/api/*` route),
+  local default `http://localhost:4330`; override with
+  `--dart-define=HTTP_API_URL=http://...`.
+
+Business JSON requests use `POST {apiBase}/api/v1` with
+`Micro-Service: micro-inkspeak-backend`, `Micro-Method: <Service>.<Method>`,
+`Accept-Language`, and `Authorization: Bearer <JWT>`. The client converts
+snake_case models to proto3 JSON camelCase and back.
 
 In non-release builds, the login page's `Environment (dev build only)` switcher offers:
 
-- **Dev**: local `moyan-backend` (`:4323`) and `rehearse-backend` (`:4324`)
-- **Production**: `https://moyan.0x81.uk` for API, `https://auth.0x81.uk` for auth,
-  and `https://rehearse.0x81.uk` for podcast/rehearse endpoints
+- **Dev**: local `micro-gateway` (`:8080`), `micro-auth-backend` (`:4329`) and
+  `micro-inkspeak-backend` HTTP (`:4330`)
+- **Production**: `https://api.0x81.uk` for gateway RPC, `https://auth.0x81.uk`
+  for auth, and `https://inkspeak.0x81.uk` for HTTP media endpoints
 
 The choice persists in `SharedPreferences` under `inkspeak_environment` and takes effect by
 rebuilding the app's providers and restarting the root widget. Release builds always use the
@@ -61,20 +67,11 @@ rebuilding the app's providers and restarting the root widget. Release builds al
 ### Running the dev backends
 
 ```bash
-# 1) moyan-backend on :4323 (legacy token auth enabled for the simulator JWT)
-cd ../moyan-backend
-ALLOW_LEGACY_TOKEN_AUTH=1 npm run dev        # or the project's dev script
-
-# 2) rehearse-backend on :4324 (digital-human clips; without it the player
-#    falls back to native TTS)
-cd ../rehearse-backend
-go run ./cmd/rehearse
+# 网关 :8080、认证 :4329、InkSpeak 后端 RPC/HTTP 兼容层 :4330
+docker compose up -d moyan-postgres micro-auth-backend micro-inkspeak-backend micro-gateway
 ```
 
-Authentication uses a Bearer JWT issued by `moyan-backend`. The simulator was
-seeded with a dev HS256 JWT (claims `status=active`, `sub` of an existing dev
-user, signed with the backend `JWT_SECRET`) stored in simulator preferences as
-`flutter.inkspeak_token`.
+Authentication uses a Bearer JWT issued and verified by `micro-auth-backend`.
 
 ## Build & run
 

@@ -40,16 +40,19 @@ class SpeechService {
   InkApi _serverApi() {
     final base = AppConfig.apiBase;
     final authBase = AppConfig.authBase;
+    final httpBase = AppConfig.httpApiBase;
     final existing = _serverApiInstance;
     if (existing != null &&
         existing.client.baseUrl == base &&
-        existing.client.authBase == authBase) {
+        existing.client.authBase == authBase &&
+        existing.client.httpBase == httpBase) {
       return existing;
     }
     final api = InkApi(
       InkApiClient(
         baseUrl: base,
         authBase: authBase,
+        httpBase: httpBase,
         getToken: () async => AppStorage.getString('inkspeak_token'),
       ),
     );
@@ -140,8 +143,8 @@ class SpeechService {
   }
 
   void _pumpPrefetchQueue() {
-    while (_prefetchActive < _prefetchConcurrency &&
-        _prefetchQueue.isNotEmpty) {
+    while (
+        _prefetchActive < _prefetchConcurrency && _prefetchQueue.isNotEmpty) {
       final task = _prefetchQueue.removeAt(0);
       if (_prefetchCache.containsKey(task.key) ||
           _prefetchInFlight.containsKey(task.key)) {

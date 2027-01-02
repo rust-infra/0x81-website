@@ -14,7 +14,6 @@ use super::{
     AppError,
     guards::{check_len, count_chars, strip_code_fences},
     i18n::{Message, MessageKey},
-    limiter::RateLimiter,
     model::{
         PodcastTranslation, PodcastTranslationsRequest, PodcastTranslationsResponse, PodcastTurn,
     },
@@ -25,7 +24,6 @@ const MAX_PODCAST_TURNS: usize = 200;
 const MAX_PODCAST_TURN_CHARS: usize = 1_200;
 const MAX_PODCAST_EPISODE_CHARS: usize = 20_000;
 const MAX_PODCAST_TOKENS: u32 = 8_000;
-const PODCAST_EPISODE_PER_MINUTE: u32 = 6;
 
 const PODCAST_CAPTION_SYSTEM_PROMPT: &str = r#"You translate an English business-English podcast episode into Simplified Chinese subtitles for Chinese learners.
 
@@ -44,7 +42,6 @@ pub struct PodcastService {
     settings: Arc<LlmSettingsService>,
     client: Client,
     store: Arc<dyn Store>,
-    limiter: RateLimiter,
 }
 
 impl PodcastService {
@@ -53,7 +50,6 @@ impl PodcastService {
             settings,
             client,
             store,
-            limiter: RateLimiter::default(),
         }
     }
 
@@ -77,7 +73,6 @@ impl PodcastService {
 
     pub async fn generate(
         &self,
-        user_id: &str,
         request: &PodcastTranslationsRequest,
     ) -> Result<PodcastTranslationsResponse, AppError> {
         let (episode_id, source_hash) = validate_key(request)?;
@@ -98,13 +93,6 @@ impl PodcastService {
         let settings = self.settings.resolve().await?;
         if !settings.configured() {
             return Err(AppError::unavailable(MessageKey::AiNotConfigured));
-        }
-        if !self.limiter.allow(user_id, PODCAST_EPISODE_PER_MINUTE) {
-            return Err(AppError::too_many_requests(
-                MessageKey::PodcastRateLimited,
-                "podcast_translate_rate_limited",
-                Vec::<(String, String)>::new(),
-            ));
         }
         let translated = self
             .translate_episode(&settings, &request.title, &turns)

@@ -16,7 +16,6 @@ use super::{
         validate_language_ready, validate_material, validate_scenario, validate_summary_history,
     },
     i18n::{Message, MessageKey},
-    limiter::RateLimiter,
     model::{
         ALL_LANGUAGES, Expression, Feedback, InterviewFeedback, Scenario, ScenarioDraftRequest,
         SummaryRequest, SummaryResponse, SummaryStats, TranslateRequest, TranslateResponse,
@@ -30,7 +29,6 @@ use super::{
 const TRANSLATE_MAX_CHARS: usize = 1_200;
 const TRANSLATE_MAX_TOKENS: u32 = 800;
 const TRANSLATE_TIMEOUT: Duration = Duration::from_secs(20);
-const INTERPRET_PER_MINUTE: u32 = 60;
 const MAX_SUMMARY_TOKENS: u32 = 3_000;
 const MAX_SUMMARY_ITEMS: usize = 3;
 const MAX_DRAFT_DESCRIPTION_CHARS: usize = 200;
@@ -55,7 +53,6 @@ pub struct CoachService {
     settings: Arc<LlmSettingsService>,
     catalog: Arc<Catalog>,
     client: Client,
-    interpret_limiter: RateLimiter,
 }
 
 impl CoachService {
@@ -70,7 +67,6 @@ impl CoachService {
             settings,
             catalog,
             client,
-            interpret_limiter: RateLimiter::default(),
         }
     }
 
@@ -213,7 +209,6 @@ impl CoachService {
 
     pub async fn translate(
         &self,
-        user_id: &str,
         request: TranslateRequest,
     ) -> Result<TranslateResponse, AppError> {
         let text = request.text.trim();
@@ -229,13 +224,6 @@ impl CoachService {
         let settings = self.settings.resolve().await?;
         if !settings.configured() {
             return Err(AppError::unavailable(MessageKey::AiNotConfigured));
-        }
-        if !self.interpret_limiter.allow(user_id, INTERPRET_PER_MINUTE) {
-            return Err(AppError::too_many_requests(
-                MessageKey::InterpretRateLimited,
-                "interpret_rate_limited",
-                Vec::<(String, String)>::new(),
-            ));
         }
         let raw = tokio::time::timeout(
             TRANSLATE_TIMEOUT,

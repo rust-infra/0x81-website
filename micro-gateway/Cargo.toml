@@ -8,6 +8,7 @@ license = "MIT"
 
 [dependencies]
 axum = "0.8"
+redis = { version = "1.8", default-features = false, features = ["tokio-comp", "connection-manager", "script"] }
 rust-micro = { git = "https://github.com/rust-infra/rust-micro.git", branch = "main", features = ["grpc", "mdns"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

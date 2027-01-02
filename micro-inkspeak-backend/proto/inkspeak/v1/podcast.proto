@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package inkspeak.v1;
+
+import "common/v1/result.proto";
+import "inkspeak/v1/model.proto";
+
+service PodcastService {
+  rpc ResolveYouTube(ResolvePodcastRequest) returns (ResolvePodcastResponse);
+  rpc TranslateYouTube(TranslatePodcastRequest) returns (TranslatePodcastResponse);
+  rpc GetCourseTranslations(PodcastTranslationsRequest) returns (PodcastTranslationsResponse);
+  rpc GenerateCourseTranslations(PodcastTranslationsRequest) returns (PodcastTranslationsResponse);
+  rpc CreateClip(PodcastClipCreateRequest) returns (PodcastClipResponse);
+  rpc GetClip(PodcastClipGetRequest) returns (PodcastClipResponse);
+}
+
+message ResolvePodcastRequest {
+  string url = 1;
+}
+
+message ResolvePodcastResponse {
+  PodcastResolved podcast = 1;
+  common.v1.Result result = 100;
+}
+
+message TranslatePodcastRequest {
+  string video_id = 1;
+}
+
+message TranslatePodcastResponse {
+  string video_id = 1;
+  repeated string translations = 2;
+  string caption_hash = 3;
+  common.v1.Result result = 100;
+}
+
+message PodcastTranslationsRequest {
+  string episode_id = 1;
+  string source_hash = 2;
+  string title = 3;
+  repeated PodcastTurn turns = 4;
+}
+
+message PodcastTranslationsResponse {
+  string episode_id = 1;
+  string source_hash = 2;
+  repeated PodcastTranslation translations = 3;
+  bool cached = 4;
+  common.v1.Result result = 100;
+}
+
+message PodcastClipCreateRequest {
+  string text = 1;
+  optional string voice = 2;
+  optional bool enqueue = 3;
+}
+
+message PodcastClipGetRequest {
+  string key = 1;
+}
+
+message PodcastClipResponse {
+  PodcastClip clip = 1;
+  common.v1.Result result = 100;
+}

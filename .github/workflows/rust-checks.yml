@@ -1,7 +1,8 @@
 name: Rust Checks
 
 # Rust 服务的门禁（`website-rs` / `agent-api` / `micro-gateway` /
-# `micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend`）：
+# `micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend` /
+# `micro-inkspeak-backend`）：
 # fmt → clippy -D warnings → test → release build。
 #
 # **为什么需要它**：`docker-build.yml` 只验证镜像能否构建（编得过就行，不看告警）。
@@ -34,6 +35,7 @@ on:
       - "micro-auth-backend/**"
       - "micro-admin-backend/**"
       - "micro-rehearse-backend/**"
+      - "micro-inkspeak-backend/**"
       - ".github/workflows/rust-checks.yml"
   pull_request:
     paths:
@@ -43,11 +45,13 @@ on:
       - "micro-auth-backend/**"
       - "micro-admin-backend/**"
       - "micro-rehearse-backend/**"
+      - "micro-inkspeak-backend/**"
       - ".github/workflows/rust-checks.yml"
   workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
+  GATEWAY_TEST_REDIS_URL: redis://127.0.0.1:6379/0
 
 jobs:
   checks:
@@ -64,6 +68,7 @@ jobs:
             micro-auth-backend,
             micro-admin-backend,
             micro-rehearse-backend,
+            micro-inkspeak-backend,
           ]
     defaults:
       run:
@@ -92,10 +97,20 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- --deny warnings
 
+      - name: Start Redis for gateway tests
+        if: matrix.crate == 'micro-gateway'
+        run: |
+          docker run -d --rm --name gateway-redis -p 6379:6379 redis:7-alpine
+          for i in $(seq 1 30); do
+            docker exec gateway-redis redis-cli ping && exit 0
+            sleep 1
+          done
+          exit 1
+
       # 三个 crate 的单元/集成测试：
       #   - website-rs：8 个路由/缓存/请求 Host 测试
       #   - agent-api：14 个 JSON/protobuf/Result/流式/真实 gRPC transport 测试
-      #   - micro-gateway：7 个单元 + 9 个真实 gRPC 转发集成测试
+      #   - micro-gateway：真实 gRPC 转发、鉴权、身份注入与 Redis 共享限流测试
       - name: Test
         run: cargo test --all-targets
 

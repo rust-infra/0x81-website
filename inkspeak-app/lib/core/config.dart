@@ -7,9 +7,9 @@ import 'storage.dart';
 enum InkEnvironment { dev, production }
 
 const String _environmentKey = 'inkspeak_environment';
-const String _productionApiUrl = 'https://moyan.0x81.uk';
+const String _productionApiUrl = 'https://api.0x81.uk';
 const String _productionAuthUrl = 'https://auth.0x81.uk';
-const String _productionRehearseApiUrl = 'https://rehearse.0x81.uk';
+const String _productionHttpApiUrl = 'https://inkspeak.0x81.uk';
 
 /// Runtime configuration.
 ///
@@ -19,9 +19,7 @@ const String _productionRehearseApiUrl = 'https://rehearse.0x81.uk';
 class AppConfig {
   static const String _apiUrl = String.fromEnvironment('API_URL');
   static const String _authUrl = String.fromEnvironment('AUTH_URL');
-  static const String _rehearseApiUrl = String.fromEnvironment(
-    'REHEARSE_API_URL',
-  );
+  static const String _httpApiUrl = String.fromEnvironment('HTTP_API_URL');
   static const String _googleClientId =
       String.fromEnvironment('GOOGLE_CLIENT_ID');
   static const String _googleRedirectUri = String.fromEnvironment(
@@ -53,22 +51,25 @@ class AppConfig {
 
   static String devApiBase() {
     if (_apiUrl.isNotEmpty) return _apiUrl;
-    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:4323';
-    return 'http://localhost:4323';
+    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:8080';
+    return 'http://localhost:8080';
   }
 
-  static String devRehearseApiBase() {
-    if (_rehearseApiUrl.isNotEmpty) return _rehearseApiUrl;
-    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:4324';
-    return 'http://localhost:4324';
+  static String devAuthBase() {
+    if (_authUrl.isNotEmpty) return _authUrl;
+    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:4329';
+    return 'http://localhost:4329';
+  }
+
+  static String devHttpApiBase() {
+    if (_httpApiUrl.isNotEmpty) return _httpApiUrl;
+    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:4330';
+    return 'http://localhost:4330';
   }
 
   static String get apiBase {
     if (kReleaseMode) {
-      if (_apiUrl.isNotEmpty) return _apiUrl;
-      throw StateError(
-        'API_URL must be set via --dart-define for release builds',
-      );
+      return _apiUrl.isNotEmpty ? _apiUrl : _productionApiUrl;
     }
     return _environment == InkEnvironment.production
         ? _productionApiUrl
@@ -76,23 +77,22 @@ class AppConfig {
   }
 
   static String get authBase {
-    if (kReleaseMode && _authUrl.isNotEmpty) return _authUrl;
-    return _environment == InkEnvironment.production
-        ? _productionAuthUrl
-        : apiBase;
-  }
-
-  /// Rehearse backend (course podcast translations/clips/poster, port 4324).
-  static String get rehearseApiBase {
     if (kReleaseMode) {
-      if (_rehearseApiUrl.isNotEmpty) return _rehearseApiUrl;
-      throw StateError(
-        'REHEARSE_API_URL must be set via --dart-define for release builds',
-      );
+      return _authUrl.isNotEmpty ? _authUrl : _productionAuthUrl;
     }
     return _environment == InkEnvironment.production
-        ? _productionRehearseApiUrl
-        : devRehearseApiBase();
+        ? _productionAuthUrl
+        : devAuthBase();
+  }
+
+  /// Internal HTTP compatibility endpoints (STT/TTS/audio/clips/poster).
+  static String get httpApiBase {
+    if (kReleaseMode) {
+      return _httpApiUrl.isNotEmpty ? _httpApiUrl : _productionHttpApiUrl;
+    }
+    return _environment == InkEnvironment.production
+        ? _productionHttpApiUrl
+        : devHttpApiBase();
   }
 
   static String get googleClientId => _googleClientId;

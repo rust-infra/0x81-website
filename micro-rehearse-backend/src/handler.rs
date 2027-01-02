@@ -147,14 +147,11 @@ impl CoachServiceService for CoachHandler {
         ctx: Context,
         request: pb::TranslateRequest,
     ) -> MicroResult<pb::TranslateResponse> {
-        let user_id = user_id(&ctx)?;
+        let _ = user_id(&ctx)?;
         match self
             .app
             .coach
-            .translate(
-                &user_id,
-                crate::domain::model::TranslateRequest { text: request.text },
-            )
+            .translate(crate::domain::model::TranslateRequest { text: request.text })
             .await
         {
             Ok(response) => Ok(pb::TranslateResponse {
@@ -356,8 +353,8 @@ impl PodcastServiceService for PodcastHandler {
         ctx: Context,
         request: pb::PodcastTranslationsRequest,
     ) -> MicroResult<pb::PodcastTranslationsResponse> {
-        let user_id = user_id(&ctx)?;
-        match self.app.podcast.generate(&user_id, &request.into()).await {
+        let _ = user_id(&ctx)?;
+        match self.app.podcast.generate(&request.into()).await {
             Ok(response) => Ok(response.into()),
             Err(error) => Ok(pb::PodcastTranslationsResponse {
                 result: Some(error.to_rpc_result(Locale::from_ctx(&ctx))),

@@ -6,7 +6,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use micro_gateway::Gateway;
+use micro_gateway::{Gateway, RateLimitRule, RateLimiter};
 use rust_micro::{
     bytes::Bytes,
     client::Client,
@@ -575,6 +575,12 @@ fn user_auth_handler() -> Arc<dyn Handler> {
                     "name": "User One",
                     "status": "active",
                 }),
+                "second-user-token" => serde_json::json!({
+                    "userId": "user-3",
+                    "email": "user3@example.com",
+                    "name": "User Three",
+                    "status": "active",
+                }),
                 "inactive-token" => serde_json::json!({
                     "userId": "user-2",
                     "email": "disabled@example.com",
@@ -766,4 +772,65 @@ async fn user_auth_leaves_unlisted_services_open() {
         .expect("response");
     assert_eq!(response.status(), StatusCode::OK);
     server.stop().await.expect("stop");
+}
+
+#[tokio::test]
+async fn rate_limits_by_service_method_and_user() {
+    let (echo_server, auth_server, gateway) = gateway_with_user_auth().await;
+    let limiter =
+        RateLimiter::in_memory_for_tests(vec![RateLimitRule::new("echo", "Echo.Call", 2, 60)]);
+    let gateway = gateway.with_rate_limiter(limiter);
+    let app = gateway.router();
+
+    for _ in 0..2 {
+        let response = app
+            .clone()
+            .oneshot(user_auth_request("echo", Some("Bearer valid-token")))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    let response = app
+        .clone()
+        .oneshot(user_auth_request("echo", Some("Bearer valid-token")))
+        .await
+        .expect("rate limited");
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(response.headers().get("retry-after").is_some());
+    let body = response_json(response).await;
+    assert_eq!(body["code"], 429);
+    assert_eq!(body["detail"], "rate limit exceeded");
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1")
+                .header("Micro-Service", "echo")
+                .header("Micro-Method", "Echo.Call")
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer valid-token")
+                .header("Accept-Language", "zh-CN")
+                .body(Body::from("{}"))
+                .expect("request"),
+        )
+        .await
+        .expect("localized rate limited");
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        response_json(response).await["detail"],
+        "请求过于频繁，请稍后再试"
+    );
+
+    let response = app
+        .clone()
+        .oneshot(user_auth_request("echo", Some("Bearer second-user-token")))
+        .await
+        .expect("other user");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    echo_server.stop().await.expect("stop echo");
+    auth_server.stop().await.expect("stop auth");
 }

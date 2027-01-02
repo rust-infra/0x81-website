@@ -4,7 +4,7 @@
 
 ## 公网入口
 
-- `api.0x81.uk`：通用公网入口，经 `website-rs` 反代到本容器 `:8080`，按 `Micro-Service` 路由到 `micro-admin-backend`、`micro-rehearse-backend`、`agent-api` 等服务。
+- `api.0x81.uk`：通用公网入口，经 `website-rs` 反代到本容器 `:8080`，按 `Micro-Service` 路由到 `micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`、`agent-api` 等服务。
 - `agent.0x81.uk`：Agent API 专用别名，同样经 `website-rs` 反代到本容器 `:8080`。
 - Cloudflare 侧使用一层子域 DNS（**Proxied**）、SSL/TLS **Full (strict)**、**Always Use HTTPS**；API 响应不能被缓存（源站已返回 `Cache-Control: no-store`，边缘仍应绕过缓存），且不要剥离 `Micro-Service`、`Micro-Method`、`X-Admin-Token`、`Authorization`、`Accept-Language`、`Content-Type` 等请求头。
 
@@ -30,6 +30,11 @@
   `AuthService.VerifyToken` 校验，失败统一返回 `401`/`503`。校验通过后网关剥离客户端
   传入的 `X-User-*` 与 `Authorization`，再注入 `X-User-Id` / `X-User-Status` /
   `X-User-Email` / `X-User-Name`。网关不持有 `AUTH_JWT_SECRET`，不本地验签。
+- 限流：`GATEWAY_RATE_LIMITS` 按 `service:method:limit:window_secs[:user_id]` 配置规则，逗号分隔；
+  `service` / `method` / `user_id` 支持 `*` 通配，计数桶按
+  `(Micro-Service, Micro-Method, verified userId)` 隔离，未认证请求使用 `-`。计数由共享 Redis
+  （`GATEWAY_REDIS_URL`）中的原子 Lua 脚本完成，`INCR` + `PEXPIRE` 实现固定窗口；
+  超限返回 HTTP `429`、`Retry-After` 与本地化 `Micro-Error`，Redis 不可用时命中规则的请求返回 `503`。
 - 当前只支持 unary RPC（`Client::call_raw`）；`StreamRun` 等服务端流方法暂不能通过
   `/api/v1` 调用，需要直连 rust-micro gRPC。
 - 内部服务的领域错误（例如 `common.v1.Result`）由服务放在 200 JSON 响应体中，网关原样返回；
@@ -79,6 +84,8 @@ curl -sS -X POST http://127.0.0.1:8080/api/v1 \
 | `GATEWAY_AUTH_TOKEN` | 无（列表非空时必填） | 共享鉴权 token；为空时受保护服务返回 `503` |
 | `GATEWAY_USER_AUTH_SERVICES` | 空 | 需要用户 JWT 的服务名，逗号分隔，如 `micro-rehearse-backend` |
 | `GATEWAY_USER_AUTH_SERVICE` | `micro-auth-backend` | 提供 `AuthService.VerifyToken` 的认证服务名 |
+| `GATEWAY_REDIS_URL` | `redis://127.0.0.1:6379/0` | 限流 Redis 连接串；compose 覆盖为 `redis://micro-redis:6379/0` |
+| `GATEWAY_RATE_LIMITS` | 空 | 限流规则，如 `micro-inkspeak-backend:PodcastService.GenerateCourseTranslations:6:60`；`*` 可匹配任意 service/method/user |
 | `MICRO_TRANSPORT` | `grpc` | 网关对内的 rust-micro transport |
 | `MICRO_REGISTRY` | 由 rust-micro 决定（mDNS） | 服务发现，如 `mdns` / `etcd` / `consul` |
 
@@ -98,3 +105,9 @@ cargo test
 ```
 
 `tests/gateway.rs` 使用真实 `GrpcTransport`、内存 registry 和后端 `Server` 覆盖 JSON 原样转发、响应原样返回、header 路由、别名、错误映射、body 上限、管理端静态令牌鉴权、用户 JWT 鉴权与 `X-User-*` 注入/伪造头剥离（401/503/别名绕过/语言本地化）与 `/health`。
+
+Redis 共享计数测试在设置 `GATEWAY_TEST_REDIS_URL` 时运行，例如：
+
+```bash
+GATEWAY_TEST_REDIS_URL=redis://127.0.0.1:56379/0 cargo test redis_limiter_shares_counters_across_instances
+```

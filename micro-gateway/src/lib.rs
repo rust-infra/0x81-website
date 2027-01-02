@@ -11,8 +11,12 @@
 #![forbid(unsafe_code)]
 
 pub mod config;
+pub mod rate_limit;
 
 pub use config::{Config, ConfigError};
+pub use rate_limit::{
+    RateLimitError, RateLimitExceeded, RateLimitOutcome, RateLimitRule, RateLimiter,
+};
 
 use axum::{
     Json, Router,
@@ -50,6 +54,7 @@ pub struct Gateway {
     auth_token: String,
     user_auth_services: Vec<String>,
     user_auth_service: String,
+    rate_limiter: RateLimiter,
 }
 
 impl Gateway {
@@ -64,6 +69,7 @@ impl Gateway {
             auth_token: String::new(),
             user_auth_services: Vec::new(),
             user_auth_service: DEFAULT_USER_AUTH_SERVICE.to_owned(),
+            rate_limiter: RateLimiter::default(),
         }
     }
 
@@ -123,6 +129,13 @@ impl Gateway {
         self
     }
 
+    /// Configures the gateway-level rate limiter.
+    #[must_use]
+    pub fn with_rate_limiter(mut self, rate_limiter: RateLimiter) -> Self {
+        self.rate_limiter = rate_limiter;
+        self
+    }
+
     /// Builds the gateway router: `ANY /api/v1` plus `GET /health`.
     pub fn router(&self) -> Router {
         Router::new()
@@ -165,6 +178,28 @@ async fn forward(State(gateway): State<Gateway>, headers: HeaderMap, body: Bytes
         Err(response) => return response,
     };
     let context = context_from_headers(&headers, identity.as_ref());
+    match gateway
+        .rate_limiter
+        .check(
+            service,
+            endpoint,
+            identity.as_ref().map(|user| user.user_id.as_str()),
+        )
+        .await
+    {
+        RateLimitOutcome::Allowed => {}
+        RateLimitOutcome::Exceeded(limit) => {
+            return rate_limit_error(limit, auth_locale(&headers));
+        }
+        RateLimitOutcome::Unavailable => {
+            tracing::warn!(
+                service,
+                method = endpoint,
+                "gateway rate limit backend unavailable"
+            );
+            return rate_limit_unavailable_error(auth_locale(&headers));
+        }
+    }
     match gateway
         .client
         .call_raw(&context, service, endpoint, body, CONTENT_TYPE_JSON)
@@ -347,6 +382,26 @@ fn auth_message(failure: AuthFailure, locale: AuthLocale) -> &'static str {
         (AuthFailure::AuthServiceUnavailable, AuthLocale::En) => "auth service unavailable",
         (AuthFailure::AuthServiceUnavailable, AuthLocale::ZhCn) => "认证服务不可用",
     }
+}
+
+fn rate_limit_error(limit: RateLimitExceeded, locale: AuthLocale) -> Response {
+    let message = match locale {
+        AuthLocale::En => "rate limit exceeded",
+        AuthLocale::ZhCn => "请求过于频繁，请稍后再试",
+    };
+    let mut response = error_response(&Error::new(GATEWAY_ID, 429, message, "Too Many Requests"));
+    if let Ok(value) = HeaderValue::from_str(&limit.retry_after_secs.to_string()) {
+        response.headers_mut().insert("retry-after", value);
+    }
+    response
+}
+
+fn rate_limit_unavailable_error(locale: AuthLocale) -> Response {
+    let message = match locale {
+        AuthLocale::En => "rate limit service unavailable",
+        AuthLocale::ZhCn => "限流服务暂不可用",
+    };
+    error_response(&Error::new(GATEWAY_ID, 503, message, "Service Unavailable"))
 }
 
 fn bearer_token(headers: &HeaderMap) -> Option<&str> {

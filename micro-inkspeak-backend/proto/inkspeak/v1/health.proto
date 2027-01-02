@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package inkspeak.v1;
+
+import "common/v1/result.proto";
+
+service HealthService {
+  rpc Health(HealthRequest) returns (HealthResponse);
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  string status = 1;
+  string service = 2;
+  string version = 3;
+  string database = 4;
+  common.v1.Result result = 100;
+}

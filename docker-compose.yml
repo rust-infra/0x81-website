@@ -44,9 +44,13 @@ services:
 
   inkspeak-web:
     # InkSpeak 产品站（inkspeak.0x81.uk）。Astro 静态站 + Caddy，端口 4328。
+    # `/api/*` 是二进制/multipart 兼容端点（STT/TTS、音频、数字人海报/视频）；
+    # 业务 JSON API 统一经 api.0x81.uk → micro-gateway。
     build: ./inkspeak-web
     ports:
       - "4328:4328"
+    depends_on:
+      - micro-inkspeak-backend
     restart: unless-stopped
     logging: *default-logging
 
@@ -68,6 +72,21 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+
+  micro-redis:
+    # micro-gateway 限流计数器。计数只需覆盖当前窗口，不持久化。
+    image: ${GATEWAY_REDIS_IMAGE:-redis:7-alpine}
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${GATEWAY_REDIS_PORT:-56379}:6379"
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
 
   rehearse-db-init:
     # 幂等创建职演独立库；已有数据卷也能补建（Postgres 的 initdb 脚本只在空卷跑）。
@@ -316,6 +335,44 @@ services:
       retries: 3
       start_period: 5s
 
+  micro-inkspeak-backend:
+    # InkSpeak 业务后端（proto-first RPC + 内部 HTTP 兼容端点）。
+    # RPC 经 micro-gateway 的 api.0x81.uk 进入；二进制/multipart 经 inkspeak-web
+    # 的 /api/* 反代进入。共享 moyan 库与 /data/podcast 音频缓存卷。
+    build:
+      context: .
+      dockerfile: micro-inkspeak-backend/Dockerfile
+    ports:
+      - "4330:4330"
+    environment:
+      - INKSPEAK_SERVICE_NAME=${INKSPEAK_SERVICE_NAME:-micro-inkspeak-backend}
+      - INKSPEAK_SERVICE_VERSION=${INKSPEAK_SERVICE_VERSION:-1.0.0}
+      - INKSPEAK_HTTP_ADDR=0.0.0.0:4330
+      - INKSPEAK_DATABASE_URL=${INKSPEAK_DATABASE_URL:-postgres://moyan:${MOYAN_POSTGRES_PASSWORD:-moyan}@moyan-postgres:5432/${MOYAN_POSTGRES_DB:-moyan}?sslmode=disable}
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://micro-auth-backend:4326}
+      - DIGITAL_HUMAN_URL=${DIGITAL_HUMAN_URL:-}
+      - PODCAST_CACHE_DIR=/data/podcast
+      - MOYAN_LLM_PROXY=${MOYAN_LLM_PROXY:-}
+      - MICRO_TRANSPORT=grpc
+      - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
+      - MICRO_SERVER_ADDRESS=0.0.0.0:0
+      - RUST_LOG=${RUST_LOG:-info}
+    volumes:
+      - ${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z
+    depends_on:
+      moyan-postgres:
+        condition: service_healthy
+      micro-auth-backend:
+        condition: service_started
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4330/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
   rehearse-web:
     # 职演 Web / Telegram Mini App 前端（Expo Web 产物 + Caddy）。
     #
@@ -394,15 +451,24 @@ services:
       - GATEWAY_AUTH_SERVICES=${GATEWAY_AUTH_SERVICES:-micro-admin-backend}
       - GATEWAY_AUTH_HEADER=${GATEWAY_AUTH_HEADER:-X-Admin-Token}
       - GATEWAY_AUTH_TOKEN=${AUTH_ADMIN_TOKEN:?AUTH_ADMIN_TOKEN is required}
-      - GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend}
+      - GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend,micro-inkspeak-backend}
       - GATEWAY_USER_AUTH_SERVICE=${GATEWAY_USER_AUTH_SERVICE:-micro-auth-backend}
+      - GATEWAY_REDIS_URL=${GATEWAY_REDIS_URL:-redis://micro-redis:6379/0}
+      - GATEWAY_RATE_LIMITS=${GATEWAY_RATE_LIMITS:-micro-inkspeak-backend:PodcastService.GenerateCourseTranslations:6:60,micro-rehearse-backend:PodcastService.GenerateTranslations:6:60,micro-rehearse-backend:CoachService.Translate:60:60}
       - MICRO_TRANSPORT=grpc
       - MICRO_REGISTRY=${MICRO_REGISTRY:-mdns}
       - RUST_LOG=${RUST_LOG:-info}
     depends_on:
-      - agent-api
-      - micro-auth-backend
-      - micro-admin-backend
+      micro-redis:
+        condition: service_healthy
+      agent-api:
+        condition: service_started
+      micro-auth-backend:
+        condition: service_started
+      micro-admin-backend:
+        condition: service_started
+      micro-inkspeak-backend:
+        condition: service_started
     restart: unless-stopped
     logging: *default-logging
     healthcheck:

@@ -554,7 +554,7 @@ class _RehearsePodcastPlayerScreenState
         final source = resolvePodcastClipSource(
           clip,
           token,
-          AppConfig.rehearseApiBase,
+          AppConfig.httpApiBase,
         );
         if (source != null) {
           final played = await _playClipSource(

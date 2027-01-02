@@ -5,7 +5,7 @@ mod postgres;
 mod sqlite;
 mod sqlite_migration;
 
-#[cfg(test)]
+pub use postgres::PostgresRepositories;
 pub use sqlite::SqliteRepositories;
 
 use std::sync::Arc;

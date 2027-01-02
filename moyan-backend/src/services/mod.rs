@@ -15,7 +15,7 @@ mod interview_ocr;
 mod interview_profile;
 pub use interview_ocr::InterviewOcrService;
 pub use interview_profile::InterviewProfileService;
-pub(crate) mod llm_client;
+pub mod llm_client;
 mod podcast;
 mod settings;
 mod stt;

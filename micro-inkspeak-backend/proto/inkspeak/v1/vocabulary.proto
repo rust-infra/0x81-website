@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package inkspeak.v1;
+
+import "common/v1/result.proto";
+import "inkspeak/v1/model.proto";
+
+service VocabularyService {
+  rpc ListDecks(ListDecksRequest) returns (ListDecksResponse);
+  rpc CreateDeck(CreateDeckRequest) returns (DeckResponse);
+  rpc UpdateDeck(UpdateDeckRequest) returns (DeckResponse);
+  rpc DeleteDeck(DeleteDeckRequest) returns (DeleteDeckResponse);
+  rpc ListCards(ListCardsRequest) returns (ListCardsResponse);
+  rpc CreateCard(CreateCardRequest) returns (CardResponse);
+  rpc UpdateCard(UpdateCardRequest) returns (CardResponse);
+  rpc DeleteCard(DeleteCardRequest) returns (DeleteCardResponse);
+  rpc ListStudyCards(ListStudyCardsRequest) returns (ListStudyCardsResponse);
+  rpc GetStudyQueue(GetStudyQueueRequest) returns (GetStudyQueueResponse);
+  rpc UpsertCardProgress(UpsertCardProgressRequest) returns (CardProgressResponse);
+  rpc CreateReviewLog(CreateReviewLogRequest) returns (CreateReviewLogResponse);
+  rpc GetDailyTrend(GetDailyTrendRequest) returns (GetDailyTrendResponse);
+}
+
+message ListDecksRequest {}
+
+message ListDecksResponse {
+  repeated Deck decks = 1;
+  common.v1.Result result = 100;
+}
+
+message CreateDeckRequest {
+  string name = 1;
+  optional string description = 2;
+  optional string color = 3;
+}
+
+message UpdateDeckRequest {
+  string deck_id = 1;
+  optional string name = 2;
+  optional string description = 3;
+  optional string color = 4;
+}
+
+message DeleteDeckRequest {
+  string deck_id = 1;
+}
+
+message DeleteDeckResponse {
+  common.v1.Result result = 100;
+}
+
+message DeckResponse {
+  Deck deck = 1;
+  common.v1.Result result = 100;
+}
+
+message ListCardsRequest {
+  string deck_id = 1;
+}
+
+message ListCardsResponse {
+  repeated Card cards = 1;
+  common.v1.Result result = 100;
+}
+
+message CreateCardRequest {
+  string deck_id = 1;
+  string front = 2;
+  string back = 3;
+  optional string pronunciation = 4;
+  repeated string tags = 5;
+  repeated CardExampleInput examples = 6;
+}
+
+message UpdateCardRequest {
+  string card_id = 1;
+  optional string front = 2;
+  optional string back = 3;
+  optional string pronunciation = 4;
+  StringList tags = 5;
+  CardExampleList examples = 6;
+  bool clear_pronunciation = 7;
+}
+
+message DeleteCardRequest {
+  string card_id = 1;
+}
+
+message DeleteCardResponse {
+  common.v1.Result result = 100;
+}
+
+message CardResponse {
+  Card card = 1;
+  common.v1.Result result = 100;
+}
+
+message ListStudyCardsRequest {
+  string deck_id = 1;
+}
+
+message ListStudyCardsResponse {
+  repeated StudyCard cards = 1;
+  common.v1.Result result = 100;
+}
+
+message GetStudyQueueRequest {}
+
+message GetStudyQueueResponse {
+  StudyQueue queue = 1;
+  common.v1.Result result = 100;
+}
+
+message UpsertCardProgressRequest {
+  string card_id = 1;
+  string srs_status = 2;
+  double interval = 3;
+  int32 repetitions = 4;
+  double ease_factor = 5;
+  string due_date = 6;
+  optional string last_reviewed_at = 7;
+}
+
+message CardProgressResponse {
+  CardProgress progress = 1;
+  common.v1.Result result = 100;
+}
+
+message CreateReviewLogRequest {
+  string card_id = 1;
+  string deck_id = 2;
+  string rating = 3;
+  optional int32 time_ms = 4;
+}
+
+message CreateReviewLogResponse {
+  ReviewLog review_log = 1;
+  common.v1.Result result = 100;
+}
+
+message GetDailyTrendRequest {
+  int64 days = 1;
+}
+
+message GetDailyTrendResponse {
+  repeated DailyTrendPoint points = 1;
+  common.v1.Result result = 100;
+}

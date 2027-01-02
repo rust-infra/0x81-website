@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::rate_limit::RateLimitRule;
+
 const DEFAULT_SERVICE_NAME: &str = "micro-gateway";
 const DEFAULT_SERVICE_VERSION: &str = "1.0.0";
 const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
@@ -10,6 +12,7 @@ const DEFAULT_MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 const DEFAULT_AUTH_SERVICES: &str = "micro-admin-backend";
 const DEFAULT_AUTH_HEADER: &str = "X-Admin-Token";
 const DEFAULT_USER_AUTH_SERVICE: &str = "micro-auth-backend";
+const DEFAULT_REDIS_URL: &str = "redis://127.0.0.1:6379/0";
 
 /// Runtime configuration read from `GATEWAY_*` and `MICRO_*` variables.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +39,11 @@ pub struct Config {
     /// rust-micro service that verifies user JWTs
     /// (`GATEWAY_USER_AUTH_SERVICE`).
     pub user_auth_service: String,
+    /// Redis URL backing gateway rate limits (`GATEWAY_REDIS_URL`).
+    pub redis_url: String,
+    /// Per `(service, method, userId)` fixed-window rate limit rules
+    /// (`GATEWAY_RATE_LIMITS`).
+    pub rate_limits: Vec<RateLimitRule>,
 }
 
 /// Configuration parsing failure.
@@ -48,6 +56,13 @@ pub enum ConfigError {
         /// Raw value that failed to parse.
         value: String,
     },
+    /// A rate-limit rule was malformed.
+    InvalidRateLimit {
+        /// Rule text that failed to parse.
+        value: String,
+        /// Why the rule was rejected.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for ConfigError {
@@ -57,6 +72,12 @@ impl fmt::Display for ConfigError {
                 write!(
                     formatter,
                     "{name} must be a positive integer, got {value:?}"
+                )
+            }
+            Self::InvalidRateLimit { value, reason } => {
+                write!(
+                    formatter,
+                    "invalid GATEWAY_RATE_LIMITS rule {value:?}: {reason}"
                 )
             }
         }
@@ -103,6 +124,8 @@ impl Config {
             ),
             user_auth_service: value("GATEWAY_USER_AUTH_SERVICE")
                 .unwrap_or_else(|| DEFAULT_USER_AUTH_SERVICE.to_owned()),
+            redis_url: value("GATEWAY_REDIS_URL").unwrap_or_else(|| DEFAULT_REDIS_URL.to_owned()),
+            rate_limits: parse_rate_limits(lookup("GATEWAY_RATE_LIMITS"))?,
         })
     }
 
@@ -121,6 +144,52 @@ impl Config {
             .iter()
             .any(|candidate| candidate.eq_ignore_ascii_case(service.trim()))
     }
+}
+
+fn parse_rate_limits(raw: Option<String>) -> Result<Vec<RateLimitRule>, ConfigError> {
+    let Some(raw) = raw else {
+        return Ok(Vec::new());
+    };
+    let mut rules = Vec::new();
+    for entry in raw.split([',', '\n']) {
+        let entry = entry.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = entry.split(':').map(str::trim).collect();
+        if parts.len() < 4 || parts.len() > 5 {
+            return Err(ConfigError::InvalidRateLimit {
+                value: entry.to_owned(),
+                reason: "expected service:method:limit:window_secs[:user_id]",
+            });
+        }
+        if parts[0].is_empty() || parts[1].is_empty() {
+            return Err(ConfigError::InvalidRateLimit {
+                value: entry.to_owned(),
+                reason: "service and method must not be empty",
+            });
+        }
+        let limit = parts[2].parse::<u32>().ok().filter(|value| *value > 0);
+        let Some(limit) = limit else {
+            return Err(ConfigError::InvalidRateLimit {
+                value: entry.to_owned(),
+                reason: "limit must be a positive integer",
+            });
+        };
+        let window_secs = parts[3].parse::<u64>().ok().filter(|value| *value > 0);
+        let Some(window_secs) = window_secs else {
+            return Err(ConfigError::InvalidRateLimit {
+                value: entry.to_owned(),
+                reason: "window_secs must be a positive integer",
+            });
+        };
+        let mut rule = RateLimitRule::new(parts[0], parts[1], limit, window_secs);
+        if let Some(user_id) = parts.get(4).filter(|value| !value.is_empty()) {
+            rule = rule.for_user(*user_id);
+        }
+        rules.push(rule);
+    }
+    Ok(rules)
 }
 
 fn parse_auth_services(raw: String) -> Vec<String> {
@@ -176,6 +245,8 @@ mod tests {
         assert_eq!(config.auth_token, "");
         assert!(config.user_auth_services.is_empty());
         assert_eq!(config.user_auth_service, "micro-auth-backend");
+        assert_eq!(config.redis_url, "redis://127.0.0.1:6379/0");
+        assert!(config.rate_limits.is_empty());
         assert!(config.requires_auth("micro-admin-backend"));
         assert!(config.requires_auth("Micro-Admin-Backend"));
         assert!(!config.requires_auth("agent-api"));
@@ -195,6 +266,11 @@ mod tests {
             "GATEWAY_AUTH_TOKEN" => Some("secret".to_owned()),
             "GATEWAY_USER_AUTH_SERVICES" => Some(" micro-rehearse-backend , other , , ".to_owned()),
             "GATEWAY_USER_AUTH_SERVICE" => Some("auth".to_owned()),
+            "GATEWAY_REDIS_URL" => Some("redis://redis.internal:6380/2".to_owned()),
+            "GATEWAY_RATE_LIMITS" => Some(
+                "micro-inkspeak-backend:PodcastService.GenerateCourseTranslations:6:60, *:CoachService.Turn:100:60:user-1"
+                    .to_owned(),
+            ),
             _ => None,
         })
         .expect("config");
@@ -211,6 +287,16 @@ mod tests {
             vec!["micro-rehearse-backend", "other"]
         );
         assert_eq!(config.user_auth_service, "auth");
+        assert_eq!(config.redis_url, "redis://redis.internal:6380/2");
+        assert_eq!(config.rate_limits.len(), 2);
+        assert_eq!(config.rate_limits[0].service, "micro-inkspeak-backend");
+        assert_eq!(
+            config.rate_limits[0].method,
+            "podcastservice.generatecoursetranslations"
+        );
+        assert_eq!(config.rate_limits[0].limit, 6);
+        assert_eq!(config.rate_limits[0].window_secs, 60);
+        assert_eq!(config.rate_limits[1].user_id.as_deref(), Some("user-1"));
         assert!(config.requires_auth("other"));
         assert!(config.requires_user_auth("micro-rehearse-backend"));
         assert!(!config.requires_auth("agent-api"));
@@ -237,6 +323,25 @@ mod tests {
                     name: "GATEWAY_MAX_BODY_BYTES",
                     value: value.to_owned(),
                 })
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_rate_limit_rules() {
+        for value in [
+            "svc:Method:6",
+            "svc:Method:0:60",
+            "svc:Method:6:0",
+            ":Method:6:60",
+            "svc::6:60",
+        ] {
+            let result = Config::from_lookup(|name| {
+                (name == "GATEWAY_RATE_LIMITS").then(|| value.to_owned())
+            });
+            assert!(
+                matches!(result, Err(ConfigError::InvalidRateLimit { .. })),
+                "{value} should be rejected"
             );
         }
     }

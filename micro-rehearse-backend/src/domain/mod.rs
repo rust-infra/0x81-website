@@ -3,7 +3,6 @@ pub mod digital_human;
 pub mod errors;
 pub mod guards;
 pub mod i18n;
-pub mod limiter;
 pub mod material;
 pub mod model;
 pub mod podcast;

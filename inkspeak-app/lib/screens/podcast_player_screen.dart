@@ -82,7 +82,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
       final player = context.read<PodcastPlayerController>();
       final resumeMs = await player.ensure(
         videoId: resolved.videoId,
-        url: '${AppConfig.apiBase}${resolved.audioUrl}',
+        url: '${AppConfig.httpApiBase}${resolved.audioUrl}',
         youtubeUrl: url,
         title: resolved.title,
         channel: resolved.channel ?? widget.channel ?? '',

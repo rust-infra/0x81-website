@@ -236,7 +236,7 @@ message HealthResponse {
 | `MICRO_REGISTRY` / `MICRO_TRANSPORT` / `MICRO_SERVER_ADDRESS` | `micro-auth-backend` | 默认 `mdns` / `grpc`；compose 设 `MICRO_SERVER_ADDRESS=0.0.0.0:0` |
 | `AUTH_SERVICE_URL` | `moyan-backend`、`micro-rehearse-backend` HTTP 兼容层 | `http://micro-auth-backend:4326`；用于调用 `/internal/auth/verify`（网关走 registry，不读该变量） |
 | `MOYAN_INTERNAL_TOKEN` | `moyan-backend` | `/internal/users/ensure` 的共享令牌；compose 复用 `AUTH_ADMIN_TOKEN` |
-| `GATEWAY_USER_AUTH_SERVICES` | `micro-gateway` | 需要用户 JWT 校验的服务列表；代码默认空，compose 默认 `micro-rehearse-backend` |
+| `GATEWAY_USER_AUTH_SERVICES` | `micro-gateway` | 需要用户 JWT 校验的服务列表；代码默认空，compose 默认 `micro-rehearse-backend,micro-inkspeak-backend` |
 | `GATEWAY_USER_AUTH_SERVICE` | `micro-gateway` | 校验服务名，默认 `micro-auth-backend` |
 | `PROXY_UPSTREAM_AUTH` | `website-rs` / compose | `micro-auth-backend`（`auth.0x81.uk` 映射到 4326） |
 | `VITE_AUTH_URL` | `moyan-web` 本地开发 | 如 `http://127.0.0.1:4329`；生产同源留空，由 Caddy `/api/auth/*` 分流 |
@@ -244,7 +244,7 @@ message HealthResponse {
 - compose 新增 `micro-auth-backend`：容器内监听 `4326`；本地 dev 映射 `4329:4326`，生产不发布宿主端口。`website-rs` 的 `PROXY_UPSTREAM_AUTH` 已切到 `micro-auth-backend`。
 - `moyan-web`、`rehearse-web` 的 Caddy 都把 `/api/auth/*` 反代到 `micro-auth-backend:4326`；`rehearse-app` 未配置 `AUTH_URL` 时本地回落 `http://<host>:4329`。
 - `moyan-backend` 已删除 `/api/auth/*`、`/api/admin/*`、`JWT_SECRET` / `AUTH_JWT_SECRET` 与 `jsonwebtoken` 依赖，改为 `AUTH_SERVICE_URL` + `MOYAN_INTERNAL_TOKEN`；`micro-rehearse-backend` 不持有 `AUTH_JWT_SECRET`。
-- 网关只新增用户鉴权服务列表与身份头配置，不读取 `AUTH_JWT_SECRET`；`micro-gateway` 默认 `GATEWAY_USER_AUTH_SERVICES` 为空，compose 设为 `micro-rehearse-backend`。
+- 网关只新增用户鉴权服务列表与身份头配置，不读取 `AUTH_JWT_SECRET`；`micro-gateway` 默认 `GATEWAY_USER_AUTH_SERVICES` 为空，compose 设为 `micro-rehearse-backend,micro-inkspeak-backend`。
 
 ## 8. 实施阶段
 

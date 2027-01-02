@@ -102,6 +102,11 @@ jobs:
             context: ./micro-rehearse-backend
             rust_image: rust:1.99-bookworm
             debian_image: debian:trixie-slim
+          - name: micro-inkspeak-backend
+            context: .
+            dockerfile: micro-inkspeak-backend/Dockerfile
+            rust_image: rust:1.99-bookworm
+            debian_image: debian:trixie-slim
 
     steps:
       - name: Checkout

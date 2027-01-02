@@ -46,6 +46,7 @@ Future<void> main() async {
           InkApiClient(
             baseUrl: AppConfig.apiBase,
             authBase: AppConfig.authBase,
+            httpBase: AppConfig.httpApiBase,
             getToken: () async => authController.token,
           ),
         );
@@ -93,6 +94,7 @@ Future<void> restartInkSpeakApp() async {
           InkApiClient(
             baseUrl: AppConfig.apiBase,
             authBase: AppConfig.authBase,
+            httpBase: AppConfig.httpApiBase,
             getToken: () async => authController.token,
           ),
         );
@@ -128,7 +130,8 @@ class InkSpeakApp extends StatelessWidget {
       title: 'InkSpeak',
       debugShowCheckedModeBanner: false,
       theme: buildInkTheme(themeController.colors),
-      builder: (context, child) => PromoFlash.wrap(child ?? const SizedBox.shrink()),
+      builder: (context, child) =>
+          PromoFlash.wrap(child ?? const SizedBox.shrink()),
       home: const _RootGate(),
     );
   }

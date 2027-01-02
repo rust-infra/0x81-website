@@ -9,14 +9,14 @@ Host 分流网关 + 多个产品站点与服务：
 | `crab.0x81.uk` | `crab-web` | CrabBridge 产品落地页 |
 | `rust-micro.0x81.uk` | `micro-web` | **rust-micro 产品落地页**。go-micro v5 的地道 Rust 移植（`micro-web/`，Astro 静态站，端口 `4326`） |
 | `memory.0x81.uk` | `memory-web` | **auto-memory-rs 产品落地页**。本地优先的 Rust 知识库，Obsidian Markdown 经 SQLite 与 MCP 提供给 AI Agent（`memory-web/`，Astro 静态站，端口 `4327`） |
-| `inkspeak.0x81.uk` | `inkspeak-web` | **InkSpeak 产品落地页**。暖纸 / 暮色双主题、中英双语，含可交互三轮口语样本（`inkspeak-web/`，Astro 静态站，端口 `4328`） |
+| `inkspeak.0x81.uk` | `inkspeak-web` | **InkSpeak 产品落地页 / 媒体 API**。暖纸 / 暮色双主题、中英双语（`inkspeak-web/`，Astro 静态站 + Caddy，端口 `4328`）；`/api/*` → `micro-inkspeak-backend:4330` 二进制/multipart 兼容端点 |
 | `moyan.0x81.uk` | `moyan-web` | 墨言（词汇 / 打字训练） |
 | `admin-moyan.0x81.uk` | `moyan-admin` | 墨言 / 职演管理后台（`:5001`；`/api/admin/files/*` → `micro-admin-backend:4325`，其余 `/api/*` → `micro-gateway:8080`）。旧名 `admin.moyan.0x81.uk` 也路由到 5001 |
 | `auth.0x81.uk` | `micro-auth-backend` | **统一登录 / JWT 入口**。独立 auth 服务直接监听内部 HTTP `:4326`（不经前端）；Google / Kimi / Telegram 登录、`/api/auth/*` 与 `AuthService.VerifyToken` 都在这里。设计见 `docs/superpowers/specs/2027-01-02-micro-auth-backend-design.md` |
 | `rehearse.0x81.uk` | `rehearse-web` | **职演 Web / API**。域名指向 Caddy（`rehearse-web`，容器内部监听 `:4324`）：`/api/v1` → `micro-gateway:8080`，`/api/rehearse/*` → `micro-rehearse-backend:4324`，`/api/auth/*` → `micro-auth-backend:4326`，其余路径是 Expo Web 产物（Telegram Mini App）。设计见 `docs/superpowers/specs/2027-01-02-micro-rehearse-backend-design.md` |
 | `docker.0x81.uk` | `portainer` | Docker 管理面板（Portainer，容器内 HTTP `:9000`，不对外发布宿主机端口）。经 `website-rs` 反代；**必须套 Cloudflare Access**（挂 `docker.sock` = 宿主机 root 等价） |
 | `prometheus.0x81.uk` | `prometheus` | 监控查询 UI（Prometheus 自带页面，容器内 HTTP `:9090`，不对外发布宿主机端口）。抓取 `website-rs:9100`；UI 经 `website-rs` 反代，**必须套 Cloudflare Access** |
-| `api.0x81.uk` | `micro-gateway` | **通用 API 公网入口**。`ANY /api/v1` 按 `Micro-Service` / `Micro-Method` header 路由到 compose 内的 rust-micro 服务（`micro-admin-backend`、`micro-rehearse-backend`、`agent-api` 等），按服务列表完成鉴权。不发布宿主机端口 |
+| `api.0x81.uk` | `micro-gateway` | **通用 API 公网入口**。`ANY /api/v1` 按 `Micro-Service` / `Micro-Method` header 路由到 compose 内的 rust-micro 服务（`micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`、`agent-api` 等），按服务列表完成鉴权与限流。不发布宿主机端口 |
 | `agent.0x81.uk` | `micro-gateway` → `agent-api` | **Agent API**。`micro-gateway` 暴露 HTTP `ANY /api/v1`（`Micro-Service` / `Micro-Method` header 路由），经 rust-micro gRPC transport 转发给 `agent-api`（Tact agent，内部 `:4325`）。两者都不发布宿主机端口 |
 
 ## 架构
@@ -34,7 +34,7 @@ website-rs :80/:443（Axum：Host 路由 / TLS / CORS / 压缩）
   ├─ crab.0x81.uk                 → crab-web :4322（Astro/Bun）
   ├─ rust-micro.0x81.uk           → micro-web :4326（Caddy）
   ├─ memory.0x81.uk               → memory-web :4327（Caddy）
-  ├─ inkspeak.0x81.uk             → inkspeak-web :4328（Caddy）
+  ├─ inkspeak.0x81.uk             → inkspeak-web :4328（Caddy；/api/* → micro-inkspeak-backend :4330）
   ├─ moyan.0x81.uk                → moyan-web :5000（Caddy）
   ├─ auth.0x81.uk                 → micro-auth-backend :4326（统一登录 / JWT）
   ├─ api.0x81.uk                  → micro-gateway :8080（通用 /api/v1）
@@ -51,19 +51,23 @@ API 请求路径：
         └──► micro-gateway :8080（按 Micro-Service / Micro-Method 路由）
                ├─ 管理端 X-Admin-Token 校验 → micro-admin-backend（RPC + :4325 音频下载）
                ├─ 用户 JWT：调 micro-auth-backend VerifyToken → 注入 X-User-* → micro-rehearse-backend（RPC + :4324 兼容 HTTP）
+               ├─ 用户 JWT：调 micro-auth-backend VerifyToken → 注入 X-User-* → micro-inkspeak-backend（RPC + :4330 兼容 HTTP）
+               ├─ 限流：Redis 固定窗口，按 (Micro-Service, Micro-Method, userId) 计数
                └─ Agent → agent-api :4325（Tact agent，gRPC transport）
 
 持久层
   ├─ Postgres moyan-postgres
-  │    ├─ database `moyan`    ← moyan-backend / micro-auth-backend / micro-admin-backend
+  │    ├─ database `moyan`    ← moyan-backend / micro-auth-backend / micro-admin-backend / micro-inkspeak-backend
   │    └─ database `rehearse` ← micro-rehearse-backend / micro-admin-backend（rehearse_settings）
-  └─ 共享缓存卷 `/data/podcast` ← moyan-backend / micro-admin-backend
+  ├─ Redis micro-redis        ← micro-gateway 限流计数（共享固定窗口，TTL 到期自动清理）
+  └─ 共享缓存卷 `/data/podcast` ← moyan-backend / micro-admin-backend / micro-inkspeak-backend
 ```
 
 Caddy 内部分流：
 
 - `moyan-admin`：`/api/admin/files/*` → `micro-admin-backend:4325`；其余 `/api/*` → `micro-gateway:8080`。
 - `rehearse-web`：`/api/v1` → `micro-gateway:8080`；`/api/rehearse/*` → `micro-rehearse-backend:4324`；`/api/auth/*` → `micro-auth-backend:4326`。
+- `inkspeak-web`：`/api/*` → `micro-inkspeak-backend:4330`；其余是静态站页面。
 - `moyan-web`：`/api/auth/*` → `micro-auth-backend:4326`；其余 `/api/*` → `moyan-backend:4323`。
 
 旧名 `admin.moyan.0x81.uk` 网关仍收、同样路由到 `moyan-admin:5001`，但它已无 DNS 记录
@@ -89,6 +93,7 @@ Caddy 内部分流：
 ├── micro-auth-backend/     # 统一登录 / JWT 服务（rust-micro；内部 HTTP :4326）
 ├── micro-admin-backend/    # 墨言 / 职演管理端 RPC + 音频附件（rust-micro；内部 HTTP :4325）
 ├── micro-rehearse-backend/ # 职演新后端（rust-micro RPC + 内部 HTTP :4324）
+├── micro-inkspeak-backend/ # InkSpeak API（rust-micro RPC + 内部 HTTP :4330）
 ├── rehearse-backend/       # 已退役 Go 实现（仅保留源码回滚，不再部署）
 ├── rehearse-app/     # 职演 App（Expo / React Native；设计稿在 design/）
 ├── agent-api/        # Agent API（rust-micro gRPC transport + Tact agent；内部 :4325）
@@ -249,6 +254,15 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 - 文案在 `src/i18n/{en,zh}.json`，两侧 key 与数组长度必须保持一致
 - 设计说明：`docs/superpowers/specs/2026-12-29-inkspeak-web-design.md`
 
+### InkSpeak API（`micro-inkspeak-backend`）
+
+- InkSpeak App 的业务 JSON API 统一走 `https://api.0x81.uk/api/v1`：`Micro-Service: micro-inkspeak-backend`，`Micro-Method: <Service>.<Method>`，带 `Authorization: Bearer <JWT>` 与 `Accept-Language`
+- RPC 覆盖词库/卡片/学习队列、用户设置、App 配置、AI 教练、YouTube 播客解析/翻译、课程播客字幕与数字人片段；课程播客由本服务独立实现，**不复用 `micro-rehearse-backend`**（其播客能力后续下线）
+- 复用 `moyan-backend` 的库层直接读写共享 `moyan` Postgres 库；课程播客字幕缓存落在 `inkspeak_podcast_translations`；YouTube 音频缓存与 `moyan-backend` / `micro-admin-backend` 共享 `/data/podcast`
+- 二进制与 multipart 端点由 `inkspeak-web` Caddy 的 `/api/*` 反代到 `micro-inkspeak-backend:4330`：`/api/coach/transcribe`、`/api/coach/tts`、`/api/podcast/audio/{video_id}`、`/api/inkspeak/podcast/clips/{key}/video`、`/api/inkspeak/podcast/poster`
+- 限流集中在 `micro-gateway`：`GATEWAY_RATE_LIMITS` 规则在 Redis（`micro-redis`）中按 `Micro-Service` / `Micro-Method` / `userId` 分桶（如课程播客字幕生成 6 次/分钟）
+- 设计说明：`docs/superpowers/specs/2027-01-02-micro-inkspeak-backend-design.md`
+
 ### `moyan-web` / `moyan-admin` / `moyan-backend` / `micro-admin-backend`（墨言）
 
 - 前端：Vite 构建 + Caddy，主机映射 `5000:5000`，域名 `moyan.0x81.uk`
@@ -288,9 +302,9 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 ### 镜像与 tag
 
-- 16 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
+- 17 个服务各一个 GHCR package：`ghcr.io/rust-infra/0x81-website-<service>`（`website`、`0xindex`、
   `crab-web`、`micro-web`、`memory-web`、`inkspeak-web`、`moyan-backend`、`moyan-web`、`moyan-admin`、`micro-admin-backend`、`rehearse-web`、`website-rs`、
-  `agent-api`、`micro-gateway`、`micro-auth-backend`、`micro-rehearse-backend`）。
+  `agent-api`、`micro-gateway`、`micro-auth-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`）。
 - 每次构建推不可变 tag **`sha-<完整 commit>`**；推 `v*` tag 时再推一个同名 tag（如 `v0.2.0`）。
   不生成 `latest`，部署只用不可变 tag。
 - 每个镜像写入标准 OCI labels，用来回答「这是哪份代码、什么时候打的」：
@@ -317,7 +331,7 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 
 | 方式 | 命令 / 触发 | 说明 |
 |------|-------------|------|
-| GitHub Actions（CI） | 推 `main`：构建并推全部 14 个镜像；推 `develop`：只验证构建；推 `v*` tag：构建并推送（另加同名 tag）；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
+| GitHub Actions（CI） | 推 `main`：构建并推全部 17 个镜像；推 `develop`：只验证构建；推 `v*` tag：构建并推送（另加同名 tag）；Actions 手动 Run workflow：勾选 `push_images` 才推送 | `.github/workflows/docker-build.yml`。Rust 重编译在私有仓库会消耗免费分钟数，见下方本地构建 |
 | 本地强机构建 | `scripts/release-images.sh` | 走与 CI 相同的 Dockerfile / build-arg / tag，推同一套 GHCR。适合 Rust 编译重、或不想烧 Actions 分钟时 |
 
 本地发布：
@@ -325,14 +339,14 @@ Dockerfile 默认使用官方镜像名（前端 `node:20-alpine` / `caddy:2-alpi
 ```bash
 echo "$GHCR_WRITE_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 scripts/release-images.sh --dry-run                  # 先看会执行哪些 docker buildx 命令
-scripts/release-images.sh                            # 全部 14 个服务，tag=sha-<完整 HEAD>
+scripts/release-images.sh                            # 全部 17 个服务，tag=sha-<完整 HEAD>
 scripts/release-images.sh website-rs moyan-backend   # 只构建指定服务
 scripts/release-images.sh --tag v0.2.0               # 指定 tag
 ```
 
 `release-images.sh` 要求工作区干净（镜像必须对应一个已提交 commit），默认 `linux/amd64`。
 Mac arm64 上构建 amd64 的 Rust 会走 QEMU、很慢；优先用 x86 构建机（或在 Actions 里构建）。
-只传部分服务适合补推同一 tag 下遗漏/失败的镜像；部署前该 tag 的 14 个镜像必须齐全
+只传部分服务适合补推同一 tag 下遗漏/失败的镜像；部署前该 tag 的 17 个镜像必须齐全
 （`docker-compose.prod.yml` 统一用同一个 `IMAGE_TAG`，缺任何一个都会在 `pull` 阶段失败）。
 首次推送后在 GitHub → Packages 确认各 package 的 Visibility 为 Private。
 
@@ -380,7 +394,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   回滚成功后 previous 变成回滚前的版本，可来回切）。旧 tag 本地被清理后，回滚会重新从 GHCR
   `pull`，因此需要网络和足够容纳「旧版本」的磁盘空间。
 - 本地/特殊场景要跳过 TLS 自检：`SKIP_TLS_CHECK=1 scripts/deploy-images.sh <tag>`。
-- 旧镜像自动清理：默认只保留当前 tag 的 14 个镜像；`KEEP_PREVIOUS_IMAGES=1` 同时保留
+- 旧镜像自动清理：默认只保留当前 tag 的 17 个镜像；`KEEP_PREVIOUS_IMAGES=1` 同时保留
   `.deploy/previous`（离线回滚更快，但多占一份空间）；`PRUNE_OLD_IMAGES=0` 关闭自动清理。
   只匹配 `ghcr.io/rust-infra/0x81-website-*`，不会动其它镜像/容器/卷。
 - 手动清理（立即释放旧空间或 dry-run 查看）：
@@ -493,6 +507,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
   `AgentService.Run` / `AgentService.StreamRun` / `AgentService.CancelRun` /
   `AgentService.CompactSession`）。领域错误通过 200 JSON 的 `common.v1.Result result` 返回；
   传输、编解码等框架错误映射为 `Micro-Error` JSON 与对应 HTTP 状态码。
+- 网关限流：`GATEWAY_RATE_LIMITS` 使用 `service:method:limit:window_secs[:user_id]` 规则，支持 `*` 通配；Redis（`GATEWAY_REDIS_URL` → compose `micro-redis`）用原子脚本按 `(Micro-Service, Micro-Method, userId)` 计数，超限返回 HTTP 429 + `Retry-After`，Redis 不可用时命中规则的请求返回 503。
 - 当前 `micro-gateway` 只支持 unary 转发；`AgentService.StreamRun` 是服务端流，暂不能通过
   `/api/v1` 调用（需直连 rust-micro gRPC）。`StreamRun` 的领域错误在终止 `RunEvent` 的
   `RunResponse.result` 中。
@@ -520,7 +535,7 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 资产，服务器按 tag 下载后挂载进容器。服务器上没有 cargo / Rust 工具链，`git pull` 也不再搬运
 二进制（历史提交里还有旧的，git 不会回收，也不会自动删除）。
 
-> 职演与管理端服务（`micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend`）
+> 职演、InkSpeak 与管理端服务（`micro-auth-backend` / `micro-admin-backend` / `micro-rehearse-backend` / `micro-inkspeak-backend`）
 > 都是 Rust 服务，走 GHCR 矩阵；Go `rehearse-backend` 已退役。
 > 网关的新路由（`auth.0x81.uk` / `rehearse.0x81.uk`）只存在于**合并后重新编译**的 `website-rs`
 > 里——服务器上那份 `bin/website-rs` 来自旧 tag 的话，两个域名都会落到本地占位路由
@@ -531,12 +546,14 @@ scripts/deploy-images.sh v0.2.0           # 显式指定 tag
 
 `fmt → clippy -D warnings → test → release build`，与 tact 上的本地推送门禁同一顺序。
 
-目前覆盖 `website-rs`、`agent-api`、`micro-gateway` 三个 crate，改动任一目录都会触发：
+目前覆盖 `website-rs`、`agent-api`、`micro-gateway`、`micro-auth-backend`、`micro-admin-backend`、`micro-rehearse-backend`、`micro-inkspeak-backend`，改动任一目录都会触发：
 
 - `website-rs`：8 个路由/缓存/请求 Host 测试；它是全部流量的入口，`resolve_upstream`
   出错**不会报错**，只会静默把请求丢到占位路由。
 - `agent-api`：14 个 JSON/protobuf/`common.v1.Result`/流式/真实 gRPC transport 测试。
-- `micro-gateway`：7 个单元 + 9 个真实 gRPC 转发集成测试。
+- `micro-gateway`：含路由、鉴权、身份注入与限流测试。
+- `micro-gateway` 的 Redis 共享计数测试可通过 `GATEWAY_TEST_REDIS_URL=redis://127.0.0.1:56379/0` 启用（未设置时跳过）。
+- `micro-inkspeak-backend`：RPC 端到端测试（词库/学习、设置、教练、YouTube/课程播客）。
 
 ⚠️ **`moyan-backend` 暂未纳入**，因为它现在过不了：`cargo fmt --check` 有 **213 处**差异
 （整个 crate 没跑过 rustfmt），`cargo clippy -- -D warnings` 有 **23 个**错误。这些全是卫生
@@ -562,8 +579,7 @@ workflow 的 matrix。
       ├─ scripts/fetch-rust.sh v0.1.0      ← 匿名即可（仓库 public），走 api.github.com
       │    └ 下到临时目录 → 校验 sha256 + ELF 架构 → bin/x.new → rename 覆盖
       └─ docker compose up -d              ← 只建 runtime 层（apt/pip，之后走缓存）
-           └ 14 个容器起来：2 个 Rust 服务挂载 bin/，`agent-api`/`micro-gateway` 镜像自带 Rust 二进制，
-             1 个 Go 服务（职演）直接构建，9 个前端照常构建
+           └ 全部容器起来：Rust 服务走 GHCR / 挂载 bin/，前端按静态站镜像启动
 ```
 
 ### 服务器上的落盘与容器拓扑
@@ -603,6 +619,8 @@ workflow 的 matrix。
    micro-auth-backend :4326   Rust + rust-micro；复用 moyan 库的 users 表，唯一持有 AUTH_JWT_SECRET
    micro-admin-backend :4325  Rust + rust-micro；管理 RPC + 音频附件；同时连 moyan / rehearse 库
    micro-rehearse-backend :4324 Rust + rust-micro；连 moyan-postgres 的 rehearse 库，启动时 sqlx 迁移
+   micro-inkspeak-backend :4330 Rust + rust-micro；InkSpeak RPC + 媒体兼容端点；连 moyan 库并共享 /data/podcast
+   micro-redis     :6379       Redis 7；仅 compose 内网供 micro-gateway 限流（本地映射 127.0.0.1:56379）
 
    前端 9 个      0xindex:4320 · website:4321 · crab-web:4322 · micro-web:4326 · memory-web:4327 · inkspeak-web:4328 · moyan-web:5000 · moyan-admin:5001 · rehearse-web:4324
                      └ 常规多阶段构建（node 构建 → Caddy 托管 dist），与 Rust 二进制无关
@@ -880,6 +898,7 @@ docker compose up -d --build
 | `moyan-backend` | `4323` | 墨言 API |
 | `micro-auth-backend` | `4326`（容器内；本地映射 `4329`） | 统一登录 / JWT 服务（`auth.0x81.uk` 上游） |
 | `micro-rehearse-backend` | `4324`（本地；生产仅 Caddy 反代） | 职演用户侧新后端（RPC + 兼容 HTTP） |
+| `micro-inkspeak-backend` | `4330`（本地；生产仅 Caddy/gateway 反代） | InkSpeak RPC + 媒体兼容 HTTP |
 | `micro-gateway` | `8080`（容器内；本地发布） | HTTP `/api/v1` → rust-micro gRPC 网关 |
 | `moyan-web` | `5000` | 墨言前端（Caddy；`/api` → moyan-backend，`/api/auth/*` → micro-auth-backend） |
 | `moyan-admin` | `5001` | 墨言管理后台（Caddy；`/api` → gateway，`/api/admin/files/*` → micro-admin） |

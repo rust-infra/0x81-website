@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package inkspeak.v1;
+
+import "common/v1/result.proto";
+import "inkspeak/v1/model.proto";
+
+service UserSettingsService {
+  rpc GetSettings(GetSettingsRequest) returns (SettingsResponse);
+  rpc UpdateSettings(UpdateSettingsRequest) returns (SettingsResponse);
+}
+
+service AppConfigService {
+  rpc GetAppConfig(GetAppConfigRequest) returns (GetAppConfigResponse);
+}
+
+message GetSettingsRequest {}
+
+message UpdateSettingsRequest {
+  UserSettings settings = 1;
+}
+
+message SettingsResponse {
+  UserSettings settings = 1;
+  common.v1.Result result = 100;
+}
+
+message GetAppConfigRequest {}
+
+message GetAppConfigResponse {
+  AppRemoteConfig config = 1;
+  common.v1.Result result = 100;
+}

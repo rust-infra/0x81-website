@@ -247,8 +247,8 @@ async fn translate(
     headers: HeaderMap,
     Json(request): Json<TranslateRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let claims = claims(&state.app, &headers).await?;
-    let response = state.app.coach.translate(&claims.user_id, request).await?;
+    let _claims = claims(&state.app, &headers).await?;
+    let response = state.app.coach.translate(request).await?;
     Ok(success(response))
 }
 
@@ -331,12 +331,8 @@ async fn podcast_generate(
     headers: HeaderMap,
     Json(request): Json<PodcastTranslationsRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let claims = claims(&state.app, &headers).await?;
-    let response = state
-        .app
-        .podcast
-        .generate(&claims.user_id, &request)
-        .await?;
+    let _claims = claims(&state.app, &headers).await?;
+    let response = state.app.podcast.generate(&request).await?;
     Ok(success(response))
 }
 

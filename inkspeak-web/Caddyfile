@@ -1,6 +1,13 @@
 :4328 {
     root * /usr/share/caddy/html
     encode gzip
+
+    # 二进制/multipart 兼容端点（STT/TTS、YouTube 音频、数字人视频/海报）。
+    # 业务 JSON API 统一经 https://api.0x81.uk/api/v1 调 micro-gateway。
+    handle /api/* {
+        reverse_proxy micro-inkspeak-backend:4330
+    }
+
     # Serve /zh directly from zh/index.html so the canonical no-slash URL stays 200.
     try_files {path}/index.html {path} {path}.html /404.html
     file_server

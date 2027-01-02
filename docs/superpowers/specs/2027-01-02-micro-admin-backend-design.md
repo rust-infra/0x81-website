@@ -395,7 +395,7 @@ Accept-Language: zh-CN
 | `GATEWAY_AUTH_SERVICES` | `micro-admin-backend` | 需要鉴权的服务名列表，逗号分隔；置空关闭鉴权 |
 | `GATEWAY_AUTH_HEADER` | `X-Admin-Token` | 鉴权头名 |
 | `GATEWAY_AUTH_TOKEN` | 无（列表非空时必填；为空对受保护服务返回 503） | 管理令牌；compose 中映射 `AUTH_ADMIN_TOKEN` |
-| `GATEWAY_USER_AUTH_SERVICES` | 代码默认空；compose 默认 `micro-rehearse-backend` | 需要用户 JWT 校验的服务名列表 |
+| `GATEWAY_USER_AUTH_SERVICES` | 代码默认空；compose 默认 `micro-rehearse-backend,micro-inkspeak-backend` | 需要用户 JWT 校验的服务名列表 |
 | `GATEWAY_USER_AUTH_SERVICE` | `micro-auth-backend` | 用户 JWT 校验服务名 |
 | `GATEWAY_MAX_BODY_BYTES` | `16777216`（16 MiB） | 请求体上限；超过返回 413 |
 | `GATEWAY_LISTEN_ADDR` | `0.0.0.0:8080` | 网关监听地址 |
@@ -403,7 +403,7 @@ Accept-Language: zh-CN
 ### 7.3 compose 与 Caddy
 
 - `docker-compose.yml` / `docker-compose.prod.yml` 新增 `micro-admin-backend`：生产不发布宿主端口（本地 dev 映射 `4325:4325`），加入现有 bridge 网络，挂载共享数据卷，配置 `/health` healthcheck；依赖 `moyan-postgres`、`rehearse-db-init` 与 `micro-rehearse-backend`（healthy）。
-- `micro-gateway` 配置 `GATEWAY_AUTH_SERVICES=micro-admin-backend`、`GATEWAY_AUTH_TOKEN=${AUTH_ADMIN_TOKEN:?}`、`GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend}`、`GATEWAY_USER_AUTH_SERVICE=${GATEWAY_USER_AUTH_SERVICE:-micro-auth-backend}`；依赖 `agent-api`、`micro-auth-backend`、`micro-admin-backend`。
+- `micro-gateway` 配置 `GATEWAY_AUTH_SERVICES=micro-admin-backend`、`GATEWAY_AUTH_TOKEN=${AUTH_ADMIN_TOKEN:?}`、`GATEWAY_USER_AUTH_SERVICES=${GATEWAY_USER_AUTH_SERVICES:-micro-rehearse-backend,micro-inkspeak-backend}`、`GATEWAY_USER_AUTH_SERVICE=${GATEWAY_USER_AUTH_SERVICE:-micro-auth-backend}`；依赖 `agent-api`、`micro-auth-backend`、`micro-admin-backend`、`micro-inkspeak-backend`。
 - 数据库统一实例、库名隔离：`moyan-postgres` 上 `moyan` 库由 `moyan-backend` 迁移管理，`rehearse` 库由 `rehearse-db-init` 幂等创建、`micro-rehearse-backend` 启动时执行 sqlx 迁移。`micro-admin-backend` 用 `ADMIN_MOYAN_DATABASE_URL` / `ADMIN_REHEARSE_DATABASE_URL` 连接两个库，不执行 DDL。Go `rehearse-backend` 不再部署，`rehearse-data` 卷移除。
 - 共享音频缓存：`moyan-backend` 与 `micro-admin-backend` 都挂载 `${MOYAN_DATA_DIR:-./moyan-backend/data}:/data:Z`（dev 与 prod 一致），分别设置 `PODCAST_CACHE_DIR=/data/podcast` 与 `ADMIN_CACHE_DIR=/data/podcast`（共享 `/data/podcast`）。
 - `moyan-admin/Caddyfile`：`/api/admin/files/*` → `micro-admin-backend:4325`（置于 `/api/*` 之前）；其余 `/api/*` → `micro-gateway:8080`；`moyan-admin/vite.config.ts` 本地代理同规则；旧的 `/api/admin/settings/rehearse*` 分流已删除。
